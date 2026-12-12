@@ -44,6 +44,7 @@
     ".claude/rules/pr-self-review.md",
     ".claude/rules/pr-writing-style.md",
     ".claude/rules/robustness.md",
+    ".claude/rules/rule-enforcement-ladder.md",
     ".claude/rules/subagent-model-policy.md",
     ".claude/rules/subagent-resource-limits.md",
     ".claude/rules/template-sync-boundary.md",
