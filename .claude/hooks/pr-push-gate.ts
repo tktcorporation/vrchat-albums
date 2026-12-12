@@ -90,7 +90,7 @@ export async function evaluatePushGate(
     return {
       kind: 'block',
       basis: 'consult_user',
-      message: `この PR では異なる HEAD への外部レビュー指摘が ${history.heads.length} 回続いています。修正と push を止め、各回の指摘とローカルレビューで見逃した理由を根本原因ごとに整理し、なぜレビューが続くのか診断してください。設計・要件・レビュー手順を変える具体案を効果と影響で比較し、推奨案を添えてユーザーに採る方針を尋ねてください。レビューを続けるかだけの質問では足りません。答えを得た後に ${hookCommand('record-pr-feedback.ts')} asked "<診断とユーザーが選んだ方針>" で記録してください。`,
+      message: `この PR では異なる HEAD への外部レビュー指摘が ${history.heads.length} 回続いています。修正と push を止め、各回の指摘とローカルレビューで見逃した理由を根本原因ごとに整理し、なぜレビューが続くのか診断してください。そのうえで .claude/skills/rethink-before-asking/SKILL.md の手順で、前例の調査・構造で消す案を含む比較・案を見せない独立の見直しを済ませ、記録を作ってください。結論が ask ならユーザーの回答を得てから ${hookCommand('record-pr-feedback.ts')} asked --deliberation <記録> "<診断と選ばれた方針>"、proceed なら推奨案へ方針を変えて同じコマンドの replan で記録してください。レビューを続けるかだけの質問では足りません。`,
     };
   }
   if (verdict === 'review_locally') {

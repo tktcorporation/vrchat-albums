@@ -2,7 +2,7 @@ Codex CLI (`codex`) はセカンドオピニオンを得るためのツール。
 
 ## 必ず使う場面
 
-- **PR 作成・push 前のレビューループを収束させる最後のラウンド**（条件は `pr-self-review.md` の「仕組み」節）: `codex review --base <default-branch>`。ループでは各ラウンドの修正をコミットしてから次に渡すため、`--uncommitted` では対象が空になる。`--uncommitted` はコミット前の手元確認にだけ使う
+- **PR 作成・push 前のレビューループを収束させる最後のラウンド**（条件は `pr-self-review.md` の「仕組み」節）: `codex review --base <default-branch>`。ループでは各ラウンドの修正をコミットしてから次に渡すため、`--uncommitted` では対象が空になる。`--uncommitted` はコミット前の手元確認にだけ使う。codex が使えない環境では、別のレビュアーで代えて `fallback` として記録する（`pr-self-review.md` の手順 1）
 - **設計方針が 2 つ以上あり迷う**: `codex exec "2案のトレードオフを分析して: ..."`
 - **バグ原因が 10 分以上特定できない**: `codex exec "このエラーの原因を調査して: ..."`
 

@@ -64,6 +64,7 @@ module.exports = async function cloudPrFeedback(tools, options) {
     prNumber,
     mode,
     consultationNote,
+    deliberation,
     bun = 'bun',
   } = options;
   if (
@@ -78,7 +79,10 @@ module.exports = async function cloudPrFeedback(tools, options) {
   )
     throw new Error('Invalid connector observation arguments');
   if (mode === 'consult' && (typeof consultationNote !== 'string' || !consultationNote.trim()))
-    throw new Error('Consultation requires the actual user decision note');
+    throw new Error('Consultation requires the diagnosis and chosen direction note');
+  // rethink-before-asking の見直しの記録。中身の検査は TS 側（deliberation.ts）が行う。
+  if (mode === 'consult' && (!quotable(deliberation) || !deliberation.startsWith('/')))
+    throw new Error('Consultation requires the absolute path of the deliberation record');
 
   const root = `https://api.github.com/repos/${repository}/pulls/${prNumber}`;
   const raw = (result) => {
@@ -134,7 +138,7 @@ module.exports = async function cloudPrFeedback(tools, options) {
       state: review?.state,
       user: review?.user === null ? null : { login: review?.user?.login },
     })),
-    ...(mode === 'consult' ? { consultationNote } : {}),
+    ...(mode === 'consult' ? { consultationNote, deliberation } : {}),
   };
   const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
   // polls は 1 秒ごとの完了確認の回数。待ち切れないと失敗を返すが、コマンド自体は走り続けるため、

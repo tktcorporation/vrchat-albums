@@ -469,8 +469,11 @@ for (const entry of commands) {
       'NOTICE: git push の作業ツリーを特定できません。LLM が送信先 PR のレビュー指摘を確認してください。',
     );
 }
-for await (const path of new Glob('.claude/hooks/project/*.{ts,sh}').scan({ cwd: root }))
+for await (const path of new Glob('.claude/hooks/project/*.{ts,sh}').scan({ cwd: root })) {
+  // フックのそばに置くテストは実行しない（bun で直接走らせると失敗し、ここで止めてしまう）
+  if (/\.test\.ts$/u.test(path)) continue;
   await run(path);
+}
 // 同じ作業ツリーへの push が並ぶと同じ警告が繰り返されるため、重複を除いて 1 個にまとめる。
 if (notes.length > 0)
   console.log(

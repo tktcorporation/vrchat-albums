@@ -9,13 +9,16 @@ import {
   judgeExternalPush,
   markFeedbackReviewed,
   needsUserDecision,
+  reusesDeliberation,
 } from './pr-feedback-policy.ts';
+import { deliberationErrorText, readDeliberation } from './deliberation.ts';
 import { writeCloudPushGrant } from './cloud-push-grant.ts';
 import { isRecord, remoteIdentity } from './hook-utils.ts';
 import { nowMs, parseIsoUtcMs } from './iso-time.ts';
 import { remoteHeadSha } from './pr-review-gate.ts';
 import { reviewRangeOf, reviewTargetSha } from './review-count.ts';
 import { MIN_NOTE_LENGTH, normalizeNote } from './review-policy.ts';
+import type { DeliberationRef } from './review-policy.ts';
 
 type CloudEvidence = {
   repository: string;
@@ -27,6 +30,8 @@ type CloudEvidence = {
   comments: unknown;
   reviews: unknown;
   consultationNote?: string;
+  /** consult で渡す見直しの記録のパス（rethink-before-asking）。 */
+  deliberation?: string;
 };
 
 const sha = (value: unknown): value is string =>
@@ -60,7 +65,8 @@ function parseEvidence(value: unknown): CloudEvidence | null {
   // 生データ 3 項目は値の検査を後段に任せるが、キー自体の欠落はここで弾く。
   if (!isRecord(value) || !('pr' in value && 'comments' in value && 'reviews' in value))
     return null;
-  const { repository, branch, prNumber, observedAt, viewerLogin, consultationNote } = value;
+  const { repository, branch, prNumber, observedAt, viewerLogin, consultationNote, deliberation } =
+    value;
   if (
     typeof repository !== 'string' ||
     !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository) ||
@@ -72,7 +78,8 @@ function parseEvidence(value: unknown): CloudEvidence | null {
     typeof observedAt !== 'string' ||
     typeof viewerLogin !== 'string' ||
     !viewerLogin ||
-    (consultationNote !== undefined && typeof consultationNote !== 'string')
+    (consultationNote !== undefined && typeof consultationNote !== 'string') ||
+    (deliberation !== undefined && typeof deliberation !== 'string')
   )
     return null;
   return {
@@ -85,6 +92,7 @@ function parseEvidence(value: unknown): CloudEvidence | null {
     comments: value.comments,
     reviews: value.reviews,
     ...(consultationNote === undefined ? {} : { consultationNote }),
+    ...(deliberation === undefined ? {} : { deliberation }),
   };
 }
 
@@ -192,6 +200,14 @@ export async function processCloudFeedback(
   const consultationNote = mode === 'consult' ? normalizeNote(evidence.consultationNote ?? '') : '';
   if (mode === 'consult' && consultationNote.length < MIN_NOTE_LENGTH)
     throw new Error('ユーザー判断の診断メモが不足しています');
+  let deliberation: DeliberationRef | null = null;
+  if (mode === 'consult') {
+    if (evidence.deliberation === undefined)
+      throw new Error('consult には見直しの記録（deliberation）が要ります');
+    const read = await readDeliberation(evidence.deliberation);
+    if (!read.ok) throw new Error(deliberationErrorText(read.errors));
+    deliberation = { outcome: read.record.outcome, digest: read.digest };
+  }
   const pr = asRecord(evidence.pr);
   const head = asRecord(pr.head);
   const base = asRecord(pr.base);
@@ -260,15 +276,23 @@ export async function processCloudFeedback(
     return { ...summary, verdict: 'observed' };
   }
   if (mode === 'consult') {
+    if (deliberation === null) throw new Error('consult には見直しの記録（deliberation）が要ります');
     if (
       observed.history.heads.length < EXTERNAL_REVIEW_LIMIT ||
       !needsUserDecision(observed.history)
     )
-      throw new Error('ユーザー判断が必要な回数と診断メモを確認してください');
+      throw new Error('方針の記録が必要な回数に達しているかを確認してください');
+    if (reusesDeliberation(observed.history, deliberation))
+      throw new Error('この見直しの記録は前回の相談で使っています');
     await Bun.write(
       observed.path,
       JSON.stringify(
-        acknowledgeFeedback(observed.history, consultationNote, observed.rounds.length),
+        acknowledgeFeedback(
+          observed.history,
+          consultationNote,
+          observed.rounds.length,
+          deliberation,
+        ),
       ),
     );
     return { ...summary, verdict: 'consulted' };

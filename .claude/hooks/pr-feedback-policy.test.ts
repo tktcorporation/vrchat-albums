@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   EXTERNAL_REVIEW_LIMIT,
   acknowledgeFeedback,
+  reusesDeliberation,
   judgeExternalPush,
   markFeedbackReviewed,
   needsUserDecision,
@@ -38,8 +39,18 @@ describe('外部レビューの往復', () => {
       history,
       'ユーザーに全指摘と設計案を示し、修正の続行を指示された',
       3,
+      { outcome: 'ask', digest: '0123456789abcdef' },
     );
     expect(needsUserDecision(answered)).toBe(false);
+    expect(reusesDeliberation(answered, { outcome: 'ask', digest: '0123456789abcdef' })).toBe(true);
+    expect(reusesDeliberation(answered, { outcome: 'ask', digest: 'fedcba9876543210' })).toBe(false);
+    const fourth = observe(answered, 'd', 'comment-4', 4);
+    const again = acknowledgeFeedback(fourth, '別の記録で方針を決め直した結果のメモ', 4, {
+      outcome: 'proceed',
+      digest: 'fedcba9876543210',
+    });
+    expect(reusesDeliberation(again, { outcome: 'ask', digest: '0123456789abcdef' })).toBe(true);
+    expect(reusesDeliberation(again, { outcome: 'proceed', digest: 'fedcba9876543210' })).toBe(true);
     expect(needsUserDecision(observe(answered, 'd', 'comment-4', 4))).toBe(true);
   });
 
@@ -84,6 +95,14 @@ test('push は最新の指摘後に現在の HEAD で収束した場合だけ通
   ).toBe('allow');
   const third = observe(observe(history, 'b', 'two', 3), 'c', 'three', 3);
   expect(judgeExternalPush(third, rounds, 'a')).toBe('consult_user');
+});
+
+test('codex が使えない環境の fallback のラウンドでも、指摘後に収束すれば push を通す', () => {
+  const history = observe(newExternalReviewHistory(42), 'a', 'one', 0);
+  const other = { count: 1, sha: 'a', reviewer: 'other' as const, accepted: false };
+  const fallback = { count: 0, sha: 'a', reviewer: 'fallback' as const, accepted: false };
+  expect(judgeExternalPush(history, [other, fallback], 'a')).toBe('allow');
+  expect(judgeExternalPush(history, [fallback, other], 'a')).toBe('review_locally');
 });
 
 test('push の判定は、指摘後のラウンドのうちレビュー範囲に入るものだけを数える', () => {

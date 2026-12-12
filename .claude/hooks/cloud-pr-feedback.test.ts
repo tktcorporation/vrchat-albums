@@ -618,7 +618,10 @@ describe('connector feedback boundary', () => {
           },
         }),
         patch: async (patch: string) => {
-          if (patch.includes('*** Add File:')) expect(patch).toContain(note);
+          if (patch.includes('*** Add File:')) {
+            expect(patch).toContain(note);
+            expect(patch).toContain('/work/deliberation.json');
+          }
           return {};
         },
         exec: async ({ cmd }: { cmd: string }) => {
@@ -641,10 +644,25 @@ describe('connector feedback boundary', () => {
           };
         },
       },
-      { ...options, mode: 'consult', consultationNote: note },
+      { ...options, mode: 'consult', consultationNote: note, deliberation: '/work/deliberation.json' },
     );
     expect(result.kind).toBe('consulted');
     expect(commands.some((cmd) => cmd.startsWith('git push'))).toBe(false);
+  });
+
+  test('consultation without a deliberation record is rejected before reading GitHub', async () => {
+    let fetched = false;
+    const error = await cloudPrFeedback(
+      {
+        getUserLogin: async () => {
+          fetched = true;
+          return { structuredContent: { login: 'me' } };
+        },
+      },
+      { ...options, mode: 'consult', consultationNote: '三回の指摘を原因ごとに分析した結果の方針' },
+    ).catch((caught: Error) => caught.message);
+    expect(error).toContain('deliberation record');
+    expect(fetched).toBe(false);
   });
 });
 

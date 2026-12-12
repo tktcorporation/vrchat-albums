@@ -65,6 +65,22 @@
       }
     },
     {
+      "id": "rule-authoring-guard",
+      "script": ".claude/hooks/rule-authoring-guard.ts",
+      "claude": {
+        "event": "PreToolUse",
+        "matcher": "Write|Edit"
+      },
+      "cursor": {
+        "event": "preToolUse",
+        "matcher": "Write|StrReplace|Edit|Delete|EditNotebook"
+      },
+      "codex": {
+        "event": "PreToolUse",
+        "matcher": "Edit|Write|apply_patch"
+      }
+    },
+    {
       "id": "track-edits-pre",
       "script": ".claude/hooks/track-edits.ts",
       "claude": {
@@ -132,6 +148,22 @@
       "id": "docs-lifecycle-guard",
       "script": ".claude/hooks/docs-lifecycle-guard.ts",
       "statusMessage": "Checking doc placement...",
+      "claude": {
+        "event": "PostToolUse",
+        "matcher": "Write|Edit"
+      },
+      "cursor": {
+        "event": "postToolUse",
+        "matcher": "Write|StrReplace|Edit|Delete|EditNotebook"
+      },
+      "codex": {
+        "event": "PostToolUse",
+        "matcher": "Edit|Write|apply_patch"
+      }
+    },
+    {
+      "id": "post-edit-guard",
+      "script": ".claude/hooks/post-edit-guard.ts",
       "claude": {
         "event": "PostToolUse",
         "matcher": "Write|Edit"

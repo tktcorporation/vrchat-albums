@@ -24,7 +24,7 @@ git rev-parse HEAD "origin/$default_branch"
 bun .claude/hooks/record-pr-review.ts 0 codex --base "origin/$default_branch" --evidence /tmp/final-review.txt
 ```
 
-件数・`accepted`・`codex` は実際の結果と既存ルールに従う。例の0を結果を確認せず記録しない。このラウンドで収束すると、記録用の CLI がそのHEADのSHAを収束の証跡として台帳（`claude/pr-review/attestations.jsonl`、`.claude/rules/pr-self-review.md` の「仕組み」節）に書く。`--evidence` で保存される証拠はbase/head、レポート本文とハッシュ、ラウンド記録のハッシュであり、独立実行を認証する署名ではない。
+件数・`accepted`・`codex`（codex が使えない環境で代わりのレビュアーが行ったなら `fallback`）は実際の結果と既存ルールに従う。例の0を結果を確認せず記録しない。このラウンドで収束すると、記録用の CLI がそのHEADのSHAを収束の証跡として台帳（`claude/pr-review/attestations.jsonl`、`.claude/rules/pr-self-review.md` の「仕組み」節）に書く。`--evidence` で保存される証拠はbase/head、レポート本文とハッシュ、ラウンド記録のハッシュであり、独立実行を認証する署名ではない。
 
 必要なテストを実行し、最新baseとの実マージ結果を確認する。収束を記録したHEADそのものを変更ブランチへpushしてから作成する。HEADやbaseが変わった場合は、新しい差分をレビューし直して証跡を記録する。
 
@@ -116,4 +116,4 @@ const result = await module.exports(
 text(result);
 ```
 
-`observed` は観測時刻、PR head、指摘の総数と直近 8 件までの ID を返す。全 ID は従来の履歴に保存され、同じ ID の再観測ではラウンドの基準線が進まない。異なる HEAD への指摘が 3 回目に達したら、既存ルールどおり原因を診断し、ユーザーが選んだ方針を得てから `mode: 'consult'` と `consultationNote: '<診断と選ばれた方針>'` を渡す。このモードも最新の指摘を取得し、相談回数とメモを検証して記録する。回答前に使わない。`pushed-verified` の場合だけ返却された `finalHead` を remote commit として報告する。push が実行中のままならセッション ID を確認し、remote の状態が分かるまで再実行しない。この手順は新しいラッパー自身の PR 作成前レビューを免除しない。コードが未マージなら、その独立 PR のレビュー済みコミットから実行する。記録は独立した認証署名ではなく、コネクタから同じ呼び出し内で取得したデータの検証結果である。コネクタの権限や GitHub 側の設定は変更しない。
+`observed` は観測時刻、PR head、指摘の総数と直近 8 件までの ID を返す。全 ID は従来の履歴に保存され、同じ ID の再観測ではラウンドの基準線が進まない。異なる HEAD への指摘が 3 回目に達したら、既存ルールどおり原因を診断し、`rethink-before-asking` スキルで見直しの記録を作り、結論が ask ならユーザーが選んだ方針を得てから、proceed なら推奨案へ方針を変えてから、`mode: 'consult'` と `consultationNote: '<診断と方針>'`、`deliberation: '<記録ファイルの絶対パス>'` を渡す。このモードも最新の指摘を取得し、相談回数・メモ・見直しの記録を検証して記録する。結論が ask の記録では、回答前に使わない。`pushed-verified` の場合だけ返却された `finalHead` を remote commit として報告する。push が実行中のままならセッション ID を確認し、remote の状態が分かるまで再実行しない。この手順は新しいラッパー自身の PR 作成前レビューを免除しない。コードが未マージなら、その独立 PR のレビュー済みコミットから実行する。記録は独立した認証署名ではなく、コネクタから同じ呼び出し内で取得したデータの検証結果である。コネクタの権限や GitHub 側の設定は変更しない。
