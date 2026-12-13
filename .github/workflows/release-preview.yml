@@ -24,7 +24,7 @@ jobs:
   # ラベルの仕組みはリリース PR を開いても見えないので、ビルドのコメントがまだ無ければ案内を置く。
   # ビルドのコメントは同じ目印で探して更新されるので、ラベルを付けるとこの案内がダウンロードのリンクに置き換わる。
   # 既にコメントがあれば触らない（ラベルを外した後も、残っている成果物のリンクを消さない）。
-  # main への push でリリース PR が更新されるたびにも動くので、この変更より前から開いているリリース PR にも案内が付く。
+  # 開いたときに加えて、main への push でリリース PR が更新されるたびにも確かめるので、開いたままのリリース PR にも次の更新で案内が付く。
   hint:
     if: >-
       (github.event.action == 'opened' || github.event.action == 'reopened' || github.event.action == 'synchronize') &&
@@ -44,7 +44,7 @@ jobs:
         run: |
           marker='<!-- release-preview-build -->'
 
-          # パイプで head に渡すと gh の失敗が終了コードに出ず、検索に失敗したまま案内を重ねて作るので、
+          # パイプで後ろのコマンドに渡すと gh の失敗が終了コードに出ず、検索に失敗したまま案内を重ねて作るので、
           # 結果をいったん変数に受ける
           comment_ids=$(gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments" \
             --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"${marker}\"))) | .id")
@@ -57,7 +57,7 @@ jobs:
             echo "$marker"
             echo "## Preview build"
             echo
-            echo "リリース前に手元で試すときは、この PR に \`preview\` ラベルを付けてください。Windows・macOS・Linux 向けにビルドし、このコメントをビルドの結果とダウンロードのリンクに書き換えます。ラベルを付けている間は、この PR が更新されるたびに作り直します。"
+            echo "リリース前に手元で試すときは、この PR に \`preview\` ラベルを付けてください。Windows・macOS・Linux 向けにビルドし、このコメントをビルドの結果とダウンロードのリンクに書き換えます。ビルドには数十分かかります。ラベルを付けている間は、この PR が更新されるたびに作り直します。"
             echo
             echo "試用版は本番版と同じアプリとして入り、設定とデータベースを共有します。リリース候補のデータベースの変更は入れた時点で適用され、本番版に戻しても元に戻りません。詳しくは [CONTRIBUTING.md](https://github.com/${REPO}/blob/main/CONTRIBUTING.md) の「リリース前の動作確認」を見てください。"
           } > body.md
