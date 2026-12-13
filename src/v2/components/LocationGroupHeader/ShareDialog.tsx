@@ -1,6 +1,7 @@
 import { Copy, Download, LoaderCircle } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
+import { Button } from '@/components/ui/button';
 import { trpcReact } from '@/trpc';
 
 import {
@@ -19,7 +20,6 @@ import {
 import { Label } from '../../../components/ui/label';
 import { Switch } from '../../../components/ui/switch';
 import { ICON_SIZE } from '../../constants/ui';
-import { useToast } from '../../hooks/use-toast';
 import { useI18n } from '../../i18n/store';
 import { downloadOrCopyImageAsPng } from '../../utils/shareUtils';
 
@@ -39,6 +39,8 @@ interface ShareDialogProps {
   worldId: string;
   joinDateTime: Date;
   imageUrl: string | null;
+  loadingWorld?: boolean;
+  retryWorld?: () => void;
   players: Player[] | null;
 }
 
@@ -53,19 +55,24 @@ export const ShareDialog = ({
   worldId,
   joinDateTime,
   imageUrl,
+  loadingWorld,
+  retryWorld,
   players,
 }: ShareDialogProps) => {
   const { t } = useI18n();
-  const { toast } = useToast();
+
   const [showAllPlayers, setShowAllPlayers] = useState(false);
 
   // 画像のBase64変換をバックエンドに依頼
-  const { data: base64Data, isLoading } =
-    trpcReact.vrchatApi.convertImageToBase64.useQuery(imageUrl ?? '', {
-      enabled: Boolean(imageUrl) && isOpen,
-      staleTime: 1000 * 60 * 5, // 5分間キャッシュ
-      gcTime: 1000 * 60 * 30, // 30分間キャッシュを保持
-    });
+  const {
+    data: base64Data,
+    isFetching: loadingImage,
+    refetch: reloadImage,
+  } = trpcReact.vrchatApi.convertImageToBase64.useQuery(imageUrl ?? '', {
+    enabled: Boolean(imageUrl) && isOpen,
+    staleTime: 1000 * 60 * 5, // 5分間キャッシュ
+    gcTime: 1000 * 60 * 30, // 30分間キャッシュを保持
+  });
 
   /**
    * 共有用のプレビュー画像を Main プロセスで生成する。
@@ -79,7 +86,7 @@ export const ShareDialog = ({
   const {
     data: previewBase64,
     isFetching: isGeneratingPreview,
-    error: previewError,
+    refetch: regenerate,
   } = trpcReact.imageGenerator.generateSharePreview.useQuery(
     {
       worldName: worldName ?? '',
@@ -98,15 +105,16 @@ export const ShareDialog = ({
     },
   );
 
-  useEffect(() => {
-    if (isOpen && previewError) {
-      toast({
-        title: t('locationHeader.share'),
-        description: t('locationHeader.previewGenerationFailed'),
-        variant: 'destructive',
-      });
-    }
-  }, [isOpen, previewError, toast, t]);
+  const pending =
+    (!imageUrl && loadingWorld) || loadingImage || isGeneratingPreview;
+  const unavailable = pending || !previewBase64;
+  const retry = !imageUrl
+    ? retryWorld
+    : !base64Data
+      ? () => void reloadImage()
+      : worldName
+        ? () => void regenerate()
+        : retryWorld;
 
   const copyImageMutation =
     trpcReact.electronUtil.copyImageDataByBase64.useMutation();
@@ -143,8 +151,8 @@ export const ShareDialog = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="h-[70vh] flex flex-col p-0 backdrop-blur-xl bg-popover/80 border border-border/20 shadow-2xl">
-        <DialogHeader className="px-6 pt-4 pb-2 border-b border-border/20 flex flex-row items-center justify-between">
+      <DialogContent className="w-full max-w-2xl h-[70vh] flex flex-col p-0 backdrop-blur-xl bg-popover/80 border border-border/20 shadow-2xl">
+        <DialogHeader className="pl-6 pr-14 py-3 border-b border-border/20 flex flex-row items-center justify-between">
           <DialogTitle className="text-lg font-semibold text-foreground">
             {t('locationHeader.share')}
           </DialogTitle>
@@ -152,8 +160,9 @@ export const ShareDialog = ({
             <button
               type="button"
               onClick={() => void handleCopyShareImageToClipboard()}
-              disabled={isLoading}
+              disabled={unavailable}
               className="p-2 rounded-lg bg-background/20 hover:bg-background/30 border border-border/30 text-muted-foreground transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              aria-label={t('locationHeader.copyToClipboard')}
               title={t('locationHeader.copyToClipboard')}
             >
               <Copy className={ICON_SIZE.md.class} />
@@ -161,45 +170,53 @@ export const ShareDialog = ({
             <button
               type="button"
               onClick={() => void handleDownloadShareImagePng()}
-              disabled={isLoading}
+              disabled={unavailable}
               className="p-2 rounded-lg bg-background/20 hover:bg-background/30 border border-border/30 text-muted-foreground transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              aria-label={t('locationHeader.downloadImage')}
               title={t('locationHeader.downloadImage')}
             >
               <Download className={ICON_SIZE.md.class} />
             </button>
           </div>
         </DialogHeader>
-        <div className="flex flex-col pb-6 px-6 h-[calc(100vh-130px)] items-center justify-center">
-          <div className="h-full aspect-[4/3] overflow-y-auto border border-border/20 rounded-lg">
+        <div className="flex min-h-0 flex-1 p-4 items-center justify-center">
+          <div className="h-full w-full">
             <ContextMenu>
-              <ContextMenuTrigger className="w-full">
-                <div className="h-full rounded-lg overflow-y-auto">
-                  <div className="w-full">
-                    {isLoading || isGeneratingPreview ? (
-                      <div className="flex items-center justify-center">
-                        <LoaderCircle
-                          className={`${ICON_SIZE.lg.class} animate-spin text-primary`}
-                        />
-                      </div>
-                    ) : (
-                      <div className="flex items-center justify-center">
-                        {previewBase64 && (
-                          <img
-                            src={`data:image/png;base64,${previewBase64}`}
-                            alt={worldName ?? 'Preview'}
-                            className="h-96	 max-h-full w-auto"
-                          />
-                        )}
-                      </div>
-                    )}
-                  </div>
+              <ContextMenuTrigger className="block size-full">
+                <div className="flex size-full flex-col items-center justify-center gap-3 text-center text-sm text-muted-foreground">
+                  {pending ? (
+                    <LoaderCircle
+                      aria-label={t('common.loading')}
+                      role="status"
+                      className={`${ICON_SIZE.lg.class} animate-spin motion-reduce:animate-none`}
+                    />
+                  ) : previewBase64 ? (
+                    <img
+                      src={`data:image/png;base64,${previewBase64}`}
+                      alt={worldName ?? t('locationHeader.share')}
+                      className="max-h-full max-w-full object-contain"
+                    />
+                  ) : (
+                    <>
+                      <p role="status">
+                        {!base64Data
+                          ? t('locationHeader.imageUnavailable')
+                          : t('locationHeader.previewGenerationFailed')}
+                      </p>
+                      {retry && (
+                        <Button onClick={retry}>
+                          {t('common.errorBoundary.retry')}
+                        </Button>
+                      )}
+                    </>
+                  )}
                 </div>
               </ContextMenuTrigger>
               <ContextMenuContent className="bg-popover/95 backdrop-blur-md border border-border/30 shadow-lg">
                 <ContextMenuItem
                   className="hover:bg-muted/50 focus:bg-muted/60 flex items-center gap-2"
                   onClick={() => void handleCopyShareImageToClipboard()}
-                  disabled={isLoading}
+                  disabled={unavailable}
                 >
                   <Copy className={ICON_SIZE.sm.class} />
                   <span>{t('locationHeader.copyToClipboard')}</span>
@@ -207,7 +224,7 @@ export const ShareDialog = ({
                 <ContextMenuItem
                   className="hover:bg-muted/50 focus:bg-muted/60 flex items-center gap-2"
                   onClick={() => void handleDownloadShareImagePng()}
-                  disabled={isLoading}
+                  disabled={unavailable}
                 >
                   <Download className={ICON_SIZE.sm.class} />
                   <span>{t('locationHeader.downloadImage')}</span>

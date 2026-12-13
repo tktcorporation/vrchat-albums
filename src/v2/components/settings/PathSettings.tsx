@@ -16,13 +16,15 @@ import { SettingsField, SettingsPathInput, SettingsSection } from './common';
 
 interface PathSettingsProps {
   showRefreshAll: boolean;
+  onContinue?: () => void;
 }
 
 /**
  * VRChat のログ・写真フォルダを設定する画面。
  * データソース変更時のリフレッシュ処理もここから行われる。
  */
-const PathSettingsComponent = memo(({ showRefreshAll }: PathSettingsProps) => {
+const PathSettingsComponent = memo((props: PathSettingsProps) => {
+  const { showRefreshAll, onContinue } = props;
   const { t } = useI18n();
 
   // 進捗情報を購読
@@ -91,10 +93,6 @@ const PathSettingsComponent = memo(({ showRefreshAll }: PathSettingsProps) => {
     setIsPhotoPathManuallyChanged(false);
   }, [photoDir?.value]);
 
-  const [photoValidationResult, _setPhotoValidationResult] = useState<
-    'MODEL_NOT_FOUND' | 'FILE_NOT_FOUND_MODEL_DELETED' | 'VALID' | null
-  >(null);
-
   const handleBrowsePhotoDirectory = async () => {
     // effect-lint-allow-try-catch: React フロントエンド境界
     try {
@@ -121,6 +119,7 @@ const PathSettingsComponent = memo(({ showRefreshAll }: PathSettingsProps) => {
   };
 
   const handleLogInputChange = (value: string) => {
+    setLogPathDirectlyMutation.reset();
     setLogInputValue(value);
     setIsLogPathManuallyChanged(value !== (logFilesDir?.path ?? ''));
   };
@@ -128,22 +127,18 @@ const PathSettingsComponent = memo(({ showRefreshAll }: PathSettingsProps) => {
   const handleLogPathSave = async () => {
     // effect-lint-allow-try-catch: React フロントエンド境界
     try {
-      await setLogPathDirectlyMutation.mutateAsync(logInputValue, {
-        onSuccess: () => {
-          void refetchLogFilesDir().then(() =>
-            setIsLogPathManuallyChanged(false),
-          );
-        },
-        onError: (error) => {
-          console.error('Failed to save log path:', error);
-        },
-      });
+      const saved = await setLogPathDirectlyMutation.mutateAsync(logInputValue);
+      if (saved) {
+        await refetchLogFilesDir();
+        setIsLogPathManuallyChanged(false);
+      }
     } catch (error) {
       console.error('Failed to save log path:', error);
     }
   };
 
   const handlePhotoInputChange = (value: string) => {
+    setPhotoPathDirectlyMutation.reset();
     setPhotoInputValue(value);
     setIsPhotoPathManuallyChanged(value !== (photoDir?.value ?? ''));
   };
@@ -151,16 +146,12 @@ const PathSettingsComponent = memo(({ showRefreshAll }: PathSettingsProps) => {
   const handlePhotoPathSave = async () => {
     // effect-lint-allow-try-catch: React フロントエンド境界
     try {
-      await setPhotoPathDirectlyMutation.mutateAsync(photoInputValue, {
-        onSuccess: () => {
-          void refetchPhotoDir().then(() =>
-            setIsPhotoPathManuallyChanged(false),
-          );
-        },
-        onError: (error) => {
-          console.error('Failed to save photo path:', error);
-        },
-      });
+      const saved =
+        await setPhotoPathDirectlyMutation.mutateAsync(photoInputValue);
+      if (saved) {
+        await refetchPhotoDir();
+        setIsPhotoPathManuallyChanged(false);
+      }
     } catch (error) {
       console.error('Failed to save photo path:', error);
     }
@@ -189,74 +180,45 @@ const PathSettingsComponent = memo(({ showRefreshAll }: PathSettingsProps) => {
     setExtraDirs(newDirs);
   };
 
-  // 写真ディレクトリのバリデーションエラーメッセージ
-  const photoValidationErrorMessage = match(photoValidationResult)
-    .with('MODEL_NOT_FOUND', () => '写真ディレクトリのモデルが見つかりません')
-    .with(
-      'FILE_NOT_FOUND_MODEL_DELETED',
-      () => '写真ディレクトリが存在しないため、モデルを削除しました',
-    )
-    .with('VALID', () => null)
-    .with(null, () => null)
-    .exhaustive();
-
-  // ログファイルのバリデーションエラーメッセージ
+  const photoError =
+    setPhotoPathDirectlyMutation.data === false ||
+    setPhotoPathDirectlyMutation.isError;
+  const logError =
+    setLogPathDirectlyMutation.data === false ||
+    setLogPathDirectlyMutation.isError;
+  const busy =
+    setPhotoPathDirectlyMutation.isPending ||
+    setLogPathDirectlyMutation.isPending ||
+    setPhotoDirectoryMutation.isPending ||
+    setLogPathMutation.isPending;
   const logValidationErrorMessage = match(logFilesDir?.error ?? null)
-    .with('logFilesNotFound', () => 'ログファイルが見つかりませんでした')
-    .with('logFileDirNotFound', () => 'フォルダの読み取りに失敗しました')
+    .with('logFilesNotFound', () => t('settings.paths.noLogs'))
+    .with('logFileDirNotFound', () => t('settings.paths.invalid'))
     .with(null, () => null)
     .exhaustive();
 
   return (
     <SettingsSection
-      title="パス設定"
+      title={onContinue ? t('settings.paths.setup') : t('settings.paths.title')}
       description={t('settings.paths.description')}
     >
-      {/* 「余白で語る」: フィールド間は space-y-10 (40px) でゆとりを確保 */}
-      <div className="space-y-10">
+      <div className="space-y-6">
         {/* 写真ディレクトリ */}
         <SettingsPathInput
           label={t('settings.paths.photoDirectory')}
           value={photoInputValue}
           onChange={handlePhotoInputChange}
           onBrowse={() => void handleBrowsePhotoDirectory()}
+          onRevert={() => handlePhotoInputChange(photoDir?.value ?? '')}
+          revertLabel={t('settings.paths.revert')}
           onSave={() => void handlePhotoPathSave()}
           isManuallyChanged={isPhotoPathManuallyChanged}
-          error={photoValidationErrorMessage}
+          disabled={busy}
+          error={photoError ? t('settings.paths.invalid') : null}
           placeholder="/path/to/photos"
           browseLabel={`${t('settings.paths.browse')}-${t('settings.paths.photoDirectory')}`}
           saveLabel={`${t('common.submit')}-${t('settings.paths.photoDirectory')}`}
         />
-
-        {/* 追加フォルダ */}
-        <SettingsField label={t('settings.paths.extraDirectoriesLabel')}>
-          <div className="flex flex-col gap-2">
-            {extraDirs.map((dir: string, index: number) => (
-              <div key={`extra-dir-${dir}`} className="flex gap-2">
-                <Input type="text" value={dir} readOnly className="flex-1" />
-                <Button
-                  type="button"
-                  onClick={() => handleRemoveExtraDirectory(index)}
-                  aria-label={t('settings.paths.removeExtraDirectory')}
-                  variant="ghost"
-                  size="sm"
-                >
-                  <Trash className="h-4 w-4" />
-                </Button>
-              </div>
-            ))}
-            <Button
-              type="button"
-              onClick={() => void handleBrowseExtraDirectory()}
-              aria-label={t('settings.paths.addExtraDirectory')}
-              variant="ghost"
-              size="sm"
-              className="w-full justify-start text-muted-foreground hover:text-foreground"
-            >
-              {t('settings.paths.addExtraDirectoryButton')}
-            </Button>
-          </div>
-        </SettingsField>
 
         {/* ログファイル */}
         <SettingsPathInput
@@ -264,14 +226,76 @@ const PathSettingsComponent = memo(({ showRefreshAll }: PathSettingsProps) => {
           value={logInputValue}
           onChange={handleLogInputChange}
           onBrowse={() => void handleBrowseLogFile()}
+          onRevert={() => handleLogInputChange(logFilesDir?.path ?? '')}
+          revertLabel={t('settings.paths.revert')}
           onSave={() => void handleLogPathSave()}
           isManuallyChanged={isLogPathManuallyChanged}
-          error={logValidationErrorMessage}
-          placeholder="/path/to/photo-logs.json"
+          disabled={busy}
+          error={
+            logError
+              ? t('settings.paths.invalid')
+              : isLogPathManuallyChanged
+                ? null
+                : logValidationErrorMessage
+          }
+          placeholder={t('settings.paths.logExample')}
           browseLabel={`${t('settings.paths.browse')}-${t('settings.paths.logFile')}`}
           saveLabel={`${t('common.submit')}-${t('settings.paths.logFile')}`}
         />
 
+        <details>
+          <summary className="cursor-pointer text-sm text-muted-foreground hover:text-foreground">
+            {t('settings.paths.optional')}
+          </summary>
+          <div className="mt-3">
+            {/* 追加フォルダ */}
+            <SettingsField label={t('settings.paths.extraDirectoriesLabel')}>
+              <div className="flex flex-col gap-2">
+                {extraDirs.map((dir: string, index: number) => (
+                  <div key={`extra-dir-${dir}`} className="flex gap-2">
+                    <Input
+                      type="text"
+                      value={dir}
+                      readOnly
+                      className="flex-1"
+                    />
+                    <Button
+                      type="button"
+                      onClick={() => handleRemoveExtraDirectory(index)}
+                      aria-label={t('settings.paths.removeExtraDirectory')}
+                      variant="ghost"
+                      size="sm"
+                    >
+                      <Trash className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ))}
+                <Button
+                  type="button"
+                  onClick={() => void handleBrowseExtraDirectory()}
+                  aria-label={t('settings.paths.addExtraDirectory')}
+                  variant="ghost"
+                  size="sm"
+                  className="w-full justify-start text-muted-foreground hover:text-foreground"
+                >
+                  {t('settings.paths.addExtraDirectoryButton')}
+                </Button>
+              </div>
+            </SettingsField>
+          </div>
+        </details>
+        {onContinue && (
+          <div className="flex justify-end">
+            <Button
+              onClick={onContinue}
+              disabled={
+                busy || isPhotoPathManuallyChanged || isLogPathManuallyChanged
+              }
+            >
+              {t('settings.paths.continue')}
+            </Button>
+          </div>
+        )}
         {/* インデックス再構築: 大きな縦余白と説明文で区切る */}
         {showRefreshAll && (
           <div className="flex flex-col gap-4">

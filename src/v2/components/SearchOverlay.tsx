@@ -209,9 +209,7 @@ const SearchOverlay = memo(
     useEffect(() => {
       if (isOpen && inputRef.current) {
         inputRef.current.focus();
-        if (initialQuery) {
-          setQuery(initialQuery);
-        }
+        setQuery(initialQuery);
       }
     }, [isOpen, initialQuery]);
 

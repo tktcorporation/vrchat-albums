@@ -1,6 +1,7 @@
 import { Effect } from 'effect';
 import z from 'zod';
 
+import { canReadDirectory } from './lib/canReadDirectory';
 import { runEffect, runEffectExit } from './lib/effectTRPC';
 import { mapToFileOperationError, toError } from './lib/errorMapping';
 import { ERROR_CATEGORIES, ERROR_CODES, UserFacingError } from './lib/errors';
@@ -157,6 +158,7 @@ export const router = trpcRouter({
   setVRChatLogFilePath: procedure
     .input(z.string().min(1, 'パスを入力してください'))
     .mutation(async ({ input: logFilePath }) => {
+      if (!(await canReadDirectory(logFilePath))) return false;
       service.setVRChatLogFilesDir(logFilePath);
       ee.emit('toast', 'VRChatのログファイルの保存先を更新しました');
       return true;

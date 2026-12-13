@@ -251,7 +251,7 @@ const PhotoCard: React.FC<PhotoCardProps> = memo(
                 'appearance-none border-none bg-transparent p-0',
                 isMultiSelectMode || isHovering || isSelected
                   ? 'opacity-100'
-                  : 'opacity-0 group-hover:opacity-100',
+                  : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring',
               )}
               onClick={handleSelectIconClick}
               aria-pressed={isSelected}

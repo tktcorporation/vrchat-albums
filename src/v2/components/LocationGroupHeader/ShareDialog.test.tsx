@@ -87,4 +87,23 @@ describe('ShareDialog', () => {
     ];
     expect(options.enabled).toBe(true);
   });
+
+  it('プレビューを生成できないときは保存を無効にして再試行できる', () => {
+    const refetch = vi.fn();
+    generateSharePreviewUseQuery.mockReturnValueOnce({
+      data: undefined,
+      isFetching: false,
+      refetch,
+    });
+    const view = render(
+      <ShareDialog {...dialogProps} players={makePlayers()} />,
+    );
+    expect(
+      view
+        .getByRole('button', { name: '画像をダウンロード' })
+        .hasAttribute('disabled'),
+    ).toBe(true);
+    view.getByRole('button', { name: '再読み込み' }).click();
+    expect(refetch).toHaveBeenCalledOnce();
+  });
 });

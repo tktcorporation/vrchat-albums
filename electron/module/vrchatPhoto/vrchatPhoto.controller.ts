@@ -1,6 +1,7 @@
 import { Cause, Effect, Exit, Option, Result } from 'effect';
 import z from 'zod';
 
+import { canReadDirectory } from '../../lib/canReadDirectory';
 import { logger } from './../../lib/logger';
 import { eventEmitter, procedure, router as trpcRouter } from './../../trpc';
 import * as utilsService from './../electronUtil/service';
@@ -62,6 +63,7 @@ export const vrchatPhotoRouter = () =>
     setVRChatPhotoDirPathDirectly: procedure
       .input(z.string().min(1, 'パスを入力してください'))
       .mutation(async ({ input: photoPath }) => {
+        if (!(await canReadDirectory(photoPath))) return false;
         vrchatPhotoService.setVRChatPhotoDirPathToSettingStore(
           VRChatPhotoDirPathSchema.parse(photoPath),
         );

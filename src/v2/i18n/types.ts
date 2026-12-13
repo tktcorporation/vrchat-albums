@@ -36,6 +36,10 @@ export interface Translations {
     photos: string;
     refresh: string;
     search: {
+      open: string;
+      clear: string;
+      empty: string;
+      hint: string;
       placeholder: string;
       loading: string;
       noSuggestions: string;
@@ -93,6 +97,7 @@ export interface Translations {
     clickToCopy: string;
     copied: string;
     noPlayerInfo: string;
+    imageUnavailable: string;
     previewGenerationFailed: string;
   };
   settings: {
@@ -131,6 +136,14 @@ export interface Translations {
       light: string;
     };
     paths: {
+      revert: string;
+      setup: string;
+      continue: string;
+      title: string;
+      invalid: string;
+      noLogs: string;
+      optional: string;
+      logExample: string;
       useDemo: string;
       useLocal: string;
       photoDirectory: string;

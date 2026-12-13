@@ -3,10 +3,13 @@ import type React from 'react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { match } from 'ts-pattern';
 
+import { Button } from '@/components/ui/button';
+
 import { LAYOUT_CONSTANTS } from '../../constants/layoutConstants';
 import { useContainerWidth } from '../../hooks/useContainerWidth';
 import type { UseLoadingStateResult } from '../../hooks/useLoadingState';
 import { useThumbnailCache } from '../../hooks/useThumbnailCache';
+import { useI18n } from '../../i18n/store';
 import { isPhotoLoaded } from '../../types/photo';
 import type { ValidWidth } from '../../types/validWidth';
 import { estimateGroupHeight } from '../../utils/estimateGroupHeight';
@@ -27,6 +30,7 @@ interface GalleryContentProps extends Pick<
   UseLoadingStateResult,
   'isLoadingGrouping'
 > {
+  searchPending?: boolean;
   /** グループ化された写真データ（親から渡される） */
   groupedPhotos: GroupedPhotos;
   /** 選択された写真のID配列 */
@@ -380,6 +384,7 @@ VirtualizedGallery.displayName = 'VirtualizedGallery';
 const GalleryContent = memo(
   ({
     isLoadingGrouping,
+    searchPending,
     groupedPhotos,
     selectedPhotos,
     setSelectedPhotos,
@@ -387,6 +392,7 @@ const GalleryContent = memo(
     setIsMultiSelectMode,
     galleryData,
   }: GalleryContentProps) => {
+    const { t } = useI18n();
     // Callback Ref パターンで幅を測定
     const { containerRef: widthCallbackRef, widthState } = useContainerWidth(
       LAYOUT_CONSTANTS.GALLERY_CONTAINER_PADDING,
@@ -424,21 +430,48 @@ const GalleryContent = memo(
         )}
         {/* コンテナは常にレンダリング（幅測定のため） */}
         <div ref={widthCallbackRef} className="flex-1 min-h-0 flex flex-col">
-          {match(widthState)
-            .with({ status: 'measuring' }, () => <MeasuringSkeleton />)
-            .with({ status: 'ready' }, ({ width }) => (
-              <VirtualizedGallery
-                width={width}
-                filteredGroups={filteredGroups}
-                groupsArray={groupsArray}
-                selectedPhotos={selectedPhotos}
-                setSelectedPhotos={setSelectedPhotos}
-                isMultiSelectMode={isMultiSelectMode}
-                setIsMultiSelectMode={setIsMultiSelectMode}
-                galleryData={galleryData}
-              />
-            ))
-            .exhaustive()}
+          {galleryData?.searchQuery && filteredGroups.length === 0 ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
+              <div role="status">
+                {searchPending ? (
+                  t('common.search.loading')
+                ) : (
+                  <>
+                    <h2 className="text-lg font-semibold text-foreground">
+                      {t('common.search.empty')}
+                    </h2>
+                    <p className="mt-2 text-sm text-muted-foreground">
+                      {t('common.search.hint')}
+                    </p>
+                  </>
+                )}
+              </div>
+              {!searchPending && (
+                <Button
+                  className="mt-3"
+                  onClick={() => galleryData.setSearchQuery('')}
+                >
+                  {t('common.search.clear')}
+                </Button>
+              )}
+            </div>
+          ) : (
+            match(widthState)
+              .with({ status: 'measuring' }, () => <MeasuringSkeleton />)
+              .with({ status: 'ready' }, ({ width }) => (
+                <VirtualizedGallery
+                  width={width}
+                  filteredGroups={filteredGroups}
+                  groupsArray={groupsArray}
+                  selectedPhotos={selectedPhotos}
+                  setSelectedPhotos={setSelectedPhotos}
+                  isMultiSelectMode={isMultiSelectMode}
+                  setIsMultiSelectMode={setIsMultiSelectMode}
+                  galleryData={galleryData}
+                />
+              ))
+              .exhaustive()
+          )}
         </div>
       </GalleryErrorBoundary>
     );
