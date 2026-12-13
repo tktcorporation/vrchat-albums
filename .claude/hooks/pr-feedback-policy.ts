@@ -1,5 +1,5 @@
-import { judgeConvergence } from './review-policy.ts';
-import type { Round } from './review-policy.ts';
+import { deliberationTag, judgeConvergence, usesDeliberation } from './review-policy.ts';
+import type { DeliberationRef, Round } from './review-policy.ts';
 
 /** PR の外部レビュー往復。ユーザー判断は回数と診断メモを一緒に持つ。 */
 export type Consultation =
@@ -73,19 +73,37 @@ export const markFeedbackReviewed = (history: ExternalReviewHistory): ExternalRe
   reviewedCommentCount: history.seenComments.length,
 });
 
+/**
+ * 外部レビューの往復が規定回数に達した後の方針を記録する。方針は rethink-before-asking の見直しの
+ * 記録から決める（結論が ask ならユーザーに聞いた後、proceed なら推奨案へ方針を変えた後）。
+ * メモの先頭に記録の指紋を残し、前回の相談と同じ記録の使い回しを reusesDeliberation で見分ける。
+ */
 export const acknowledgeFeedback = (
   history: ExternalReviewHistory,
   note: string,
   roundCount: number,
+  deliberation: DeliberationRef,
 ): ExternalReviewHistory => ({
   ...history,
   consultation: {
     kind: 'answered',
     through: history.heads.length,
-    note,
+    // 相談の記録は最新の 1 件だけを持つので、前の相談で使った記録の指紋を引き継いで使い回しを見分ける。
+    note: [...previousTags(history), deliberationTag(deliberation), note].join(' '),
     roundsAtConsultation: roundCount,
   },
 });
+
+const TAG = /\[見直し (?:ask|proceed) [0-9a-f]+\]/gu;
+const previousTags = (history: ExternalReviewHistory): string[] =>
+  history.consultation.kind === 'answered' ? (history.consultation.note.match(TAG) ?? []) : [];
+
+export const reusesDeliberation = (
+  history: ExternalReviewHistory,
+  deliberation: DeliberationRef,
+): boolean =>
+  history.consultation.kind === 'answered' &&
+  usesDeliberation(history.consultation.note, deliberation);
 
 export type PushVerdict = 'allow' | 'consult_user' | 'review_locally';
 

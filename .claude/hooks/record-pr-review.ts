@@ -11,51 +11,62 @@ import {
 } from './pr-review-gate.ts';
 import { createReviewEvidence, parseRoundArgs, writeReviewEvidence } from './review-evidence.ts';
 import { appendEntry, readEntries, readRecordedEntries, reviewTargetSha } from './review-count.ts';
+import { deliberationErrorText, takeDeliberationArg } from './deliberation.ts';
 import {
   ASKED,
   CHECKPOINT_DECISIONS,
   CHECKPOINT_INTERVAL,
   LONG_REVIEW_ROUNDS,
   MIN_NOTE_LENGTH,
-  ROUND_FLAGS,
   assertNever,
   convergenceReason,
   isCheckpointDecision,
   isRoundFlag,
+  roundFlagError,
+  reviewerLabel,
   judgeCheckpoint,
   judgeRound,
   roundFromFlags,
   formatEntries,
   roundsOf,
 } from './review-policy.ts';
-import type { CheckpointReason, CheckpointRejection, DueState, Entry } from './review-policy.ts';
+import type {
+  CheckpointReason,
+  CheckpointRejection,
+  DueState,
+  Entry,
+} from './review-policy.ts';
 
 // 対象は実行したディレクトリのチェックアウト。サブモジュールや worktree で作業しているときは、
 // そのディレクトリからこのスクリプトを（絶対パスで）実行する。
 const command = hookCommand('record-pr-review.ts');
 const usage =
   '使い方:\n' +
-  `  ラウンドの記録: ${command} <このラウンドの指摘件数> [${ROUND_FLAGS.join('] [')}]\n` +
-  `  振り返りの記録: ${command} checkpoint <${CHECKPOINT_DECISIONS.join('|')}> "<診断メモ>"\n` +
+  `  ラウンドの記録: ${command} <このラウンドの指摘件数> [codex|fallback] [accepted]\n` +
+  `  振り返りの記録: ${command} checkpoint <${CHECKPOINT_DECISIONS.join('|')}> [--deliberation <見直しの記録>] "<診断メモ>"\n` +
+  `  ${ASKED} と、停滞・長期化での replan には --deliberation が要る（.claude/skills/rethink-before-asking/SKILL.md）。\n` +
   'クラウド用証跡: ラウンド引数に --base <git-ref> --evidence <report-path> を追加。レポート全文と HEAD/base/記録のハッシュを保存（自己申告）。\n' +
   '指摘に対応し終えたラウンドだけを記録する。指摘 0 件のラウンドは 0 を渡す。\n' +
-  'codex review でレビューしたラウンドは codex を渡す（自己申告であり、hook は実行の\n' +
-  '有無を検証しない。虚偽の記録は .claude/rules/agent-work-discipline.md のツール結果の\n' +
-  '捏造にあたる）。\n' +
+  'codex review でレビューしたラウンドは codex を渡す。codex が使えない環境で、codex の代わりに\n' +
+  '別のレビュアーが最後のラウンドを行ったときは fallback を渡す（`codex login status` が成功する\n' +
+  '環境では拒否する。その確認が時間内に終わらない・起動できないときも記録しない）。\n' +
+  'どちらも自己申告であり、hook は実行の有無を検証しない。虚偽の記録は\n' +
+  '.claude/rules/agent-work-discipline.md のツール結果の捏造にあたる。\n' +
   'ユーザーが残る指摘を受け入れて途中収束させる場合は accepted も渡す（このときは\n' +
   '実際の指摘件数をそのまま記録し、0 だと偽らない）。\n' +
   '対象はレビューを終えて修正をコミットした後の HEAD。未コミットの変更が残る状態で記録しない。\n' +
   `${CHECKPOINT_INTERVAL} ラウンドごとに振り返りが必要になり、済ませるまで、収束しないラウンドを記録できない。\n` +
-  `ラウンドが ${LONG_REVIEW_ROUNDS} に達したら、件数の傾向に関係なく、振り返りでユーザーへの確認（${ASKED}）が必須になる。`;
+  `停滞したとき、またはラウンドが ${LONG_REVIEW_ROUNDS} に達したときは、方針を変えずに続ける continue は使えない。\n` +
+  `見直し（rethink-before-asking）を済ませ、その結論に従ってユーザーに聞く（${ASKED}）か、推奨案へ方針を変えて報告する（replan）。`;
 
 const noteGuide =
   `診断メモ（${MIN_NOTE_LENGTH} 文字以上）には、指摘をどう分類したか、レビューが続く原因は何か、` +
   '設計・要件・進め方を変える必要があるかを書いてください。件数が減っていても、中身の確認は省略できません。';
 const consultationGuide =
-  '質問の前に、pr-review-loop の「振り返り」にある 5 つの問い（ラウンドが嵩んだ理由、収束傾向、指摘の集中と分散、' +
-  '収束しない仕組み、設計手法で根治できる余地）に全ラウンドの指摘から根拠付きで答えてください。' +
-  'その答えから導いた設計・要件・進め方の案を効果と影響で比較し、推奨案を添えてユーザーに採る方針を尋ねてください。' +
-  '答えの裏付けのない進め方だけの選択肢（「最終ラウンドで閉じる」「PR を分ける」など。一覧は同じ節）は出さないでください。';
+  '方針を決める前に、.claude/skills/rethink-before-asking/SKILL.md の手順で見直してください。' +
+  'pr-review-loop の「振り返り」にある 5 つの問いに全ラウンドの指摘から根拠付きで答え、Web で前例を出典付きで調べ、' +
+  '問題を構造で消す案を含む 2〜3 案を比べ、案を見せない独立の見直しを済ませて、記録ファイルに書きます。' +
+  '記録の結論が ask ならユーザーに聞いてから asked、proceed なら推奨案で進めて replan で記録し、ユーザーには報告だけ送ります。';
 const trendText = (counts: number[]): string => counts.join(' → ');
 
 function checkpointReasonText(reason: CheckpointReason, counts: number[]): string {
@@ -73,8 +84,16 @@ function rejectionText(rejection: CheckpointRejection): string {
   switch (rejection.kind) {
     case 'not_due':
       return `振り返りの時期ではありません（直近の振り返り以降 ${rejection.counts.length} ラウンド。${CHECKPOINT_INTERVAL} ラウンドで必要になります）。`;
-    case 'must_ask':
-      return `${checkpointReasonText(rejection.reason, rejection.counts)}ので、${consultationGuide} ユーザーの回答を得てから ${ASKED} で記録してください。`;
+    case 'must_rethink':
+      return `${checkpointReasonText(rejection.reason, rejection.counts)}ので、方針を変えずに続ける continue は使えません。${consultationGuide}`;
+    case 'needs_deliberation':
+      return `${rejection.decision} の記録には、見直しの記録（--deliberation <ファイル>）が要ります。${consultationGuide}`;
+    case 'outcome_mismatch':
+      return rejection.outcome === 'ask'
+        ? `見直しの記録の結論は ask（ユーザーに聞く）です。ユーザーの回答を得てから ${ASKED} で記録してください。`
+        : `見直しの記録の結論は proceed（推奨案で進める）です。replan で記録し、ユーザーには進める方針を報告してください。`;
+    case 'reused_deliberation':
+      return 'この見直しの記録は前の振り返りで使っています。今の状況で見直し直し、新しい記録を渡してください。';
     case 'note_too_short':
       return `診断メモが短すぎます。${noteGuide}`;
     default:
@@ -90,8 +109,8 @@ function blockedText(state: DueState, rerun: string): string {
       `   ${command} checkpoint <${CHECKPOINT_DECISIONS.filter((decision) => decision !== ASKED).join('|')}> "<診断メモ>"\n`;
   } else {
     decide =
-      `2. ${checkpointReasonText(state.reason, state.counts)}ので、${consultationGuide} ユーザーの回答を得てから、\n` +
-      `   ${command} checkpoint ${ASKED} "<診断メモ>"\n`;
+      `2. ${checkpointReasonText(state.reason, state.counts)}ので、${consultationGuide}\n` +
+      `   ${command} checkpoint <${ASKED}|replan> --deliberation <見直しの記録> "<診断メモ>"\n`;
   }
   return (
     `振り返りが必要です（指摘件数の推移: ${trendText(state.counts)}）。このラウンドの記録は保留しました。\n` +
@@ -105,16 +124,23 @@ function blockedText(state: DueState, rerun: string): string {
 const [countArg, ...rawArgs] = process.argv.slice(2);
 
 if (countArg === 'checkpoint') {
-  const [decision, ...noteWords] = rawArgs;
+  const [decision, ...rest] = rawArgs;
   if (!isCheckpointDecision(decision)) {
     console.error(usage);
+    process.exit(1);
+  }
+  const taken = await takeDeliberationArg(rest);
+  if (!taken.ok) {
+    console.error(deliberationErrorText(taken.errors));
     process.exit(1);
   }
   const verdict = judgeCheckpoint(
     await readEntries(),
     decision,
-    noteWords.join(' '),
+    taken.rest.join(' '),
     await reviewTargetSha(),
+    taken.deliberation,
+    await readRecordedEntries(),
   );
   if (verdict.kind === 'reject') {
     console.error(rejectionText(verdict.rejection));
@@ -136,6 +162,47 @@ const { flags: flagArgs, baseRef, evidencePath } = parsedArgs;
 
 if (countArg === undefined || !/^\d+$/.test(countArg) || !flagArgs.every(isRoundFlag)) {
   console.error(usage);
+  process.exit(1);
+}
+/**
+ * codex review をこの環境で実行できるか。PATH にあるだけでは足りない: ツールのインストールで
+ * 入っていても、ログインしていない、あるいは Codex 自身のネットワークを切ったサンドボックスの
+ * 中では、レビューを実行できない。`codex login status` が時間内に終わらない・起動できないときは
+ * unknown を返す（使えないと決めつけて fallback を通さない）。
+ *
+ * 判定は保存済みのログインを見る `codex login status` の終了コードだけに拠る。環境変数の API キー
+ * だけで codex を動かしている環境は、使えない側に判定されうる。
+ */
+function codexAvailability(): 'available' | 'unavailable' | 'unknown' {
+  if (process.env.CODEX_SANDBOX_NETWORK_DISABLED === '1') return 'unavailable';
+  const codex = Bun.which('codex');
+  if (codex === null) return 'unavailable';
+  let status: ReturnType<typeof Bun.spawnSync>;
+  try {
+    status = Bun.spawnSync([codex, 'login', 'status'], {
+      stdout: 'ignore',
+      stderr: 'ignore',
+      timeout: 10_000,
+    });
+  } catch {
+    // 起動自体の失敗（実行権限が無い、shim の先のインタプリタが無い等）は spawnSync が投げる
+    return 'unknown';
+  }
+  if (status.exitCode === null) return 'unknown';
+  return status.exitCode === 0 ? 'available' : 'unavailable';
+}
+
+// fallback は codex が使えない環境に限る。判定は fallback のときだけ行う（codex を起動するため）。
+const availability = flagArgs.includes('fallback') ? codexAvailability() : 'unavailable';
+if (availability === 'unknown') {
+  console.error(
+    '`codex login status` が終わらないか起動できず、codex を使えるか判定できませんでした。codex の状態を確かめてから、もう一度記録してください。',
+  );
+  process.exit(1);
+}
+const flagError = roundFlagError(flagArgs, availability === 'available');
+if (flagError !== null) {
+  console.error(flagError);
   process.exit(1);
 }
 // 追跡ファイルの変更だけを見る。レビュー対象は `git diff origin/<default-branch>...HEAD` で、
@@ -168,9 +235,7 @@ if (baseRef !== undefined && evidencePath !== undefined) {
       headSha: await reviewTargetSha(),
       baseRef,
       baseSha: base.text().trim(),
-      reviewer: flagArgs.includes('codex')
-        ? 'self-declared codex or approved independent fallback'
-        : 'self-declared review',
+      reviewer: reviewerLabel(round.reviewer),
       reportText: await readFile(evidencePath, 'utf8'),
       // The rounds file keeps every record, including ones outside the review range; hash
       // the whole file as it will read after this append, as check-cloud-pr.ts does.
@@ -192,7 +257,7 @@ const converged = verdict.convergence.kind === 'converged';
 // 取り消したコミットは、そのコミットで収束を記録し直すまでゲートを通らない。
 // 祖先かどうかを確かめられない（オブジェクトが無い等）ときは、取り消して警告する。
 // ラウンドの記録より先に書くので、台帳への書き込みが失敗すればラウンドも記録されず、再実行で取り消し直せる。
-// 指摘 0 件のラウンドは、収束の条件（最後が codex）を満たさなくても指摘を示さないので取り消さない。
+// 指摘 0 件のラウンドは、収束の条件（最後が codex か fallback）を満たさなくても指摘を示さないので取り消さない。
 const tree = await workingTree();
 const [origin, branch] = await Promise.all([originRepository(tree), branchName(tree)]);
 const repo = origin ? `${origin.owner}/${origin.repo}`.toLowerCase() : null;

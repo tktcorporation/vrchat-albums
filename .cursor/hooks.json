@@ -20,6 +20,10 @@
         "matcher": "Write|StrReplace|Edit|Delete|EditNotebook"
       },
       {
+        "command": "bun .cursor/run-shared-hook.ts .claude/hooks/rule-authoring-guard.ts",
+        "matcher": "Write|StrReplace|Edit|Delete|EditNotebook"
+      },
+      {
         "command": "bun .cursor/run-shared-hook.ts .claude/hooks/track-edits.ts",
         "matcher": "Write|StrReplace|Edit|Delete|EditNotebook"
       },
@@ -44,6 +48,10 @@
       },
       {
         "command": "bun .cursor/run-shared-hook.ts .claude/hooks/docs-lifecycle-guard.ts",
+        "matcher": "Write|StrReplace|Edit|Delete|EditNotebook"
+      },
+      {
+        "command": "bun .cursor/run-shared-hook.ts .claude/hooks/post-edit-guard.ts",
         "matcher": "Write|StrReplace|Edit|Delete|EditNotebook"
       },
       {

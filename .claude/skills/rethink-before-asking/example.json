@@ -1,0 +1,52 @@
+{
+  "problem": "AI レビューの指摘が 6 周しても減らない。読み上げ辞書の置換規則を正規表現の追加で直し続けているが、直すたびに別の読み方が崩れる。読み上げの正しさは守り、利用者の辞書登録の手間は増やさない。",
+  "precedents": [
+    {
+      "url": "https://example.com/tts-normalization-pipeline",
+      "finding": "読み上げの前処理は、置換規則を足し続けるより、種類ごとに段を分けた正規化パイプラインにすると規則同士の衝突が減ると書かれている。"
+    },
+    {
+      "url": "https://example.org/rewrite-rules-ordering",
+      "finding": "置換規則の衝突は、適用順を宣言で固定し、各段に入出力の例をテストとして持たせると再発しにくいと報告されている。"
+    }
+  ],
+  "options": [
+    {
+      "name": "段に分けた正規化",
+      "approach": "数字・記号・英単語の段に分け、各段の入出力をテスト表で固定する。",
+      "removes": "規則同士の衝突による読み崩れと、直すたびに別の箇所が壊れる繰り返し。",
+      "cost": "既存の規則 40 本を段に振り分ける作業が半日ほど。",
+      "risk": "どの段にも入らない記号は、引き続き個別に規則を書く必要がある。",
+      "structural": true,
+      "withinRequest": true,
+      "reversible": true,
+      "loosensRequirement": false,
+      "costsMoney": false
+    },
+    {
+      "name": "今の規則の修正を続ける",
+      "approach": "指摘のあった正規表現を個別に直し、テストを足していく。",
+      "removes": "今回指摘された 3 件の読み崩れ。",
+      "cost": "1 件あたり数十分。",
+      "risk": "規則の順序に依存した衝突が残り、次の周でも別の崩れが出る見込みが高い。",
+      "structural": false,
+      "withinRequest": true,
+      "reversible": true,
+      "loosensRequirement": false,
+      "costsMoney": false
+    }
+  ],
+  "recommendation": {
+    "option": "段に分けた正規化",
+    "reason": "指摘の大半が規則の適用順の衝突から来ており、段に分けると衝突そのものが起きなくなる。",
+    "whyNotOthers": "個別の修正は 6 周続けても指摘が減っておらず、同じ原因を残したままになる。"
+  },
+  "independentReview": [
+    {
+      "design": "案を見せずに問題だけを渡したところ、置換規則を種類ごとの段に分けたパイプラインを提案した。",
+      "verdict": "same",
+      "note": "推奨と同じ構造に行き着いた。段の分け方も数字・記号・英単語でほぼ一致した。"
+    }
+  ],
+  "outcome": "proceed"
+}

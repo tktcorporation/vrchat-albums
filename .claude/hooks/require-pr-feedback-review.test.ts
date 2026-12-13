@@ -8,6 +8,21 @@ import type { Entry } from './review-policy.ts';
 
 const script = join(import.meta.dir, 'require-pr-feedback-review.ts');
 const record = join(import.meta.dir, 'record-pr-feedback.ts');
+
+/** スキルの例を、出典を実在しうる URL に替え、結論を ask にした見直しの記録。 */
+async function askDeliberation(): Promise<Record<string, unknown>> {
+  const example = await Bun.file(
+    join(import.meta.dir, '../skills/rethink-before-asking/example.json'),
+  ).json();
+  return {
+    ...example,
+    outcome: 'ask',
+    precedents: example.precedents.map((precedent: Record<string, unknown>, index: number) => ({
+      ...precedent,
+      url: `https://docs.source${index}.dev/page`,
+    })),
+  };
+}
 const observeScript = join(import.meta.dir, 'observe-pr-feedback.ts');
 const preBash = join(import.meta.dir, 'pre-bash-guard.ts');
 const ORIGIN = 'https://github.com/owner/repo.git';
@@ -344,7 +359,8 @@ describe('外部指摘後の push ガード', () => {
       );
       const blocked = await checkPush(cwd, bin);
       expect(blocked.code).toBe(2);
-      expect(blocked.error).toContain('ユーザーに採る方針を尋ねてください');
+      expect(blocked.error).toContain('rethink-before-asking');
+      expect(blocked.error).toContain('--deliberation');
       await Bun.write(
         historyPath,
         JSON.stringify({
@@ -461,11 +477,15 @@ describe('外部指摘後の push ガード', () => {
         { cwd },
       );
       expect((await checkPush(cwd, bin, inline, false, first)).code).toBe(0);
+      const deliberationPath = join(cwd, 'deliberation.json');
+      await Bun.write(deliberationPath, JSON.stringify(await askDeliberation()));
       const child = Bun.spawn(
         [
           'bun',
           record,
           'asked',
+          '--deliberation',
+          deliberationPath,
           'レビュー継続の原因は責務の曖昧さにあり、ユーザーは境界と責務を整理してから進む方針を選んだ',
         ],
         {
@@ -486,6 +506,7 @@ describe('外部指摘後の push ガード', () => {
       const history = await Bun.file(historyPath).json();
       expect(history.heads).toEqual([sha, 'head-b', 'head-c']);
       expect(history.consultation.through).toBe(3);
+      expect(history.consultation.note).toStartWith('[見直し ask ');
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }

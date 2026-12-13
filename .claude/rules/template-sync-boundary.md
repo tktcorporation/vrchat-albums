@@ -30,6 +30,8 @@
 | `.claude/settings.local.json` | 個人・環境依存の設定（バージョン管理の対象外）   |
 | `CLAUDE.md`                   | プロジェクトの全体像と、上記への入口             |
 
+`.claude/hooks/project/` の直下は Bash の実行前、`post-bash/`・`post-edit/` は Bash・ファイル編集の後に走る（`*.test.ts` は走らせない。子の契約は `project-post-hooks.ts`）。
+
 ## 骨組みと中身を分けて両立させる
 
 同期対象に骨組みだけを置き、固有の中身を外から差し込む形にすると、共有と固有を同時に満たせる。
