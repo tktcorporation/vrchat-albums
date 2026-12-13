@@ -221,6 +221,8 @@ describe('LocationGroupHeader - Player Uniqueness', () => {
 
     // プレイヤー数表示が重複排除されていることを確認（3人ではなく2人）
     expect(screen.getByText('2')).toBeTruthy();
+    expect(screen.getByText('5枚の写真')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '共有' })).toBeTruthy();
 
     // プレイヤー名が重複表示されていないことを確認
     // DuplicatePlayerはtoolipとmain displayの両方に表示される可能性があるため、

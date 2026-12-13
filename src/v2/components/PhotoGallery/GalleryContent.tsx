@@ -307,7 +307,7 @@ const VirtualizedGallery = memo(
                   }}
                 >
                   {isGroupFullyLoaded ? (
-                    <div className="w-full space-y-0">
+                    <div className="w-full">
                       <LocationGroupHeader
                         worldId={group.worldInfo?.worldId ?? null}
                         worldName={group.worldInfo?.worldName ?? null}
@@ -317,7 +317,7 @@ const VirtualizedGallery = memo(
                         photoCount={group.photos.length}
                         joinDateTime={group.joinDateTime}
                       />
-                      <div className="w-full rounded-b-lg overflow-hidden">
+                      <div className="w-full">
                         <PhotoGrid
                           photos={group.photos}
                           effectiveWidth={widthValue}
@@ -398,10 +398,13 @@ const GalleryContent = memo(
       LAYOUT_CONSTANTS.GALLERY_CONTAINER_PADDING,
     );
 
-    // 全てのグループを表示（写真があるグループもないグループも）
+    const [photosOnly, setPhotosOnly] = useState(false);
     const filteredGroups = useMemo(() => {
-      return Object.entries(groupedPhotos);
-    }, [groupedPhotos]);
+      const visits = Object.entries(groupedPhotos);
+      return photosOnly
+        ? visits.filter(([, visit]) => visit.photos.length > 0)
+        : visits;
+    }, [groupedPhotos, photosOnly]);
 
     // DateJumpSidebar用のグループ配列
     const groupsArray = useMemo<GroupedPhoto[]>(() => {
@@ -425,12 +428,24 @@ const GalleryContent = memo(
             isMultiSelectMode={galleryData.isMultiSelectMode}
             onCopySelected={galleryData.onCopySelected}
             loadingState={galleryData.loadingState}
+            photosOnly={photosOnly}
+            onPhotosOnlyChange={setPhotosOnly}
             showGalleryControls
           />
         )}
         {/* コンテナは常にレンダリング（幅測定のため） */}
         <div ref={widthCallbackRef} className="flex-1 min-h-0 flex flex-col">
-          {galleryData?.searchQuery && filteredGroups.length === 0 ? (
+          {photosOnly &&
+          !searchPending &&
+          filteredGroups.length === 0 &&
+          Object.keys(groupedPhotos).length > 0 ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-4">
+              <h2 role="status">{t('common.noPhotosFound')}</h2>
+              <Button onClick={() => setPhotosOnly(false)}>
+                {t('common.showAllVisits')}
+              </Button>
+            </div>
+          ) : galleryData?.searchQuery && filteredGroups.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
               <div role="status">
                 {searchPending ? (
@@ -460,6 +475,7 @@ const GalleryContent = memo(
               .with({ status: 'measuring' }, () => <MeasuringSkeleton />)
               .with({ status: 'ready' }, ({ width }) => (
                 <VirtualizedGallery
+                  key={photosOnly ? 'photos' : 'visits'}
                   width={width}
                   filteredGroups={filteredGroups}
                   groupsArray={groupsArray}

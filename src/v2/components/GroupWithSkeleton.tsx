@@ -71,7 +71,7 @@ export function GroupWithSkeleton({
   }, [calculator, photos, effectiveWidth]);
 
   return (
-    <div className="w-full space-y-0">
+    <div className="w-full">
       {/* 実際のヘッダー（スケルトンではない） */}
       <LocationGroupHeader
         worldId={worldId}
@@ -83,7 +83,7 @@ export function GroupWithSkeleton({
 
       {/* JustifiedLayout で計算された位置にスケルトンボックスを配置 */}
       {photos.length > 0 && (
-        <div className="w-full rounded-b-lg overflow-hidden">
+        <div className="w-full">
           <div className="space-y-1">
             {layout.rows.map((row, rowIndex) => {
               const rowKey = `skeleton-row-${rowIndex}-${row[0]?.id ?? rowIndex}`;

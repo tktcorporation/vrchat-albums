@@ -31,7 +31,7 @@ export const PlayerList = memo(
       <>
         {visiblePlayers.map((p: Player, index) => (
           <React.Fragment key={p.id}>
-            <span className="opacity-90">{p.playerName}</span>
+            <span className="truncate">{p.playerName}</span>
             {index < visiblePlayers.length - 1 && (
               <span className="opacity-50">/</span>
             )}
@@ -40,7 +40,7 @@ export const PlayerList = memo(
         {showMoreCount && (
           <>
             <span className="opacity-50">/</span>
-            <span className="opacity-75">+{remainingCount}</span>
+            <span className="shrink-0">+{remainingCount}</span>
           </>
         )}
       </>

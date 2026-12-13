@@ -18,6 +18,7 @@ const config: KnipConfig = {
     '.': {
       // Renderer の src/main.tsx は vite プラグインが index.html から検出する
       entry: [
+        'src/design/Sheet.tsx', // 開発用の design.html から参照
         // Main process。electron/vite.config.ts の lib.entry と一致させる
         'electron/index.ts',
         // 処理本体（utilityProcess）。main がビルド後の backend.cjs をパス文字列で起動する

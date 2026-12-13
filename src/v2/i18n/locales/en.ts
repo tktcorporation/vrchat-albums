@@ -6,6 +6,8 @@ const en: Translations = {
     close: 'Close',
     submit: 'Submit',
     loading: 'Loading...',
+    photosOnly: 'With photos',
+    showAllVisits: 'Show all visits',
     noPhotosFound: 'No photos found',
     photos: 'Photos',
     refresh: 'Refresh',
@@ -45,6 +47,7 @@ const en: Translations = {
   },
   locationHeader: {
     ungrouped: 'Ungrouped Photos',
+    onePhoto: '1 photo',
     photoCount: '{count} photos',
     share: 'Share',
     copyToClipboard: 'Copy to clipboard',

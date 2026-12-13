@@ -18,7 +18,7 @@ export const PlatformBadge = memo(({ platform }: PlatformBadgeProps) => {
     .with('android', () => 'Quest')
     .otherwise((p) => p);
   return (
-    <span className="inline-flex items-center px-2 py-0.5 rounded text-sm font-medium bg-muted text-muted-foreground">
+    <span className="inline-flex items-center text-xs font-medium text-muted-foreground">
       <Laptop className={`${ICON_SIZE.xs.class} mr-1`} />
       {platformName}
     </span>

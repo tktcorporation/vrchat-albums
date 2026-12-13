@@ -537,19 +537,6 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
         }}
       />
 
-      {/* 現在日付ラベル - 常時表示（縮小時も見える） */}
-      {currentDate && !isExpanded && (
-        <div
-          className="absolute right-6 text-[10px] font-medium text-foreground/60 whitespace-nowrap transition-opacity duration-300"
-          style={{
-            top: `${indicatorPosition}%`,
-            transform: 'translateY(-50%)',
-          }}
-        >
-          {format(new Date(currentDate), 'M/d', { locale: ja })}
-        </div>
-      )}
-
       {/* タイムライン - スライドイン + 透明度アニメーション */}
       <div
         className={cn(

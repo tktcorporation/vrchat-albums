@@ -37,10 +37,8 @@ describe('PlatformBadge', () => {
     expect(badge).toBeTruthy();
     expect(badge?.classList.contains('inline-flex')).toBe(true);
     expect(badge?.classList.contains('items-center')).toBe(true);
-    expect(badge?.classList.contains('px-2')).toBe(true);
-    expect(badge?.classList.contains('py-0.5')).toBe(true);
-    expect(badge?.classList.contains('rounded')).toBe(true);
-    expect(badge?.classList.contains('text-sm')).toBe(true);
+    expect(badge?.classList.contains('text-xs')).toBe(true);
     expect(badge?.classList.contains('font-medium')).toBe(true);
+    expect(badge?.classList.contains('text-muted-foreground')).toBe(true);
   });
 });

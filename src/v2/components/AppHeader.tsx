@@ -1,6 +1,7 @@
 import {
   Copy,
   Download,
+  Images,
   Minus,
   RefreshCw,
   Settings,
@@ -18,6 +19,7 @@ import { ICON_SIZE } from '../constants/ui';
 import type { UseLoadingStateResult } from '../hooks/useLoadingState';
 import { LOG_SYNC_MODE, useLogSync } from '../hooks/useLogSync';
 import { useI18n } from '../i18n/store';
+import { PhotoFilter } from './PhotoFilter';
 import SearchCombobox from './SearchCombobox';
 
 interface AppHeaderProps {
@@ -33,6 +35,8 @@ interface AppHeaderProps {
     'isRefreshing' | 'startRefreshing' | 'finishRefreshing'
   >;
   showGalleryControls?: boolean;
+  photosOnly?: boolean;
+  onPhotosOnlyChange?: (active: boolean) => void;
 }
 
 /** ウィンドウを最小化する */
@@ -64,6 +68,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onCopySelected,
   loadingState,
   showGalleryControls = false,
+  photosOnly = false,
+  onPhotosOnlyChange,
 }) => {
   const { t } = useI18n();
   const [updateDownloaded, setUpdateDownloaded] = useState(false);
@@ -111,7 +117,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
   return (
     <div
-      className="flex h-11 items-center justify-between px-2 select-none border-b border-border"
+      className="flex h-11 items-center justify-between bg-background px-2 select-none border-b border-border"
       style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       onDoubleClick={handleMaximize}
     >
@@ -120,6 +126,12 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         className="flex items-center gap-1 flex-shrink-0"
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       >
+        {showGalleryControls && (
+          <span className="hidden md:flex items-center gap-2 pl-2 pr-4 font-semibold text-sm tracking-tight">
+            <Images aria-hidden className="size-5 text-primary" />
+            VRChat Albums
+          </span>
+        )}
         {showGalleryControls &&
           (isMultiSelectMode ? (
             <>
@@ -128,6 +140,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 size="sm"
                 onClick={onClearSelection}
                 className="h-7 w-7 p-0"
+                aria-label={t('common.close')}
               >
                 <X className={ICON_SIZE.sm.class} />
               </Button>
@@ -187,9 +200,12 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
       {/* 右側: ウィンドウ操作ボタン */}
       <div
-        className="flex gap-1 flex-shrink-0"
+        className="flex items-center gap-1 flex-shrink-0"
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       >
+        {onPhotosOnlyChange && (
+          <PhotoFilter active={photosOnly} onChange={onPhotosOnlyChange} />
+        )}
         {updateDownloaded && (
           <Button
             variant="ghost"
