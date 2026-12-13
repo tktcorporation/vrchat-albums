@@ -24,6 +24,7 @@ jobs:
   # ラベルの仕組みはリリース PR を開いても見えないので、ビルドのコメントがまだ無ければ案内を置く。
   # ビルドのコメントは同じ目印で探して更新されるので、ラベルを付けるとこの案内がダウンロードのリンクに置き換わる。
   # 既にコメントがあれば触らない（ラベルを外した後も、残っている成果物のリンクを消さない）。
+  # main への push でリリース PR が更新されるたびにも動くので、この変更より前から開いているリリース PR にも案内が付く。
   hint:
     if: >-
       (github.event.action == 'opened' || github.event.action == 'reopened' || github.event.action == 'synchronize') &&
@@ -56,9 +57,9 @@ jobs:
             echo "$marker"
             echo "## Preview build"
             echo
-            echo "リリース前に手元で試すときは、この PR に \`preview\` ラベルを付けてください。Windows・macOS・Linux 向けにビルドし、このコメントをダウンロードのリンクに書き換えます。ラベルを付けている間は、この PR が更新されるたびに作り直します。"
+            echo "リリース前に手元で試すときは、この PR に \`preview\` ラベルを付けてください。Windows・macOS・Linux 向けにビルドし、このコメントをビルドの結果とダウンロードのリンクに書き換えます。ラベルを付けている間は、この PR が更新されるたびに作り直します。"
             echo
-            echo "試用版は本番版と同じアプリとして入り、設定とデータベースを共有します。詳しくは [CONTRIBUTING.md](https://github.com/${REPO}/blob/main/CONTRIBUTING.md) の「リリース前の動作確認」を見てください。"
+            echo "試用版は本番版と同じアプリとして入り、設定とデータベースを共有します。リリース候補のデータベースの変更は入れた時点で適用され、本番版に戻しても元に戻りません。詳しくは [CONTRIBUTING.md](https://github.com/${REPO}/blob/main/CONTRIBUTING.md) の「リリース前の動作確認」を見てください。"
           } > body.md
 
           gh api --method POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -F body=@body.md > /dev/null
@@ -216,6 +217,8 @@ jobs:
             else
               echo "成果物はありません。"
             fi
+            echo
+            echo "\`preview\` ラベルを付けている間は、この PR が更新されるたびに作り直します。外した後に付け直すと、その時点の head でビルドし直します。"
             echo
             echo "ビルドのログ: ${run_url}"
           } > body.md
