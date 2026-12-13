@@ -19,12 +19,12 @@
 
 ## 見出しと写真
 
-| 役割       | 仕様                                                                             | 実装                                                                                                         |
-| ---------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| 操作バー   | 高さ44px。検索を中央に、ウィンドウ操作を右端に置く。ドラッグ領域とボタンを分ける | [AppHeader](src/v2/components/AppHeader.tsx)                                                                 |
-| 訪問見出し | 高さ72px。ワールド名は16px・太め、日時と人数は12px・等幅数字。右端に枚数と共有   | [VisitHeading](src/v2/components/LocationGroupHeader/VisitHeading.tsx)                                       |
-| 参加者     | 取得中は骨組み、0人は説明、多人数は残りの人数を表示。名前を押すと一覧をコピー    | [LocationGroupHeader](src/v2/components/LocationGroupHeader/index.tsx)                                       |
-| 写真       | 左右16px、写真間4px、訪問間12px。縦横比を保ち、写真の周囲に枠や影を足さない      | [レイアウト定数](src/v2/constants/layoutConstants.ts)・[高さの見積もり](src/v2/utils/estimateGroupHeight.ts) |
+| 役割       | 仕様                                                                                                        | 実装                                                                                                         |
+| ---------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| 操作バー   | 高さ44px。検索を中央に、ウィンドウ操作を右端に置く。ドラッグ領域とボタンを分ける                            | [AppHeader](src/v2/components/AppHeader.tsx)                                                                 |
+| 訪問見出し | 高さ72px。ワールド名は16px・太め、日時と人数は12px・等幅数字。右端に枚数と共有                              | [VisitHeading](src/v2/components/LocationGroupHeader/VisitHeading.tsx)                                       |
+| 参加者     | 取得中は骨組み、0人は説明、多人数は残りの人数を表示。名前を押すと全員を表示し、コピーアイコンで一覧をコピー | [LocationGroupHeader](src/v2/components/LocationGroupHeader/index.tsx)                                       |
+| 写真       | 左右16px、写真間4px、訪問間12px。縦横比を保ち、写真の周囲に枠や影を足さない                                 | [レイアウト定数](src/v2/constants/layoutConstants.ts)・[高さの見積もり](src/v2/utils/estimateGroupHeight.ts) |
 
 [行の計算](src/v2/utils/justifiedLayoutCalculator.ts)は表示と仮想スクロールで共有する。目標の高さは200px。最後の1枚だけが次の行に残る場合は、140pxまで縮小して同じ行に収める。単独の最終行は拡大しない。寸法を変えるときは読み込み中の行と実際の行の両方を確認する。
 
@@ -38,7 +38,7 @@
 | 文字       | 本文は foreground、付随情報は muted-foreground。淡い文字にさらに透明度を重ねない                                                                        |
 | 強調       | primary は操作の塗りや選択に使い、文字は primary-foreground。フォーカスは ring。警告やエラーは色に加えて文言を添える                                    |
 | 操作       | [Button](src/components/ui/button.tsx) は確定に default、代替に outline、繰り返す操作に ghost。ホバーで拡大しない。アイコンだけのボタンには名前を付ける |
-| 入力・状態 | [Input](src/components/ui/input.tsx) にラベルを関連付ける。即時設定は Switch、一時的な絞り込みは aria-pressed、状態表示は Badge                         |
+| 入力・状態 | [Input](src/components/ui/input.tsx) にラベルを関連付ける。即時設定やオン・オフの絞り込みは Switch、状態表示は Badge                                    |
 | ダイアログ | [Dialog](src/components/ui/dialog.tsx) にタイトルと閉じる操作を用意する。Esc とフォーカスの復帰を確認する                                               |
 
 部品変更はシートにも反映する。実際の Electron では 800×600 と 1280×800、ライトとダーク、日本語と英語、長い名前、0枚、複数選択、検索結果なしを確認する。新しいアプリ文言は [i18n](src/v2/i18n) の両言語に追加する。

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -113,11 +113,6 @@ class ResizeObserverMock {
 }
 global.ResizeObserver = ResizeObserverMock as unknown as typeof ResizeObserver;
 
-// createPortalのモック
-vi.mock('react-dom', () => ({
-  createPortal: vi.fn((element) => element),
-}));
-
 // useSessionInfoBatchフックのモック
 vi.mock('../hooks/useSessionInfoBatch', () => ({
   useSessionInfoBatch: vi.fn(),
@@ -224,12 +219,10 @@ describe('LocationGroupHeader - Player Uniqueness', () => {
     expect(screen.getByText('5枚の写真')).toBeTruthy();
     expect(screen.getByRole('button', { name: '共有' })).toBeTruthy();
 
-    // プレイヤー名が重複表示されていないことを確認
-    // DuplicatePlayerはtoolipとmain displayの両方に表示される可能性があるため、
-    // 主表示エリアでの重複がないことを確認
-    const playerNamesInTooltip = screen.getAllByText('DuplicatePlayer');
-    // ツールチップやその他の場所での表示を考慮して、合理的な数であることを確認
-    expect(playerNamesInTooltip.length).toBeGreaterThan(0);
+    expect(screen.getAllByText('DuplicatePlayer')).toHaveLength(1);
+    fireEvent.click(screen.getByText('DuplicatePlayer'));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+    expect(screen.getByText('クリップボードにコピー')).toBeTruthy();
   });
 
   it('異なるプレイヤー名は正常に表示される', async () => {
@@ -303,6 +296,8 @@ describe('LocationGroupHeader - Player Uniqueness', () => {
 
     // 全プレイヤーが表示されることを確認
     expect(screen.getByText('3')).toBeTruthy();
+    fireEvent.click(screen.getByText('+2'));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
     expect(screen.getAllByText('Player1').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Player2').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Player3').length).toBeGreaterThan(0);

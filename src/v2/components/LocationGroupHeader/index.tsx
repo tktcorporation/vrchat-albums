@@ -1,7 +1,14 @@
 import { CheckIcon, Copy, Users } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { trpcReact } from '@/trpc';
 
 import { ICON_SIZE } from '../../constants/ui';
@@ -16,7 +23,7 @@ import { useQueryQueue } from './hooks/useQueryQueue';
 import { useSessionInfoBatch } from './hooks/useSessionInfoBatch';
 import { useShareActions } from './hooks/useShareActions';
 import { PlatformBadge } from './PlatformBadge';
-import { type Player, PlayerList } from './PlayerList';
+import { PlayerList } from './PlayerList';
 import { ShareDialog } from './ShareDialog';
 import { VisitHeading } from './VisitHeading';
 
@@ -118,12 +125,8 @@ export const LocationGroupHeader = ({
   // プレイヤーリスト表示のカスタムフック
   const {
     maxVisiblePlayers,
-    isHovered,
-    setIsHovered,
-    tooltipPosition,
     isCopied,
     playerListContainerRef,
-    handleMouseMove,
     handleCopyPlayers: handleCopyPlayersUI,
   } = usePlayerListDisplay(players);
 
@@ -259,51 +262,68 @@ export const LocationGroupHeader = ({
           (players.length === 0 ? (
             <span className="truncate">{t('locationHeader.noPlayerInfo')}</span>
           ) : (
-            <button
-              type="button"
+            <div
+              className="flex min-w-0 flex-1 items-center gap-1"
               ref={playerListContainerRef}
-              className="flex min-w-0 flex-1 items-center gap-2 hover:text-foreground focus-visible:outline-ring"
-              onMouseEnter={() => setIsHovered(true)}
-              onMouseLeave={() => setIsHovered(false)}
-              onMouseMove={handleMouseMove}
-              onClick={() => void handleCopyPlayers()}
-              title={t('locationHeader.clickToCopy')}
             >
-              {isCopied ? (
-                <span className="text-success flex items-center gap-2">
-                  <CheckIcon className={ICON_SIZE.sm.class} />
-                  {t('locationHeader.copied')}
-                </span>
-              ) : (
-                <>
-                  <PlayerList
-                    players={players}
-                    maxVisiblePlayers={maxVisiblePlayers}
-                  />
-                  <Copy aria-hidden className="size-3.5 shrink-0" />
-                </>
-              )}
-              {createPortal(
-                <div
-                  style={{
-                    position: 'fixed',
-                    visibility: isHovered ? 'visible' : 'hidden',
-                    top: tooltipPosition.top,
-                    left: tooltipPosition.left,
-                  }}
-                  className="pointer-events-none z-50 max-w-md p-4 bg-popover text-popover-foreground text-sm rounded-lg shadow-lg border border-border"
-                >
-                  <div className="flex flex-wrap gap-2">
-                    {players.map((p: Player) => (
-                      <span key={p.id} className="bg-muted px-2 py-1 rounded">
+              <Dialog>
+                <DialogTrigger asChild>
+                  <button
+                    type="button"
+                    className="flex min-w-0 items-center gap-2 overflow-hidden hover:text-foreground hover:underline focus-visible:outline-ring"
+                    title={t('locationHeader.showAllPlayers')}
+                  >
+                    <PlayerList
+                      players={players}
+                      maxVisiblePlayers={maxVisiblePlayers}
+                    />
+                  </button>
+                </DialogTrigger>
+                <DialogContent className="w-[min(90vw,32rem)] gap-4">
+                  <DialogTitle>
+                    {t('locationHeader.showAllPlayers')}
+                  </DialogTitle>
+                  <DialogDescription>
+                    {details?.name || worldName || worldId}
+                  </DialogDescription>
+                  <ul className="flex max-h-[50vh] flex-wrap gap-2 overflow-y-auto">
+                    {players.map((p) => (
+                      <li
+                        key={p.id}
+                        className="rounded bg-muted px-2 py-1 text-sm break-all"
+                      >
                         {p.playerName}
-                      </span>
+                      </li>
                     ))}
-                  </div>
-                </div>,
-                document.body,
-              )}
-            </button>
+                  </ul>
+                  <Button
+                    variant="secondary"
+                    onClick={() => void handleCopyPlayers()}
+                  >
+                    {isCopied
+                      ? t('locationHeader.copied')
+                      : t('locationHeader.copyToClipboard')}
+                  </Button>
+                </DialogContent>
+              </Dialog>
+              <button
+                type="button"
+                className="grid size-6 shrink-0 place-items-center rounded hover:bg-accent hover:text-foreground focus-visible:outline-ring"
+                onClick={() => void handleCopyPlayers()}
+                title={t('locationHeader.clickToCopy')}
+                aria-label={
+                  isCopied
+                    ? t('locationHeader.copied')
+                    : t('locationHeader.clickToCopy')
+                }
+              >
+                {isCopied ? (
+                  <CheckIcon className={ICON_SIZE.sm.class} />
+                ) : (
+                  <Copy className="size-3.5" />
+                )}
+              </button>
+            </div>
           ))}
       </VisitHeading>
       <ShareDialog

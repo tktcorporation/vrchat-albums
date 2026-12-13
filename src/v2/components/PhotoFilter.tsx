@@ -1,6 +1,4 @@
-import { Check, ListFilter } from 'lucide-react';
-
-import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
 
 import { useI18n } from '../i18n/store';
 
@@ -13,18 +11,14 @@ export function PhotoFilter({
   onChange: (active: boolean) => void;
 }) {
   const { t } = useI18n();
-  const Icon = active ? Check : ListFilter;
   return (
-    <Button
-      type="button"
-      size="sm"
-      variant="ghost"
-      aria-pressed={active}
-      onClick={() => onChange(!active)}
-      className="h-8 gap-1.5 rounded-full px-3 text-xs aria-pressed:bg-primary/15 aria-pressed:text-foreground"
-    >
-      <Icon className="size-4" aria-hidden />
+    <label className="flex h-8 cursor-pointer items-center gap-2 px-2 text-xs">
       {t('common.photosOnly')}
-    </Button>
+      <Switch
+        checked={active}
+        onCheckedChange={onChange}
+        aria-label={t('common.photosOnly')}
+      />
+    </label>
   );
 }

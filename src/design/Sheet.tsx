@@ -1,6 +1,6 @@
 import '../index.css';
 import { Images, Users } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { Badge } from '@/components/ui/badge';
@@ -67,7 +67,15 @@ function Sheet() {
   const [dark, setDark] = useState(false);
   const [filtered, setFiltered] = useState(false);
   const [name, setName] = useState(initialName);
+  const opener = useRef<HTMLElement | null>(null);
   const [dialog, setDialog] = useState('');
+  const preview = (title: string) => {
+    opener.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setDialog(title);
+  };
   useEffect(() => setRootTheme(dark), [dark]);
   return (
     <main className="h-full overflow-auto">
@@ -92,8 +100,8 @@ function Sheet() {
             title={name.trim() || initialName}
             date={date}
             photoCount={samples.length}
-            onOpenWorld={() => setDialog(copy.world)}
-            onShare={() => setDialog(t('common.share'))}
+            onOpenWorld={() => preview(copy.world)}
+            onShare={() => preview(t('common.share'))}
           >
             <span className="inline-flex items-center gap-2">
               <Users className="size-3.5" />
@@ -116,8 +124,8 @@ function Sheet() {
               date={new Date(2025, 1, 22, 14, 10)}
               photoCount={0}
               badges={<Badge variant="secondary">Friends+</Badge>}
-              onShare={() => setDialog(t('common.share'))}
-              onOpenWorld={() => setDialog(copy.world)}
+              onShare={() => preview(t('common.share'))}
+              onOpenWorld={() => preview(copy.world)}
             >
               <span>{t('locationHeader.noPlayerInfo')}</span>
             </VisitHeading>
@@ -135,7 +143,7 @@ function Sheet() {
           >
             {copy.reset}
           </Button>
-          <Button onClick={() => setDialog(t('common.share'))}>
+          <Button onClick={() => preview(t('common.share'))}>
             {t('common.share')}
           </Button>
         </section>
@@ -167,7 +175,13 @@ function Sheet() {
             if (!open) setDialog('');
           }}
         >
-          <DialogContent className="w-96 gap-4">
+          <DialogContent
+            className="w-96 gap-4"
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              opener.current?.focus();
+            }}
+          >
             <DialogTitle>{dialog}</DialogTitle>
             <DialogDescription>{copy.note}</DialogDescription>
             <Button variant="secondary" onClick={() => setDialog('')}>

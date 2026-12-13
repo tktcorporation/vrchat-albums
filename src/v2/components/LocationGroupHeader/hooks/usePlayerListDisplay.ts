@@ -1,4 +1,3 @@
-import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
@@ -18,12 +17,9 @@ import type { Player } from '../PlayerList';
  */
 export const usePlayerListDisplay = (players: Player[] | null) => {
   const [maxVisiblePlayers, setMaxVisiblePlayers] = useState(6);
-  const [isHovered, setIsHovered] = useState(false);
-  const [tooltipPosition, setTooltipPosition] = useState({ top: 0, left: 0 });
   const [isCopied, setIsCopied] = useState(false);
 
-  const playerListRef = useRef<HTMLSpanElement>(null);
-  const playerListContainerRef = useRef<HTMLButtonElement>(null);
+  const playerListContainerRef = useRef<HTMLDivElement>(null);
 
   /** pretext を使った幅計測関数（Canvas ベース、DOM リフローなし） */
   const measurePlayerName = useCallback(
@@ -38,13 +34,14 @@ export const usePlayerListDisplay = (players: Player[] | null) => {
         return;
       }
 
-      const containerWidth = playerListContainerRef.current.offsetWidth;
+      const containerWidth = playerListContainerRef.current.offsetWidth - 28; // コピー操作と余白を除く
       const playerNames = players.map((p) => p.playerName);
 
       const count = calculateVisiblePlayerCount(
         playerNames,
         containerWidth,
         measurePlayerName,
+        { minVisible: 1 },
       );
       setMaxVisiblePlayers(count);
     };
@@ -66,36 +63,6 @@ export const usePlayerListDisplay = (players: Player[] | null) => {
     };
   }, [players, measurePlayerName]);
 
-  useEffect(() => {
-    /** ツールチップの位置をプレイヤーリストの下に更新する */
-    const updateTooltipPosition = () => {
-      if (playerListRef.current) {
-        const rect = playerListRef.current.getBoundingClientRect();
-        setTooltipPosition({
-          top: rect.bottom + 8,
-          left: rect.left,
-        });
-      }
-    };
-
-    updateTooltipPosition();
-    window.addEventListener('resize', updateTooltipPosition);
-    window.addEventListener('scroll', updateTooltipPosition);
-
-    return () => {
-      window.removeEventListener('resize', updateTooltipPosition);
-      window.removeEventListener('scroll', updateTooltipPosition);
-    };
-  }, []);
-
-  /** ツールチップの追従用マウスムーブハンドラ */
-  const handleMouseMove = (event: React.MouseEvent) => {
-    setTooltipPosition({
-      top: event.clientY + 16,
-      left: event.clientX,
-    });
-  };
-
   /** コピー完了を一時的に表示する */
   const handleCopyPlayers = () => {
     setIsCopied(true);
@@ -104,13 +71,8 @@ export const usePlayerListDisplay = (players: Player[] | null) => {
 
   return {
     maxVisiblePlayers,
-    isHovered,
-    setIsHovered,
-    tooltipPosition,
     isCopied,
-    playerListRef,
     playerListContainerRef,
-    handleMouseMove,
     handleCopyPlayers,
   };
 };
