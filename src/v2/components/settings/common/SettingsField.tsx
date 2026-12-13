@@ -65,7 +65,11 @@ const SettingsField = memo<SettingsFieldProps>(
         )}
 
         {error && (
-          <p className={cn(TYPOGRAPHY.body.default, 'text-destructive')}>
+          <p
+            id={htmlFor ? htmlFor + '-error' : undefined}
+            role="alert"
+            className={cn(TYPOGRAPHY.body.default, 'text-destructive')}
+          >
             {error}
           </p>
         )}

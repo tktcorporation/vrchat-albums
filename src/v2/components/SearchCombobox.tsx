@@ -1,5 +1,7 @@
-import { Search } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { memo, useState } from 'react';
+
+import { cn } from '@/components/lib/utils';
 
 import { useI18n } from '../i18n/store';
 import SearchOverlay from './SearchOverlay';
@@ -34,25 +36,43 @@ const SearchCombobox = memo(
 
     return (
       <>
-        {/* 検索トリガーボタン */}
-        <button
-          type="button"
-          onClick={handleOpenOverlay}
-          className={`relative flex items-center w-full h-7 bg-popover/60 backdrop-blur-xl rounded-2xl border-0 px-4 py-2 text-sm font-medium transition-all duration-300 hover:bg-popover/70 hover:shadow-md hover:shadow-black/5 dark:hover:shadow-white/5 ${
-            className ?? ''
-          }`}
-          aria-label="検索を開く"
-        >
-          <Search className="h-4 w-4 text-muted-foreground/30 mr-3 flex-shrink-0" />
-          <span className="flex-1 text-left text-muted-foreground/50 truncate">
-            {searchQuery || t('common.search.placeholder')}
-          </span>
-          {searchQuery && (
-            <div className="ml-2 text-xs text-muted-foreground/60 bg-muted/50 px-2 py-0.5 rounded-md">
-              検索中
-            </div>
+        <div
+          className={cn(
+            'flex items-center rounded-full bg-popover/60 hover:bg-popover focus-within:ring-2 focus-within:ring-ring',
+            className,
           )}
-        </button>
+        >
+          <button
+            type="button"
+            onClick={handleOpenOverlay}
+            className="flex min-w-0 flex-1 items-center gap-2 h-8 px-3 text-sm rounded-full"
+            aria-label={t('common.search.open')}
+          >
+            <Search
+              aria-hidden
+              className="size-4 shrink-0 text-muted-foreground"
+            />
+            <span
+              className={cn(
+                'truncate',
+                searchQuery ? 'text-foreground' : 'text-muted-foreground',
+              )}
+            >
+              {searchQuery || t('common.search.placeholder')}
+            </span>
+          </button>
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => onSearch('')}
+              aria-label={t('common.search.clear')}
+              title={t('common.search.clear')}
+              className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <X aria-hidden className="size-4" />
+            </button>
+          )}
+        </div>
 
         {/* 検索オーバーレイ */}
         <SearchOverlay

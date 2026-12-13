@@ -242,21 +242,12 @@ const ToasterWrapper = () => {
 /** 写真やログのフォルダが見つからず初期化できなかったときの画面。設定し直して初期化をやり直す */
 const SetupScreen = ({ onContinue }: { onContinue: () => void }) => (
   <HeaderOnlyScreen>
-    <div className="flex items-center justify-center flex-1">
-      <div className="w-full max-w-2xl mx-auto p-6">
-        <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-6">
-          初期セットアップ
-        </h2>
-        <PathSettings showRefreshAll={false} />
-        <div className="mt-6 text-right">
-          <button
-            type="button"
-            onClick={onContinue}
-            className="px-6 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors"
-          >
-            設定を確認して続ける
-          </button>
-        </div>
+    <div
+      data-setup-screen
+      className="flex-1 min-h-0 overflow-y-auto flex flex-col"
+    >
+      <div className="my-auto w-full max-w-2xl mx-auto p-6">
+        <PathSettings showRefreshAll={false} onContinue={onContinue} />
       </div>
     </div>
   </HeaderOnlyScreen>

@@ -90,14 +90,17 @@ export const LocationGroupHeader = ({
   const [queryEnabled, setQueryEnabled] = useState(false);
 
   // VRChat API からワールドの詳細情報を取得（サムネイルなど）
-  const { data: details } =
-    trpcReact.vrchatApi.getVrcWorldInfoByWorldId.useQuery(worldId ?? '', {
-      enabled: worldId !== null && worldId !== '' && canExecuteQuery,
-      staleTime: 1000 * 60 * 5,
-      gcTime: 1000 * 60 * 30,
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: false,
-    });
+  const {
+    data: details,
+    isFetching: loadingWorld,
+    refetch: reloadWorld,
+  } = trpcReact.vrchatApi.getVrcWorldInfoByWorldId.useQuery(worldId ?? '', {
+    enabled: worldId !== null && worldId !== '' && canExecuteQuery,
+    staleTime: 1000 * 60 * 5,
+    gcTime: 1000 * 60 * 30,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
 
   // プレイヤー情報のみバッチ取得で効率化（500msのウィンドウ）
   const { players: playersResult, isLoading: isPlayersLoading } =
@@ -467,6 +470,8 @@ export const LocationGroupHeader = ({
         worldId={worldId}
         joinDateTime={joinDateTime}
         imageUrl={details?.imageUrl ?? null}
+        loadingWorld={loadingWorld}
+        retryWorld={worldId ? () => void reloadWorld() : undefined}
         players={players}
       />
     </div>

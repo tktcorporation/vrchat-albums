@@ -77,6 +77,8 @@ const SettingsPathInput = memo<SettingsPathInputProps>(
             id={inputId}
             type="text"
             aria-label={`input-${label}`}
+            aria-invalid={!!error}
+            aria-describedby={error ? inputId + '-error' : undefined}
             value={value}
             onChange={handleInputChange}
             placeholder={placeholder}
@@ -91,7 +93,7 @@ const SettingsPathInput = memo<SettingsPathInputProps>(
               variant="default"
               size="sm"
               onClick={onSave}
-              disabled={disabled}
+              disabled={disabled || !value.trim()}
             >
               <Save className="h-4 w-4" />
             </Button>

@@ -49,6 +49,7 @@ const PhotoGallery = memo((props: PhotoGalleryProps) => {
     setSelectedPhotos,
     isMultiSelectMode,
     setIsMultiSelectMode,
+    isLoading,
     groupedPhotos,
   } = usePhotoGallery(debouncedSearchQuery, searchType, {
     onGroupingEnd: props.finishLoadingGrouping,
@@ -158,6 +159,7 @@ const PhotoGallery = memo((props: PhotoGalleryProps) => {
     <div className="flex flex-col h-full">
       <MigrationDialog />
       <GalleryContent
+        searchPending={isLoading || searchQuery !== debouncedSearchQuery}
         isLoadingGrouping={props.isLoadingGrouping}
         groupedPhotos={groupedPhotos}
         selectedPhotos={selectedPhotos}
