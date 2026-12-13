@@ -120,7 +120,11 @@ const PhotoGallery = memo((props: PhotoGalleryProps) => {
   // Esc キーでの選択解除
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && isMultiSelectMode) {
+      if (
+        !event.defaultPrevented &&
+        event.key === 'Escape' &&
+        isMultiSelectMode
+      ) {
         handleClearSelection();
       }
     };
