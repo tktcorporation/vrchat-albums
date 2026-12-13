@@ -543,45 +543,48 @@ export function loadLogInfoIndexFromVRChatLog({
     // 同期で書き込むので、書き込みの間は進捗の送信が処理本体のイベントループで止まり、
     // コミットの後でまとめて届く。
     // DBQueueError は予期しないエラー（DB接続断等）なので defect として Sentry に送信する。
-    yield* getDBQueue()
-      .transaction((tx) => {
-        for (let i = 0; i < newLogs.length; i += BATCH_SIZE) {
-          const batchNumber = Math.floor(i / BATCH_SIZE) + 1;
-          const batch = newLogs.slice(i, i + BATCH_SIZE);
+    yield* (
+      getDBQueue()
+        .transaction((tx) => {
+          for (let i = 0; i < newLogs.length; i += BATCH_SIZE) {
+            const batchNumber = Math.floor(i / BATCH_SIZE) + 1;
+            const batch = newLogs.slice(i, i + BATCH_SIZE);
 
-          const worldJoinLogBatch = batch.filter(
-            (log): log is VRChatWorldJoinLog => log.logType === 'worldJoin',
-          );
-          const playerJoinLogBatch = batch.filter(
-            (log): log is VRChatPlayerJoinLog => log.logType === 'playerJoin',
-          );
-          const playerLeaveLogBatch = batch.filter(
-            (log): log is VRChatPlayerLeaveLog => log.logType === 'playerLeave',
-          );
+            const worldJoinLogBatch = batch.filter(
+              (log): log is VRChatWorldJoinLog => log.logType === 'worldJoin',
+            );
+            const playerJoinLogBatch = batch.filter(
+              (log): log is VRChatPlayerJoinLog => log.logType === 'playerJoin',
+            );
+            const playerLeaveLogBatch = batch.filter(
+              (log): log is VRChatPlayerLeaveLog =>
+                log.logType === 'playerLeave',
+            );
 
-          results.createdWorldJoinLogModelList.push(
-            ...insertVRChatWorldJoinLogs(tx, worldJoinLogBatch),
-          );
-          results.createdPlayerJoinLogModelList.push(
-            ...insertVRChatPlayerJoinLogs(tx, playerJoinLogBatch),
-          );
-          results.createdPlayerLeaveLogModelList.push(
-            ...insertVRChatPlayerLeaveLogs(
-              tx,
-              playerLeaveLogBatch.map((logInfo) => ({
-                leaveDateTime: logInfo.leaveDate,
-                playerName: logInfo.playerName,
-                playerId: logInfo.playerId ?? null,
-              })),
-            ),
-          );
+            results.createdWorldJoinLogModelList.push(
+              ...insertVRChatWorldJoinLogs(tx, worldJoinLogBatch),
+            );
+            results.createdPlayerJoinLogModelList.push(
+              ...insertVRChatPlayerJoinLogs(tx, playerJoinLogBatch),
+            );
+            results.createdPlayerLeaveLogModelList.push(
+              ...insertVRChatPlayerLeaveLogs(
+                tx,
+                playerLeaveLogBatch.map((logInfo) => ({
+                  leaveDateTime: logInfo.leaveDate,
+                  playerName: logInfo.playerName,
+                  playerId: logInfo.playerId ?? null,
+                })),
+              ),
+            );
 
-          reportLogsInserted(i + batch.length);
-          logger.debug(`log batch inserted: ${batchNumber}/${totalBatches}`);
-        }
-      }, 'logInfo.batchInsert')
-      // DBQueueError は Error ではない値なので、defect にする前に Error に変換する
-      .pipe(Effect.catch((e) => Effect.die(toError(e))));
+            reportLogsInserted(i + batch.length);
+            logger.debug(`log batch inserted: ${batchNumber}/${totalBatches}`);
+          }
+        }, 'logInfo.batchInsert')
+        // DBQueueError は Error ではない値なので、defect にする前に Error に変換する
+        .pipe(Effect.catch((e) => Effect.die(toError(e))))
+    );
     const batchProcessEndTime = performance.now();
     logger.info(
       `done DB batch insert: ${(batchProcessEndTime - batchProcessStartTime).toFixed(0)} ms`,
