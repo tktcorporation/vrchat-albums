@@ -3,10 +3,11 @@ name: Release Preview Build
 # changesets が作るリリース PR（changeset-release/main）に `preview` ラベルが付いている間、
 # その PR の head を 3 OS でビルドし、Actions の artifact に置いてダウンロードのリンクを PR にコメントする。
 # ラベルを付けた時点と、main への merge でリリース PR が更新されるたびに作り直す。
+# ラベルが無いリリース PR には、ラベルで試用ビルドを作れることを同じコメントで知らせる。
 # GitHub Release には何も上げない（--publish never）ので、配布中の版と自動アップデートの経路に触れない。
 on:
   pull_request:
-    types: [labeled, unlabeled, synchronize, reopened, closed]
+    types: [opened, labeled, unlabeled, synchronize, reopened, closed]
     branches:
       - main
 
@@ -20,6 +21,48 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # ラベルの仕組みはリリース PR を開いても見えないので、ビルドのコメントがまだ無ければ案内を置く。
+  # ビルドのコメントは同じ目印で探して更新されるので、ラベルを付けるとこの案内がダウンロードのリンクに置き換わる。
+  # 既にコメントがあれば触らない（ラベルを外した後も、残っている成果物のリンクを消さない）。
+  hint:
+    if: >-
+      (github.event.action == 'opened' || github.event.action == 'reopened' || github.event.action == 'synchronize') &&
+      github.event.pull_request.head.ref == 'changeset-release/main' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !contains(github.event.pull_request.labels.*.name, 'preview')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Post how to get a preview build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          marker='<!-- release-preview-build -->'
+
+          # パイプで head に渡すと gh の失敗が終了コードに出ず、検索に失敗したまま案内を重ねて作るので、
+          # 結果をいったん変数に受ける
+          comment_ids=$(gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"${marker}\"))) | .id")
+          if [[ -n "$comment_ids" ]]; then
+            echo "A release preview comment already exists"
+            exit 0
+          fi
+
+          {
+            echo "$marker"
+            echo "## Preview build"
+            echo
+            echo "リリース前に手元で試すときは、この PR に \`preview\` ラベルを付けてください。Windows・macOS・Linux 向けにビルドし、このコメントをダウンロードのリンクに書き換えます。ラベルを付けている間は、この PR が更新されるたびに作り直します。"
+            echo
+            echo "試用版は本番版と同じアプリとして入り、設定とデータベースを共有します。詳しくは [CONTRIBUTING.md](https://github.com/${REPO}/blob/main/CONTRIBUTING.md) の「リリース前の動作確認」を見てください。"
+          } > body.md
+
+          gh api --method POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -F body=@body.md > /dev/null
+
   vars:
     if: >-
       github.event.action != 'closed' &&
