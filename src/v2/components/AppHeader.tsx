@@ -111,7 +111,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
   return (
     <div
-      className="flex h-11 items-center justify-between px-2 select-none border-b border-border"
+      className="flex h-11 items-center justify-between bg-background px-2 select-none border-b border-border"
       style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       onDoubleClick={handleMaximize}
     >
@@ -128,6 +128,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 size="sm"
                 onClick={onClearSelection}
                 className="h-7 w-7 p-0"
+                aria-label={t('common.close')}
               >
                 <X className={ICON_SIZE.sm.class} />
               </Button>
@@ -187,7 +188,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
       {/* 右側: ウィンドウ操作ボタン */}
       <div
-        className="flex gap-1 flex-shrink-0"
+        className="flex items-center gap-1 flex-shrink-0"
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       >
         {updateDownloaded && (

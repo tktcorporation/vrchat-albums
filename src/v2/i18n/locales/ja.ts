@@ -45,7 +45,6 @@ const ja: Translations = {
   },
   locationHeader: {
     ungrouped: '未グループの写真',
-    photoCount: '{count}枚の写真',
     share: '共有',
     copyToClipboard: 'クリップボードにコピー',
     downloadImage: '画像をダウンロード',

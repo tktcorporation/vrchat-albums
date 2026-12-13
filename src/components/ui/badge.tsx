@@ -8,12 +8,12 @@ import { cn } from '../lib/utils';
  * ステータス表示、タグ、ラベルなどに使用
  */
 const badgeVariants = cva(
-  'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors',
+  'inline-flex items-center rounded-md px-2.5 py-0.5 text-xs font-medium transition-colors',
   {
     variants: {
       variant: {
         /** デフォルト - プライマリカラーベース */
-        default: 'bg-primary/10 text-primary border border-primary/20',
+        default: 'bg-primary/10 text-foreground border border-primary/20',
         /** セカンダリ - 控えめな表示 */
         secondary:
           'bg-secondary text-secondary-foreground border border-secondary/50',
@@ -27,7 +27,7 @@ const badgeVariants = cva(
         /** 情報 - 補足情報 */
         info: 'bg-info/10 text-info border border-info/20',
         /** Glass - Glass morphism効果 */
-        glass: 'backdrop-blur-sm bg-glass border border-glass-border',
+        glass: 'bg-card border border-border',
         /** アウトライン - ボーダーのみ */
         outline: 'border border-border bg-transparent text-foreground',
       },

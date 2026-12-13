@@ -45,7 +45,6 @@ const en: Translations = {
   },
   locationHeader: {
     ungrouped: 'Ungrouped Photos',
-    photoCount: '{count} photos',
     share: 'Share',
     copyToClipboard: 'Copy to clipboard',
     downloadImage: 'Download image',

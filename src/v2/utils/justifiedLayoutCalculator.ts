@@ -55,197 +55,83 @@ export class JustifiedLayoutCalculator {
     this.constants = constants;
   }
 
-  /**
-   * 完全なレイアウト計算を実行
-   * PhotoGrid でのレンダリングに使用される
-   */
+  /** 表示時だけ写真ごとのデータを生成する。 */
   calculateLayout(photos: Photo[], containerWidth: number): LayoutResult {
-    // Note: containerWidth > 0 は ValidWidth 型によりコンポーネント層で保証される
     const rows: LayoutPhoto[][] = [];
-    let currentRow: LayoutPhoto[] = [];
-    let rowWidth = 0;
-
-    // 写真をレイアウト用に変換
-    const layoutPhotos: LayoutPhoto[] = photos.map((photo) => ({
-      ...photo,
-      width: photo.width || 1920,
-      height: photo.height || 1080,
-      displayWidth: 0,
-      displayHeight: 0,
-    }));
-
-    // 写真を行に分配
-    for (const photo of layoutPhotos) {
-      const aspectRatio = photo.width / photo.height;
-      const photoWidth = this.constants.TARGET_ROW_HEIGHT * aspectRatio;
-
-      // 現在の行に追加した場合の合計幅（ギャップを含む）
-      const totalWidthWithPhoto =
-        currentRow.length > 0
-          ? rowWidth + photoWidth + this.constants.GAP
-          : photoWidth;
-
-      if (totalWidthWithPhoto > containerWidth && currentRow.length > 0) {
-        // 現在の行を確定（行幅を親要素にぴったり合わせる）
-        this.finalizeRow(currentRow, containerWidth, rowWidth);
-        rows.push(currentRow);
-        currentRow = [];
-        rowWidth = 0;
-      }
-
-      currentRow.push({
-        ...photo,
-        displayWidth: photoWidth,
-        displayHeight: this.constants.TARGET_ROW_HEIGHT,
-      });
-      rowWidth += photoWidth + (currentRow.length > 1 ? this.constants.GAP : 0);
-    }
-
-    // 最後の行を処理
-    if (currentRow.length > 0) {
-      this.finalizeLastRow(currentRow, containerWidth, rowWidth);
-      rows.push(currentRow);
-    }
-
-    const gridHeight = this.calculateGridHeightFromRows(rows);
-    const totalHeight =
-      this.constants.HEADER_HEIGHT + this.constants.SPACING + gridHeight;
-
-    return { rows, totalHeight, gridHeight };
+    const gridHeight = this.measureRows(
+      photos,
+      containerWidth,
+      (start, end, displayHeight) => {
+        rows.push(
+          photos.slice(start, end).map((photo) => {
+            const width = photo.width || 1920;
+            const height = photo.height || 1080;
+            return {
+              ...photo,
+              width,
+              height,
+              displayHeight,
+              displayWidth: displayHeight * (width / height),
+            };
+          }),
+        );
+      },
+    );
+    return { rows, gridHeight, totalHeight: this.withHeading(gridHeight) };
   }
 
-  /**
-   * 総高さのみを計算（バーチャルスクロール用の軽量版）
-   * GalleryContent での高さ予測に使用される
-   */
+  /** 仮想スクロールでは行配列を作らず同じ高さを求める。 */
   calculateTotalHeight(photos: Photo[], containerWidth: number): number {
-    // Note: containerWidth > 0 は ValidWidth 型によりコンポーネント層で保証される
-    let totalHeight = this.constants.HEADER_HEIGHT + this.constants.SPACING;
-
-    // 写真がない場合は固定の高さを返す
-    if (photos.length === 0) {
-      return totalHeight;
-    }
-
-    let currentRowWidth = 0;
-    let currentRowPhotos = 0;
-
-    for (const photo of photos) {
-      const aspectRatio = (photo.width || 1920) / (photo.height || 1080);
-      const photoWidth = this.constants.TARGET_ROW_HEIGHT * aspectRatio;
-
-      if (
-        currentRowWidth + photoWidth + this.constants.GAP > containerWidth &&
-        currentRowPhotos > 0
-      ) {
-        // 行の高さを計算して追加
-        const scale =
-          (containerWidth - (currentRowPhotos - 1) * this.constants.GAP) /
-          currentRowWidth;
-        totalHeight +=
-          this.constants.TARGET_ROW_HEIGHT * scale + this.constants.GAP;
-        currentRowWidth = 0;
-        currentRowPhotos = 0;
-      }
-
-      currentRowWidth += photoWidth + this.constants.GAP;
-      currentRowPhotos++;
-    }
-
-    // 最後の行を処理
-    if (currentRowPhotos > 0) {
-      if (currentRowPhotos === 1) {
-        totalHeight += this.constants.TARGET_ROW_HEIGHT + this.constants.GAP;
-      } else {
-        const scale =
-          (containerWidth - (currentRowPhotos - 1) * this.constants.GAP) /
-          currentRowWidth;
-        totalHeight +=
-          this.constants.TARGET_ROW_HEIGHT * scale + this.constants.GAP;
-      }
-    }
-
-    return Math.ceil(totalHeight);
+    return this.withHeading(this.measureRows(photos, containerWidth));
   }
 
-  /**
-   * 通常の行を確定（行幅を親要素にフィット）
-   */
-  private finalizeRow(
-    row: LayoutPhoto[],
+  private withHeading(height: number) {
+    return this.constants.HEADER_HEIGHT + this.constants.SPACING + height;
+  }
+
+  /** 隙間は写真間だけ。最終行の少数の写真は過度に引き伸ばさない。 */
+  private measureRows(
+    photos: Photo[],
     containerWidth: number,
-    rowWidth: number,
-  ): void {
-    const totalGaps = (row.length - 1) * this.constants.GAP;
-    const availableWidth = containerWidth - totalGaps;
-    const scale = availableWidth / (rowWidth - row.length * this.constants.GAP);
-
-    for (const photo of row) {
-      photo.displayHeight = this.constants.TARGET_ROW_HEIGHT * scale;
-      photo.displayWidth = photo.displayHeight * (photo.width / photo.height);
-    }
-  }
-
-  /**
-   * 最後の行を処理（1枚の場合は制限、複数枚は適度にスケール）
-   */
-  private finalizeLastRow(
-    row: LayoutPhoto[],
-    containerWidth: number,
-    rowWidth: number,
-  ): void {
-    if (row.length === 1) {
-      // 1枚だけの場合は幅を制限しつつ中央寄せを考慮
-      const photo = row[0];
-      const aspectRatio = photo.width / photo.height;
-      const maxWidth = Math.min(
-        this.constants.TARGET_ROW_HEIGHT * aspectRatio,
-        containerWidth,
-      );
-      photo.displayHeight = Math.min(
-        this.constants.TARGET_ROW_HEIGHT,
-        maxWidth / aspectRatio,
-      );
-      photo.displayWidth = photo.displayHeight * aspectRatio;
-    } else {
-      // 複数枚の場合は他の行と同様に幅をフィット
-      const totalGaps = (row.length - 1) * this.constants.GAP;
-      const availableWidth = containerWidth - totalGaps;
-      const currentTotalWidth = rowWidth - row.length * this.constants.GAP;
-
-      // 最後の行が短すぎる場合は最大1.5倍までスケールアップ
-      const maxScale = Math.min(
-        availableWidth / currentTotalWidth,
-        this.constants.MAX_LAST_ROW_SCALE,
-      );
-      const scale = maxScale;
-
-      for (const photo of row) {
-        photo.displayHeight = this.constants.TARGET_ROW_HEIGHT * scale;
-        photo.displayWidth = photo.displayHeight * (photo.width / photo.height);
-      }
-    }
-  }
-
-  /**
-   * 行配列からグリッドの総高さを計算
-   */
-  private calculateGridHeightFromRows(rows: LayoutPhoto[][]): number {
-    if (rows.length === 0) {
-      return 0;
-    }
-
+    emit?: (start: number, end: number, height: number) => void,
+  ) {
+    const { TARGET_ROW_HEIGHT, GAP, MAX_LAST_ROW_SCALE } = this.constants;
+    let start = 0;
+    let aspectSum = 0;
     let height = 0;
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i];
-      if (row.length > 0) {
-        height += row[0].displayHeight;
-        if (i < rows.length - 1) {
-          // 最後の行以外はギャップを追加
-          height += this.constants.GAP;
-        }
+    const finish = (end: number) => {
+      const count = end - start;
+      const available = containerWidth - (count - 1) * GAP;
+      const fitted = available / aspectSum;
+      const rowHeight =
+        end === photos.length
+          ? Math.min(
+              fitted,
+              TARGET_ROW_HEIGHT * (count === 1 ? 1 : MAX_LAST_ROW_SCALE),
+            )
+          : fitted;
+      height += rowHeight + (start > 0 ? GAP : 0);
+      emit?.(start, end, rowHeight);
+      start = end;
+      aspectSum = 0;
+    };
+    for (const [index, photo] of photos.entries()) {
+      const aspect = (photo.width || 1920) / (photo.height || 1080);
+      // 最後の1枚だけが次の行に残る場合は、目標の3分の2まで縮めて同じ行に収める。
+      const minimumHeight =
+        index === photos.length - 1
+          ? (TARGET_ROW_HEIGHT * 2) / 3
+          : TARGET_ROW_HEIGHT;
+      if (
+        index > start &&
+        (aspectSum + aspect) * minimumHeight + (index - start) * GAP >
+          containerWidth
+      ) {
+        finish(index);
       }
+      aspectSum += aspect;
     }
+    if (start < photos.length) finish(photos.length);
     return height;
   }
 }

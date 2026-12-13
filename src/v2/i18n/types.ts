@@ -85,7 +85,6 @@ export interface Translations {
   };
   locationHeader: {
     ungrouped: string;
-    photoCount: string;
     share: string;
     copyToClipboard: string;
     downloadImage: string;

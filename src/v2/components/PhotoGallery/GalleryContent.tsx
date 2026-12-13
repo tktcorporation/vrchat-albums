@@ -1,11 +1,15 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { isSameDay } from 'date-fns';
 import type React from 'react';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 import { match } from 'ts-pattern';
 
 import { Button } from '@/components/ui/button';
 
-import { LAYOUT_CONSTANTS } from '../../constants/layoutConstants';
+import {
+  LAYOUT_CONSTANTS,
+  DAY_BREAK_HEIGHT,
+} from '../../constants/layoutConstants';
 import { useContainerWidth } from '../../hooks/useContainerWidth';
 import type { UseLoadingStateResult } from '../../hooks/useLoadingState';
 import { useThumbnailCache } from '../../hooks/useThumbnailCache';
@@ -120,11 +124,6 @@ const VirtualizedGallery = memo(
     setIsMultiSelectMode,
     galleryData,
   }: VirtualizedGalleryProps) => {
-    const [currentGroupIndex, setCurrentGroupIndex] = useState<
-      number | undefined
-    >();
-    const observerRef = useRef<IntersectionObserver | null>(null);
-
     // スクロールコンテナへの参照（virtualizer用）
     const scrollElementRef = useRef<HTMLDivElement>(null);
 
@@ -139,10 +138,25 @@ const VirtualizedGallery = memo(
     // レイアウト計算機（再利用のためメモ化）
     const layoutCalculator = useMemo(() => new JustifiedLayoutCalculator(), []);
 
+    // 検索後の表示順で日付の境界を判定し、画面外の行も同じ高さで扱う。
+    const hasDayBreak = useCallback(
+      (index: number) =>
+        index > 0 &&
+        !isSameDay(
+          filteredGroups[index - 1][1].joinDateTime,
+          filteredGroups[index][1].joinDateTime,
+        ),
+      [filteredGroups],
+    );
+
     // 仮想スクローラーの設定
     // Note: scrollElementRef を使用して実際のスクロール要素を監視
     const virtualizer = useVirtualizer({
       count: filteredGroups.length,
+      getItemKey: useCallback(
+        (index: number) => filteredGroups[index][0],
+        [filteredGroups],
+      ),
       getScrollElement: () => scrollElementRef.current,
       estimateSize: useCallback(
         (index) => {
@@ -153,9 +167,9 @@ const VirtualizedGallery = memo(
             undefined,
             layoutCalculator,
           );
-          return estimate.height;
+          return estimate.height + (hasDayBreak(index) ? DAY_BREAK_HEIGHT : 0);
         },
-        [filteredGroups, layoutCalculator],
+        [filteredGroups, layoutCalculator, hasDayBreak],
       ),
       overscan: 5,
     });
@@ -174,6 +188,12 @@ const VirtualizedGallery = memo(
     useEffect(() => {
       virtualizer.measure();
     }, [totalPhotosCount, virtualizer, filteredGroups.length]);
+
+    // Chromium は scrollTop を物理ピクセルに丸める。行境界では直前の余白を拾わない。
+    const topVisit = useCallback(() => {
+      const top = virtualizer.scrollOffset ?? 0;
+      return virtualizer.getVirtualItemForOffset(top + 1);
+    }, [virtualizer]);
 
     // 日付ジャンプハンドラー
     const handleJumpToDate = useCallback(
@@ -220,44 +240,6 @@ const VirtualizedGallery = memo(
       }
     }, [virtualizer, filteredGroups, prefetchThumbnails]);
 
-    // IntersectionObserverでビューポート内のグループを検知
-    useEffect(() => {
-      if (!scrollElementRef.current) {
-        return;
-      }
-
-      const observer = new IntersectionObserver(
-        (entries) => {
-          const visibleEntries = entries.filter(
-            (entry) => entry.isIntersecting,
-          );
-          if (visibleEntries.length > 0) {
-            const topEntry = visibleEntries.reduce((prev, current) => {
-              return prev.boundingClientRect.top <
-                current.boundingClientRect.top
-                ? prev
-                : current;
-            });
-            const index = (topEntry.target as HTMLElement).dataset.index;
-            if (index !== undefined) {
-              setCurrentGroupIndex(Number.parseInt(index, 10));
-            }
-          }
-        },
-        {
-          root: scrollElementRef.current,
-          rootMargin: '-10% 0px -80% 0px',
-          threshold: 0,
-        },
-      );
-
-      observerRef.current = observer;
-
-      return () => {
-        observer.disconnect();
-      };
-    }, []);
-
     const handleBackgroundClick = useCallback(
       (event: React.MouseEvent<HTMLDivElement>) => {
         if (event.target === scrollElementRef.current && isMultiSelectMode) {
@@ -293,11 +275,6 @@ const VirtualizedGallery = memo(
                 <div
                   key={key}
                   data-index={virtualRow.index}
-                  ref={(el) => {
-                    if (el) {
-                      observerRef.current?.observe(el);
-                    }
-                  }}
                   style={{
                     position: 'absolute',
                     top: 0,
@@ -306,40 +283,31 @@ const VirtualizedGallery = memo(
                     transform: `translateY(${virtualRow.start}px)`,
                   }}
                 >
+                  {hasDayBreak(virtualRow.index) && (
+                    <div aria-hidden style={{ height: DAY_BREAK_HEIGHT }} />
+                  )}
                   {isGroupFullyLoaded ? (
-                    <div className="w-full space-y-0">
-                      <LocationGroupHeader
-                        worldId={group.worldInfo?.worldId ?? null}
-                        worldName={group.worldInfo?.worldName ?? null}
-                        worldInstanceId={
-                          group.worldInfo?.worldInstanceId ?? null
-                        }
-                        photoCount={group.photos.length}
-                        joinDateTime={group.joinDateTime}
-                      />
-                      <div className="w-full rounded-b-lg overflow-hidden">
-                        <PhotoGrid
-                          photos={group.photos}
-                          effectiveWidth={widthValue}
-                          selectedPhotos={selectedPhotos}
-                          setSelectedPhotos={setSelectedPhotos}
-                          isMultiSelectMode={isMultiSelectMode}
-                          setIsMultiSelectMode={setIsMultiSelectMode}
-                          onCopySelected={galleryData?.onCopySelected}
-                        />
-                      </div>
-                    </div>
+                    <PhotoGrid
+                      photos={group.photos}
+                      effectiveWidth={widthValue}
+                      selectedPhotos={selectedPhotos}
+                      setSelectedPhotos={setSelectedPhotos}
+                      isMultiSelectMode={isMultiSelectMode}
+                      setIsMultiSelectMode={setIsMultiSelectMode}
+                      onCopySelected={galleryData?.onCopySelected}
+                    />
                   ) : (
                     <GroupWithSkeleton
                       photos={group.photos}
                       effectiveWidth={widthValue}
-                      worldId={group.worldInfo?.worldId ?? null}
-                      worldName={group.worldInfo?.worldName ?? null}
-                      worldInstanceId={group.worldInfo?.worldInstanceId ?? null}
-                      photoCount={group.photos.length}
-                      joinDateTime={group.joinDateTime}
                     />
                   )}
+                  <LocationGroupHeader
+                    worldId={group.worldInfo?.worldId ?? null}
+                    worldName={group.worldInfo?.worldName ?? null}
+                    worldInstanceId={group.worldInfo?.worldInstanceId ?? null}
+                    joinDateTime={group.joinDateTime}
+                  />
                 </div>
               );
             })}
@@ -348,7 +316,7 @@ const VirtualizedGallery = memo(
         <DateJumpSidebar
           groups={groupsArray}
           onJumpToDate={handleJumpToDate}
-          currentGroupIndex={currentGroupIndex}
+          currentGroupIndex={topVisit()?.index}
           scrollContainer={scrollElementRef.current}
         />
       </>
@@ -398,10 +366,10 @@ const GalleryContent = memo(
       LAYOUT_CONSTANTS.GALLERY_CONTAINER_PADDING,
     );
 
-    // 全てのグループを表示（写真があるグループもないグループも）
-    const filteredGroups = useMemo(() => {
-      return Object.entries(groupedPhotos);
-    }, [groupedPhotos]);
+    const filteredGroups = useMemo(
+      () => Object.entries(groupedPhotos),
+      [groupedPhotos],
+    );
 
     // DateJumpSidebar用のグループ配列
     const groupsArray = useMemo<GroupedPhoto[]>(() => {

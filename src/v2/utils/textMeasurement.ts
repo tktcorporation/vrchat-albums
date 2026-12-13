@@ -3,12 +3,12 @@ import { measureNaturalWidth, prepareWithSegments } from '@chenglou/pretext';
 /**
  * プレイヤーリスト表示で使用するフォント指定。
  *
- * 背景: LocationGroupHeader のプレイヤーリストは text-xs (12px) で描画される。
- * tailwind.config.js の fontFamily.sans と一致させる必要がある。
+ * 背景: LocationGroupHeader のプレイヤーリストは text-sm (14px) で描画される。
+ * tailwind.config.js の fontFamily.visit と一致させる必要がある。
  * Canvas font shorthand 形式で指定（pretext 内部で Canvas.measureText に渡される）。
  */
 export const PLAYER_LIST_FONT =
-  "12px 'Noto Sans CJK JP', 'Noto Sans JP', sans-serif";
+  "14px system-ui, 'Hiragino Sans', 'Yu Gothic UI', 'Noto Sans CJK JP', sans-serif";
 
 /**
  * フォント指定からピクセルサイズを抽出する。

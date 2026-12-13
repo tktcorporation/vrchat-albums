@@ -36,6 +36,31 @@ describe('JustifiedLayoutCalculator', () => {
       };
     });
 
+  it.each([100, 715, 768, 1248, 5000])(
+    '幅 %i で各行が収まり、仮想スクロールと表示の高さが一致する',
+    (width) => {
+      const photos = createMockPhotos(11);
+      photos[2].width = 720;
+      const layout = calculator.calculateLayout(photos, width);
+      expect(calculator.calculateTotalHeight(photos, width)).toBe(
+        layout.totalHeight,
+      );
+      for (const [index, row] of layout.rows.entries()) {
+        const occupied =
+          row.reduce((sum, p) => sum + p.displayWidth, 0) +
+          (row.length - 1) * LAYOUT_CONSTANTS.GAP;
+        expect(occupied).toBeLessThanOrEqual(width + 0.001);
+        if (index < layout.rows.length - 1) expect(occupied).toBeCloseTo(width);
+      }
+    },
+  );
+
+  it('800pxのウィンドウに横長の写真3枚を1行で収める', () => {
+    expect(
+      calculator.calculateLayout(createMockPhotos(3), 768).rows,
+    ).toHaveLength(1);
+  });
+
   describe('calculateLayout', () => {
     // Note: containerWidth > 0 は ValidWidth 型によりコンポーネント層で保証される
     // そのため containerWidth = 0 のテストは削除
@@ -166,14 +191,14 @@ describe('JustifiedLayoutCalculator', () => {
       expect(heightDiff).toBeLessThan(20); // 20px以内の誤差は許容
     });
 
-    it('写真の数が増えると高さも増加する', () => {
+    it('行数が増えると高さも増加する', () => {
       const containerWidth = 800;
       const height1 = calculator.calculateTotalHeight(
         createMockPhotos(1),
         containerWidth,
       );
-      const height3 = calculator.calculateTotalHeight(
-        createMockPhotos(3),
+      const height4 = calculator.calculateTotalHeight(
+        createMockPhotos(4),
         containerWidth,
       );
       const height10 = calculator.calculateTotalHeight(
@@ -181,8 +206,8 @@ describe('JustifiedLayoutCalculator', () => {
         containerWidth,
       );
 
-      expect(height3).toBeGreaterThan(height1);
-      expect(height10).toBeGreaterThan(height3);
+      expect(height4).toBeGreaterThan(height1);
+      expect(height10).toBeGreaterThan(height4);
     });
 
     it('コンテナ幅が狭いと高さが増加する', () => {

@@ -7,7 +7,7 @@ import { JustifiedLayoutCalculator } from './justifiedLayoutCalculator';
  */
 export const GROUP_HEIGHT_CONSTANTS = {
   /** バーチャルスクロールのグループ間スペース (px) */
-  GROUP_SPACING: 32,
+  GROUP_SPACING: 12,
   /** 写真がない場合のフォールバック高さ (px) */
   FALLBACK_EMPTY_HEIGHT:
     LAYOUT_CONSTANTS.HEADER_HEIGHT + LAYOUT_CONSTANTS.SPACING,

@@ -38,7 +38,7 @@ const SearchCombobox = memo(
       <>
         <div
           className={cn(
-            'flex items-center rounded-full bg-popover/60 hover:bg-popover focus-within:ring-2 focus-within:ring-ring',
+            'flex items-center rounded-full bg-muted hover:bg-accent focus-within:ring-2 focus-within:ring-ring',
             className,
           )}
         >
