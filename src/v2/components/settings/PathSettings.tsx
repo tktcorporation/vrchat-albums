@@ -209,6 +209,8 @@ const PathSettingsComponent = memo((props: PathSettingsProps) => {
           value={photoInputValue}
           onChange={handlePhotoInputChange}
           onBrowse={() => void handleBrowsePhotoDirectory()}
+          onRevert={() => handlePhotoInputChange(photoDir?.value ?? '')}
+          revertLabel={t('settings.paths.revert')}
           onSave={() => void handlePhotoPathSave()}
           isManuallyChanged={isPhotoPathManuallyChanged}
           disabled={busy}
@@ -224,6 +226,8 @@ const PathSettingsComponent = memo((props: PathSettingsProps) => {
           value={logInputValue}
           onChange={handleLogInputChange}
           onBrowse={() => void handleBrowseLogFile()}
+          onRevert={() => handleLogInputChange(logFilesDir?.path ?? '')}
+          revertLabel={t('settings.paths.revert')}
           onSave={() => void handleLogPathSave()}
           isManuallyChanged={isLogPathManuallyChanged}
           disabled={busy}

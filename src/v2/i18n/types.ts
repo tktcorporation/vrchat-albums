@@ -136,6 +136,7 @@ export interface Translations {
       light: string;
     };
     paths: {
+      revert: string;
       setup: string;
       continue: string;
       title: string;

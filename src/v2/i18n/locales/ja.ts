@@ -97,6 +97,7 @@ const ja: Translations = {
       dark: 'ダークモード',
     },
     paths: {
+      revert: '入力を元に戻す',
       setup: '初期セットアップ',
       continue: '設定を確認して続ける',
       title: 'フォルダ設定',

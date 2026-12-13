@@ -1,4 +1,4 @@
-import { FolderOpen, Save } from 'lucide-react';
+import { FolderOpen, Save, Undo2 } from 'lucide-react';
 import type { ChangeEvent } from 'react';
 import { memo, useId } from 'react';
 
@@ -17,7 +17,8 @@ interface SettingsPathInputProps {
   onChange: (value: string) => void;
   /** 参照ボタンクリック時のハンドラ */
   onBrowse: () => void;
-  /** 保存ボタンクリック時のハンドラ */
+  onRevert: () => void;
+  revertLabel: string;
   onSave?: () => void;
   /** 手動変更されたかどうか（保存ボタン表示の制御） */
   isManuallyChanged?: boolean;
@@ -50,6 +51,8 @@ const SettingsPathInput = memo<SettingsPathInputProps>(
     onChange,
     onBrowse,
     onSave,
+    onRevert,
+    revertLabel,
     isManuallyChanged = false,
     error,
     placeholder,
@@ -86,6 +89,19 @@ const SettingsPathInput = memo<SettingsPathInputProps>(
             disabled={disabled}
             className="flex-1"
           />
+          {isManuallyChanged && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label={revertLabel}
+              title={revertLabel}
+              onClick={onRevert}
+              disabled={disabled}
+            >
+              <Undo2 className="size-4" />
+            </Button>
+          )}
           {isManuallyChanged && onSave ? (
             <Button
               type="button"

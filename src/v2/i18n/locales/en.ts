@@ -91,6 +91,7 @@ const en: Translations = {
       },
     },
     paths: {
+      revert: 'Revert changes',
       setup: 'Initial setup',
       continue: 'Check settings and continue',
       title: 'Folders',
