@@ -284,11 +284,7 @@ const VirtualizedGallery = memo(
                   }}
                 >
                   {hasDayBreak(virtualRow.index) && (
-                    <div
-                      aria-hidden
-                      className="border-t border-border"
-                      style={{ height: DAY_BREAK_HEIGHT }}
-                    />
+                    <div aria-hidden style={{ height: DAY_BREAK_HEIGHT }} />
                   )}
                   {isGroupFullyLoaded ? (
                     <PhotoGrid

@@ -32,7 +32,7 @@ export const LAYOUT_CONSTANTS: LayoutConstants = {
   GALLERY_CONTAINER_PADDING: 32,
 } as const;
 
-/** 日付をまたぐ訪問の間に置く罫線と余白 (px) */
+/** 日付をまたぐ訪問の間に追加する余白 (px) */
 export const DAY_BREAK_HEIGHT = 20;
 
 export type { LayoutConstants };
