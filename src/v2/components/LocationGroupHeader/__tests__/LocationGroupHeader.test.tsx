@@ -122,7 +122,6 @@ const mockProps = {
   worldId: 'wrld_12345',
   worldName: 'Test World',
   worldInstanceId: 'instance123',
-  photoCount: 5,
   joinDateTime: new Date('2023-01-01T12:00:00Z'),
 };
 
@@ -216,7 +215,7 @@ describe('LocationGroupHeader - Player Uniqueness', () => {
 
     // プレイヤー数表示が重複排除されていることを確認（3人ではなく2人）
     expect(screen.getByText('2')).toBeTruthy();
-    expect(screen.getByText('5枚の写真')).toBeTruthy();
+    expect(screen.queryByText(/枚の写真/)).toBeNull();
     expect(screen.getByRole('button', { name: '共有' })).toBeTruthy();
 
     expect(screen.getAllByText('DuplicatePlayer')).toHaveLength(1);

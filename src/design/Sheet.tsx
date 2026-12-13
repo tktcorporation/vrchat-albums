@@ -1,5 +1,5 @@
 import '../index.css';
-import { Images, Users } from 'lucide-react';
+import { Users } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -14,7 +14,6 @@ import {
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { VisitHeading } from '@/v2/components/LocationGroupHeader/VisitHeading';
-import { PhotoFilter } from '@/v2/components/PhotoFilter';
 import { useI18n } from '@/v2/i18n/store';
 import { setRootTheme } from '@/v2/utils/theme';
 
@@ -65,7 +64,6 @@ function Sheet() {
   const { language, t } = useI18n();
   const copy = labels[language];
   const [dark, setDark] = useState(false);
-  const [filtered, setFiltered] = useState(false);
   const [name, setName] = useState(initialName);
   const opener = useRef<HTMLElement | null>(null);
   const [dialog, setDialog] = useState('');
@@ -81,25 +79,21 @@ function Sheet() {
     <main className="h-full overflow-auto">
       <div className="max-w-5xl mx-auto px-8 py-8 space-y-8">
         <div className="flex items-center justify-between">
-          <span className="inline-flex gap-2 items-center text-sm font-semibold">
-            <Images className="size-5 text-primary" />
-            VRChat Albums
-          </span>
+          <h1 className="text-3xl font-semibold">{copy.title}</h1>
           <label className="flex items-center gap-3 text-sm">
             {copy.theme}
             <Switch checked={dark} onCheckedChange={setDark} />
           </label>
         </div>
-        <h1 className="text-3xl font-semibold">{copy.title}</h1>
+
         <section>
           <div className="flex items-center justify-between border-b pb-3">
             <h2 className="text-sm font-semibold">{copy.visit}</h2>
-            <PhotoFilter active={filtered} onChange={setFiltered} />
           </div>
           <VisitHeading
             title={name.trim() || initialName}
             date={date}
-            photoCount={samples.length}
+            thumbnail={samples[0]}
             onOpenWorld={() => preview(copy.world)}
             onShare={() => preview(t('common.share'))}
           >
@@ -118,18 +112,17 @@ function Sheet() {
               />
             ))}
           </div>
-          {!filtered && (
-            <VisitHeading
-              title={copy.empty}
-              date={new Date(2025, 1, 22, 14, 10)}
-              photoCount={0}
-              badges={<Badge variant="secondary">Friends+</Badge>}
-              onShare={() => preview(t('common.share'))}
-              onOpenWorld={() => preview(copy.world)}
-            >
-              <span>{t('locationHeader.noPlayerInfo')}</span>
-            </VisitHeading>
-          )}
+
+          <VisitHeading
+            title={copy.empty}
+            date={new Date(2025, 1, 22, 14, 10)}
+            thumbnail={new URL('./library.webp', import.meta.url).href}
+            badges={<Badge variant="secondary">Friends+</Badge>}
+            onShare={() => preview(t('common.share'))}
+            onOpenWorld={() => preview(copy.world)}
+          >
+            <span>{t('locationHeader.noPlayerInfo')}</span>
+          </VisitHeading>
         </section>
         <section className="flex items-center gap-3 flex-wrap">
           <label className="flex gap-4 items-center flex-1 text-sm whitespace-nowrap">

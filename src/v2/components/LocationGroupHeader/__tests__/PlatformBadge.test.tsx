@@ -19,14 +19,16 @@ describe('PlatformBadge', () => {
     expect(screen.getByText('custom-platform')).toBeTruthy();
   });
 
-  it('アイコンが表示される', () => {
+  it('プラットフォーム名だけで識別できる', () => {
     const { container } = render(
-      <PlatformBadge platform="standalonewindows" />,
+      <>
+        <PlatformBadge platform="standalonewindows" />
+        <PlatformBadge platform="android" />
+      </>,
     );
-    const icon = container.querySelector('svg');
-    expect(icon).toBeTruthy();
-    expect(icon?.classList.contains('h-3')).toBe(true);
-    expect(icon?.classList.contains('w-3')).toBe(true);
+    expect(container.querySelector('svg')).toBeNull();
+    expect(screen.getByText('PC')).toBeTruthy();
+    expect(screen.getByText('Quest')).toBeTruthy();
   });
 
   it('正しいスタイルクラスが適用される', () => {

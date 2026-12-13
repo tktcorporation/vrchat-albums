@@ -21,8 +21,6 @@ interface GroupWithSkeletonProps {
   worldName: string | null;
   /** ワールドインスタンスID */
   worldInstanceId: string | null;
-  /** 写真数 */
-  photoCount: number;
   /** ワールド参加日時 */
   joinDateTime: Date;
 }
@@ -56,7 +54,6 @@ export function GroupWithSkeleton({
   worldId,
   worldName,
   worldInstanceId,
-  photoCount,
   joinDateTime,
 }: GroupWithSkeletonProps) {
   const calculator = useMemo(() => new JustifiedLayoutCalculator(), []);
@@ -77,7 +74,6 @@ export function GroupWithSkeleton({
         worldId={worldId}
         worldName={worldName}
         worldInstanceId={worldInstanceId}
-        photoCount={photoCount}
         joinDateTime={joinDateTime}
       />
 

@@ -20,7 +20,7 @@ export const LAYOUT_CONSTANTS: LayoutConstants = {
   GAP: 4,
 
   /** LocationGroupHeader の高さ (px) - VisitHeading が参照 */
-  HEADER_HEIGHT: 72,
+  HEADER_HEIGHT: 84,
 
   /** ヘッダーとグリッド間のスペース (px) - 見出しの内側に余白を含む */
   SPACING: 0,

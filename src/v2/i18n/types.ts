@@ -32,8 +32,6 @@ export interface Translations {
     close: string;
     submit: string;
     loading: string;
-    photosOnly: string;
-    showAllVisits: string;
     noPhotosFound: string;
     photos: string;
     refresh: string;
@@ -87,8 +85,6 @@ export interface Translations {
   };
   locationHeader: {
     ungrouped: string;
-    onePhoto: string;
-    photoCount: string;
     share: string;
     copyToClipboard: string;
     downloadImage: string;

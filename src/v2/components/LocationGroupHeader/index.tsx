@@ -32,14 +32,12 @@ import { VisitHeading } from './VisitHeading';
  * @param worldId - ワールドのID
  * @param worldName - ワールドの名前
  * @param worldInstanceId - ワールドインスタンスのID
- * @param photoCount - 写真の枚数
  * @param joinDateTime - ワールドに参加した日時
  */
 interface LocationGroupHeaderProps {
   worldId: string | null;
   worldName: string | null;
   worldInstanceId: string | null;
-  photoCount: number;
   joinDateTime: Date;
 }
 
@@ -51,7 +49,6 @@ export const LocationGroupHeader = ({
   worldId,
   worldName,
   worldInstanceId,
-  photoCount,
   joinDateTime,
 }: LocationGroupHeaderProps) => {
   const { t } = useI18n();
@@ -207,11 +204,7 @@ export const LocationGroupHeader = ({
 
   if (worldId === null) {
     return (
-      <VisitHeading
-        title={t('locationHeader.ungrouped')}
-        date={joinDateTime}
-        photoCount={photoCount}
-      />
+      <VisitHeading title={t('locationHeader.ungrouped')} date={joinDateTime} />
     );
   }
 
@@ -220,8 +213,8 @@ export const LocationGroupHeader = ({
       <VisitHeading
         title={details?.name || worldName || worldId}
         date={joinDateTime}
-        photoCount={photoCount}
         thumbnail={details?.thumbnailImageUrl}
+        worldImage={details?.imageUrl}
         onShare={openShareModal}
         onOpenWorld={() => openWorldLink(worldLink)}
         badges={
@@ -246,7 +239,7 @@ export const LocationGroupHeader = ({
           </>
         }
       >
-        <span className="border-l border-border pl-3 flex items-center gap-1.5">
+        <span className="flex items-center gap-1.5 tabular-nums">
           <Users aria-hidden className="size-3.5" />
           {isPlayersLoading || players === null ? (
             <span

@@ -6,8 +6,6 @@ const ja: Translations = {
     close: '閉じる',
     submit: '送信',
     loading: '読み込み中...',
-    photosOnly: '写真あり',
-    showAllVisits: '写真のない訪問も表示',
     noPhotosFound: '写真が見つかりませんでした',
     photos: '写真',
     refresh: '更新',
@@ -47,8 +45,6 @@ const ja: Translations = {
   },
   locationHeader: {
     ungrouped: '未グループの写真',
-    onePhoto: '1枚の写真',
-    photoCount: '{count}枚の写真',
     share: '共有',
     copyToClipboard: 'クリップボードにコピー',
     downloadImage: '画像をダウンロード',

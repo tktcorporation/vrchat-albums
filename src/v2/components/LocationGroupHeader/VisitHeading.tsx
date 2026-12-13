@@ -1,6 +1,7 @@
 import { format } from 'date-fns';
-import { ArrowUpRight, Images, Share2 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { ja } from 'date-fns/locale';
+import { ArrowUpRight, Globe, Share2 } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 
@@ -10,20 +11,50 @@ import { useI18n } from '../../i18n/store';
 interface VisitHeadingProps {
   title: string;
   date: Date;
-  photoCount: number;
   thumbnail?: string | null;
+  worldImage?: string | null;
   onOpenWorld?: () => void;
   onShare?: () => void;
   badges?: ReactNode;
   children?: ReactNode;
 }
 
-/** 写真を見返すときの手がかりを、訪問単位で二行に収める。 */
+/** 小さい画像の取得に失敗した場合だけ、同じワールドの元画像を試す。 */
+function WorldThumbnail({
+  thumbnail,
+  worldImage,
+}: Pick<VisitHeadingProps, 'thumbnail' | 'worldImage'>) {
+  const [failed, setFailed] = useState<string[]>([]);
+  const src = [thumbnail, worldImage].find(
+    (url) => url && !failed.includes(url),
+  );
+  return (
+    <div
+      aria-hidden
+      className="grid w-20 h-[60px] shrink-0 place-items-center overflow-hidden rounded-md bg-muted"
+    >
+      {src ? (
+        <img
+          key={src}
+          src={src}
+          alt=""
+          loading="lazy"
+          className="size-full object-cover"
+          onError={() => setFailed((previous) => [...previous, src])}
+        />
+      ) : (
+        <Globe className="size-5 text-muted-foreground" />
+      )}
+    </div>
+  );
+}
+
+/** ワールドを左、訪問日時を右に揃え、写真がない訪問も同じ配置で表示する。 */
 export function VisitHeading({
   title,
   date,
-  photoCount,
   thumbnail,
+  worldImage,
   onOpenWorld,
   onShare,
   badges,
@@ -33,15 +64,14 @@ export function VisitHeading({
   return (
     <header
       data-testid="location-group-header"
-      className="flex items-center gap-3 pr-3"
+      className="flex items-center gap-4 pr-3"
       style={{ height: LAYOUT_CONSTANTS.HEADER_HEIGHT }}
     >
-      {thumbnail && (
-        <img
-          src={thumbnail}
-          alt=""
-          loading="lazy"
-          className="size-11 shrink-0 rounded-md object-cover"
+      {onOpenWorld && (
+        <WorldThumbnail
+          key={JSON.stringify([thumbnail, worldImage])}
+          thumbnail={thumbnail}
+          worldImage={worldImage}
         />
       )}
       <div className="flex-1 min-w-0">
@@ -68,24 +98,21 @@ export function VisitHeading({
           </h2>
           {badges}
         </div>
-        <div className="flex items-center gap-3 text-xs text-muted-foreground h-6 whitespace-nowrap">
-          <time className="tabular-nums" dateTime={date.toISOString()}>
-            {format(
-              date,
-              language === 'ja' ? 'yyyy年M月d日  HH:mm' : 'MMM d, yyyy  HH:mm',
-            )}
-          </time>
-          {children}
-        </div>
+        {children && (
+          <div className="mt-1 flex items-center gap-3 text-xs text-muted-foreground h-6 whitespace-nowrap">
+            {children}
+          </div>
+        )}
       </div>
-      <span className="flex items-center gap-1.5 text-xs tabular-nums text-muted-foreground">
-        <Images aria-hidden className="size-4" />
-        {t(
-          photoCount === 1
-            ? 'locationHeader.onePhoto'
-            : 'locationHeader.photoCount',
-        ).replace('{count}', String(photoCount))}
-      </span>
+      <time
+        className="shrink-0 text-right tabular-nums text-sm leading-6 text-muted-foreground"
+        dateTime={date.toISOString()}
+      >
+        {language === 'ja'
+          ? format(date, 'yyyy年M月d日（E）', { locale: ja })
+          : format(date, 'EEE, MMM d, yyyy')}
+        <span className="block text-xs leading-6">{format(date, 'HH:mm')}</span>
+      </time>
       {onShare && (
         <Button
           type="button"

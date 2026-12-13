@@ -1,15 +1,6 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type React from 'react';
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useImperativeHandle,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 import { match } from 'ts-pattern';
 
 import { Button } from '@/components/ui/button';
@@ -101,7 +92,6 @@ const GroupingSkeleton = () => (
  * 仮想スクロールギャラリーのプロパティ
  */
 interface VirtualizedGalleryProps {
-  beforeFilterChange: React.RefObject<(() => void) | null>;
   width: ValidWidth;
   filteredGroups: [string, GroupedPhoto][];
   groupsArray: GroupedPhoto[];
@@ -122,7 +112,6 @@ interface VirtualizedGalleryProps {
 const VirtualizedGallery = memo(
   ({
     width,
-    beforeFilterChange,
     filteredGroups,
     groupsArray,
     selectedPhotos,
@@ -190,47 +179,6 @@ const VirtualizedGallery = memo(
       const top = virtualizer.scrollOffset ?? 0;
       return virtualizer.getVirtualItemForOffset(top + 1);
     }, [virtualizer]);
-
-    // 絞り込む直前に、表示中の写真がある訪問とその画面内の位置を記録する。
-    const anchor = useRef<{ key: string; offset: number } | null>(null);
-    useImperativeHandle(
-      beforeFilterChange,
-      () => () => {
-        const top = virtualizer.scrollOffset ?? 0;
-        const row = topVisit();
-        if (!row) return;
-        // 先頭が非表示になる訪問なら直後の写真へ。末尾にしか履歴が残らない場合は最後の写真へ。
-        let index = row.index;
-        while (
-          index < filteredGroups.length &&
-          !filteredGroups[index][1].photos.length
-        )
-          index++;
-        if (index === filteredGroups.length) {
-          index = row.index - 1;
-          while (index >= 0 && !filteredGroups[index][1].photos.length) index--;
-        }
-        anchor.current =
-          index < 0
-            ? null
-            : {
-                key: filteredGroups[index][0],
-                offset: index === row.index ? top - row.start : 0,
-              };
-      },
-      [filteredGroups, virtualizer, topVisit],
-    );
-
-    useLayoutEffect(() => {
-      const previous = anchor.current;
-      if (!previous) return;
-      anchor.current = null;
-      const index = filteredGroups.findIndex(([key]) => key === previous.key);
-      if (index < 0) return;
-      const position = virtualizer.getOffsetForIndex(index, 'start');
-      if (position)
-        virtualizer.scrollToOffset(position[0] + Math.max(0, previous.offset));
-    }, [filteredGroups, virtualizer]);
 
     // 日付ジャンプハンドラー
     const handleJumpToDate = useCallback(
@@ -328,7 +276,6 @@ const VirtualizedGallery = memo(
                         worldInstanceId={
                           group.worldInfo?.worldInstanceId ?? null
                         }
-                        photoCount={group.photos.length}
                         joinDateTime={group.joinDateTime}
                       />
                       <div className="w-full">
@@ -350,7 +297,6 @@ const VirtualizedGallery = memo(
                       worldId={group.worldInfo?.worldId ?? null}
                       worldName={group.worldInfo?.worldName ?? null}
                       worldInstanceId={group.worldInfo?.worldInstanceId ?? null}
-                      photoCount={group.photos.length}
                       joinDateTime={group.joinDateTime}
                     />
                   )}
@@ -412,14 +358,10 @@ const GalleryContent = memo(
       LAYOUT_CONSTANTS.GALLERY_CONTAINER_PADDING,
     );
 
-    const beforeFilterChange = useRef<(() => void) | null>(null);
-    const [photosOnly, setPhotosOnly] = useState(false);
-    const filteredGroups = useMemo(() => {
-      const visits = Object.entries(groupedPhotos);
-      return photosOnly
-        ? visits.filter(([, visit]) => visit.photos.length > 0)
-        : visits;
-    }, [groupedPhotos, photosOnly]);
+    const filteredGroups = useMemo(
+      () => Object.entries(groupedPhotos),
+      [groupedPhotos],
+    );
 
     // DateJumpSidebar用のグループ配列
     const groupsArray = useMemo<GroupedPhoto[]>(() => {
@@ -443,27 +385,12 @@ const GalleryContent = memo(
             isMultiSelectMode={galleryData.isMultiSelectMode}
             onCopySelected={galleryData.onCopySelected}
             loadingState={galleryData.loadingState}
-            photosOnly={photosOnly}
-            onPhotosOnlyChange={(active) => {
-              beforeFilterChange.current?.();
-              setPhotosOnly(active);
-            }}
             showGalleryControls
           />
         )}
         {/* コンテナは常にレンダリング（幅測定のため） */}
         <div ref={widthCallbackRef} className="flex-1 min-h-0 flex flex-col">
-          {photosOnly &&
-          !searchPending &&
-          filteredGroups.length === 0 &&
-          Object.keys(groupedPhotos).length > 0 ? (
-            <div className="flex flex-1 flex-col items-center justify-center gap-4">
-              <h2 role="status">{t('common.noPhotosFound')}</h2>
-              <Button onClick={() => setPhotosOnly(false)}>
-                {t('common.showAllVisits')}
-              </Button>
-            </div>
-          ) : galleryData?.searchQuery && filteredGroups.length === 0 ? (
+          {galleryData?.searchQuery && filteredGroups.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
               <div role="status">
                 {searchPending ? (
@@ -493,7 +420,6 @@ const GalleryContent = memo(
               .with({ status: 'measuring' }, () => <MeasuringSkeleton />)
               .with({ status: 'ready' }, ({ width }) => (
                 <VirtualizedGallery
-                  beforeFilterChange={beforeFilterChange}
                   width={width}
                   filteredGroups={filteredGroups}
                   groupsArray={groupsArray}
