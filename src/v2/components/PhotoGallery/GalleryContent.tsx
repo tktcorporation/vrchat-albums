@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 
 import {
   LAYOUT_CONSTANTS,
-  VISIT_DAY_HEIGHT,
+  DAY_BREAK_HEIGHT,
 } from '../../constants/layoutConstants';
 import { useContainerWidth } from '../../hooks/useContainerWidth';
 import type { UseLoadingStateResult } from '../../hooks/useLoadingState';
@@ -21,7 +21,6 @@ import { JustifiedLayoutCalculator } from '../../utils/justifiedLayoutCalculator
 import { AppHeader } from '../AppHeader';
 import { GroupWithSkeleton } from '../GroupWithSkeleton';
 import { LocationGroupHeader } from '../LocationGroupHeader';
-import { VisitDay } from '../LocationGroupHeader/VisitHeading';
 import type { PhotoGalleryData } from '../PhotoGallery';
 import PhotoGrid from '../PhotoGrid';
 import { DateJumpSidebar } from './DateJumpSidebar';
@@ -140,9 +139,9 @@ const VirtualizedGallery = memo(
     const layoutCalculator = useMemo(() => new JustifiedLayoutCalculator(), []);
 
     // 検索後の表示順で日付の境界を判定し、画面外の行も同じ高さで扱う。
-    const startsDay = useCallback(
+    const hasDayBreak = useCallback(
       (index: number) =>
-        index === 0 ||
+        index > 0 &&
         !isSameDay(
           filteredGroups[index - 1][1].joinDateTime,
           filteredGroups[index][1].joinDateTime,
@@ -168,9 +167,9 @@ const VirtualizedGallery = memo(
             undefined,
             layoutCalculator,
           );
-          return estimate.height + (startsDay(index) ? VISIT_DAY_HEIGHT : 0);
+          return estimate.height + (hasDayBreak(index) ? DAY_BREAK_HEIGHT : 0);
         },
-        [filteredGroups, layoutCalculator, startsDay],
+        [filteredGroups, layoutCalculator, hasDayBreak],
       ),
       overscan: 5,
     });
@@ -284,8 +283,12 @@ const VirtualizedGallery = memo(
                     transform: `translateY(${virtualRow.start}px)`,
                   }}
                 >
-                  {startsDay(virtualRow.index) && (
-                    <VisitDay date={group.joinDateTime} />
+                  {hasDayBreak(virtualRow.index) && (
+                    <div
+                      aria-hidden
+                      className="border-t border-border"
+                      style={{ height: DAY_BREAK_HEIGHT }}
+                    />
                   )}
                   {isGroupFullyLoaded ? (
                     <PhotoGrid

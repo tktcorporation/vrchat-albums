@@ -12,10 +12,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
-import {
-  VisitDay,
-  VisitHeading,
-} from '@/v2/components/LocationGroupHeader/VisitHeading';
+import { VisitHeading } from '@/v2/components/LocationGroupHeader/VisitHeading';
 import { useI18n } from '@/v2/i18n/store';
 import { setRootTheme } from '@/v2/utils/theme';
 
@@ -92,8 +89,8 @@ function Sheet() {
           <div className="flex items-center justify-between border-b pb-3">
             <h2 className="text-sm font-semibold">{copy.visit}</h2>
           </div>
-          <VisitDay date={date} />
-          <div className="grid grid-cols-3 gap-1">
+
+          <div className="mt-4 grid grid-cols-3 gap-1">
             {samples.map((src) => (
               <img
                 key={src}
@@ -111,9 +108,7 @@ function Sheet() {
             onOpenWorld={() => preview(copy.world)}
             onShare={() => preview(t('common.share'))}
           >
-            <span className="inline-flex truncate items-center gap-2">
-              Haru / Nao / Rin
-            </span>
+            <span className="truncate">Haru / Nao / Rin</span>
           </VisitHeading>
           <VisitHeading
             title={copy.empty}
@@ -155,11 +150,11 @@ function Sheet() {
               </div>
             ))}
           </div>
-          <div className="flex items-baseline gap-6">
+          <div className="font-visit flex flex-wrap items-baseline gap-6">
             <span className="text-base font-semibold">16　{copy.name}</span>
             <span className="text-sm">14　{copy.visit}</span>
-            <span className="text-xs tabular-nums text-muted-foreground">
-              12　2025.02.22
+            <span className="text-sm tabular-nums text-muted-foreground">
+              14　2025.02.22 17:36
             </span>
             <Badge variant="secondary">{copy.pending}</Badge>
           </div>

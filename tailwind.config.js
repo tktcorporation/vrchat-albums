@@ -79,6 +79,13 @@ module.exports = {
         sm: 'calc(var(--radius) - 4px)',
       },
       fontFamily: {
+        visit: [
+          'system-ui',
+          '"Hiragino Sans"',
+          '"Yu Gothic UI"',
+          '"Noto Sans CJK JP"',
+          'sans-serif',
+        ],
         sans: [
           '"Noto Sans CJK JP"',
           '"Noto Sans JP"',

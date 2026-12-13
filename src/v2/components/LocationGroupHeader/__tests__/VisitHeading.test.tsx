@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { VisitDay, VisitHeading } from '../VisitHeading';
+import { useI18n } from '../../../i18n/store';
+import { VisitHeading } from '../VisitHeading';
 
 const visit = {
   title: 'Sunset',
@@ -28,20 +29,31 @@ describe('VisitHeading', () => {
     expect(screen.getByAltText('').getAttribute('src')).toBe('new.jpg');
   });
 
-  it('曜日を含む訪問日と時刻を分けて表示する', () => {
-    const { container } = render(
-      <>
-        <VisitDay date={visit.date} />
-        <VisitHeading {...visit} />
-      </>,
-    );
-    expect(screen.getByText('2月22日')).toBeTruthy();
-    expect(screen.getByText(/土曜日.*2025年/)).toBeTruthy();
-    expect(screen.getByText('21:13')).toBeTruthy();
-    expect(
-      container.querySelector('header time')?.getAttribute('datetime'),
-    ).toBe(visit.date.toISOString());
-  });
+  afterEach(() => useI18n.setState({ language: 'ja' }));
+
+  it.each([
+    ['ja', '2025年2月22日（土）21:13'],
+    ['en', 'Sat, Feb 22, 2025 · 21:13'],
+  ] as const)(
+    '%s の日時をワールド名、参加者と同じキャプションに置く',
+    (language, timestamp) => {
+      useI18n.setState({ language });
+      render(
+        <VisitHeading {...visit}>
+          <span>Haru</span>
+        </VisitHeading>,
+      );
+      const caption = screen.getByTestId('location-group-header');
+      expect(
+        caption.contains(screen.getByRole('heading', { name: 'Sunset' })),
+      ).toBe(true);
+      expect(caption.contains(screen.getByText('Haru'))).toBe(true);
+      expect(caption.contains(screen.getByText(timestamp))).toBe(true);
+      expect(caption.querySelector('time')?.dateTime).toBe(
+        visit.date.toISOString(),
+      );
+    },
+  );
 
   it('訪問先がない場合はワールド画像と操作を出さない', () => {
     const { container } = render(
