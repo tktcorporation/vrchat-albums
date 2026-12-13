@@ -131,11 +131,6 @@ const VirtualizedGallery = memo(
     setIsMultiSelectMode,
     galleryData,
   }: VirtualizedGalleryProps) => {
-    const [currentGroupIndex, setCurrentGroupIndex] = useState<
-      number | undefined
-    >();
-    const observerRef = useRef<IntersectionObserver | null>(null);
-
     // スクロールコンテナへの参照（virtualizer用）
     const scrollElementRef = useRef<HTMLDivElement>(null);
 
@@ -276,44 +271,6 @@ const VirtualizedGallery = memo(
       }
     }, [virtualizer, filteredGroups, prefetchThumbnails]);
 
-    // IntersectionObserverでビューポート内のグループを検知
-    useEffect(() => {
-      if (!scrollElementRef.current) {
-        return;
-      }
-
-      const observer = new IntersectionObserver(
-        (entries) => {
-          const visibleEntries = entries.filter(
-            (entry) => entry.isIntersecting,
-          );
-          if (visibleEntries.length > 0) {
-            const topEntry = visibleEntries.reduce((prev, current) => {
-              return prev.boundingClientRect.top <
-                current.boundingClientRect.top
-                ? prev
-                : current;
-            });
-            const index = (topEntry.target as HTMLElement).dataset.index;
-            if (index !== undefined) {
-              setCurrentGroupIndex(Number.parseInt(index, 10));
-            }
-          }
-        },
-        {
-          root: scrollElementRef.current,
-          rootMargin: '-10% 0px -80% 0px',
-          threshold: 0,
-        },
-      );
-
-      observerRef.current = observer;
-
-      return () => {
-        observer.disconnect();
-      };
-    }, []);
-
     const handleBackgroundClick = useCallback(
       (event: React.MouseEvent<HTMLDivElement>) => {
         if (event.target === scrollElementRef.current && isMultiSelectMode) {
@@ -349,11 +306,6 @@ const VirtualizedGallery = memo(
                 <div
                   key={key}
                   data-index={virtualRow.index}
-                  ref={(el) => {
-                    if (el) {
-                      observerRef.current?.observe(el);
-                    }
-                  }}
                   style={{
                     position: 'absolute',
                     top: 0,
@@ -404,7 +356,7 @@ const VirtualizedGallery = memo(
         <DateJumpSidebar
           groups={groupsArray}
           onJumpToDate={handleJumpToDate}
-          currentGroupIndex={currentGroupIndex}
+          currentGroupIndex={virtualizer.range?.startIndex}
           scrollContainer={scrollElementRef.current}
         />
       </>
