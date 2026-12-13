@@ -1,6 +1,15 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type React from 'react';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { match } from 'ts-pattern';
 
 import { Button } from '@/components/ui/button';
@@ -92,6 +101,7 @@ const GroupingSkeleton = () => (
  * 仮想スクロールギャラリーのプロパティ
  */
 interface VirtualizedGalleryProps {
+  beforeFilterChange: React.RefObject<(() => void) | null>;
   width: ValidWidth;
   filteredGroups: [string, GroupedPhoto][];
   groupsArray: GroupedPhoto[];
@@ -112,6 +122,7 @@ interface VirtualizedGalleryProps {
 const VirtualizedGallery = memo(
   ({
     width,
+    beforeFilterChange,
     filteredGroups,
     groupsArray,
     selectedPhotos,
@@ -143,6 +154,10 @@ const VirtualizedGallery = memo(
     // Note: scrollElementRef を使用して実際のスクロール要素を監視
     const virtualizer = useVirtualizer({
       count: filteredGroups.length,
+      getItemKey: useCallback(
+        (index: number) => filteredGroups[index][0],
+        [filteredGroups],
+      ),
       getScrollElement: () => scrollElementRef.current,
       estimateSize: useCallback(
         (index) => {
@@ -174,6 +189,47 @@ const VirtualizedGallery = memo(
     useEffect(() => {
       virtualizer.measure();
     }, [totalPhotosCount, virtualizer, filteredGroups.length]);
+
+    // 絞り込む直前に、表示中の写真がある訪問とその画面内の位置を記録する。
+    const anchor = useRef<{ key: string; offset: number } | null>(null);
+    useImperativeHandle(
+      beforeFilterChange,
+      () => () => {
+        const top = scrollElementRef.current?.scrollTop ?? 0;
+        const row = virtualizer.getVirtualItemForOffset(top);
+        if (!row) return;
+        // 先頭が非表示になる訪問なら直後の写真へ。末尾にしか履歴が残らない場合は最後の写真へ。
+        let index = row.index;
+        while (
+          index < filteredGroups.length &&
+          !filteredGroups[index][1].photos.length
+        )
+          index++;
+        if (index === filteredGroups.length) {
+          index = row.index - 1;
+          while (index >= 0 && !filteredGroups[index][1].photos.length) index--;
+        }
+        anchor.current =
+          index < 0
+            ? null
+            : {
+                key: filteredGroups[index][0],
+                offset: index === row.index ? top - row.start : 0,
+              };
+      },
+      [filteredGroups, virtualizer],
+    );
+
+    useLayoutEffect(() => {
+      const previous = anchor.current;
+      if (!previous) return;
+      anchor.current = null;
+      const index = filteredGroups.findIndex(([key]) => key === previous.key);
+      if (index < 0) return;
+      const position = virtualizer.getOffsetForIndex(index, 'start');
+      if (position)
+        virtualizer.scrollToOffset(position[0] + Math.max(0, previous.offset));
+    }, [filteredGroups, virtualizer]);
 
     // 日付ジャンプハンドラー
     const handleJumpToDate = useCallback(
@@ -398,6 +454,7 @@ const GalleryContent = memo(
       LAYOUT_CONSTANTS.GALLERY_CONTAINER_PADDING,
     );
 
+    const beforeFilterChange = useRef<(() => void) | null>(null);
     const [photosOnly, setPhotosOnly] = useState(false);
     const filteredGroups = useMemo(() => {
       const visits = Object.entries(groupedPhotos);
@@ -429,7 +486,10 @@ const GalleryContent = memo(
             onCopySelected={galleryData.onCopySelected}
             loadingState={galleryData.loadingState}
             photosOnly={photosOnly}
-            onPhotosOnlyChange={setPhotosOnly}
+            onPhotosOnlyChange={(active) => {
+              beforeFilterChange.current?.();
+              setPhotosOnly(active);
+            }}
             showGalleryControls
           />
         )}
@@ -475,7 +535,7 @@ const GalleryContent = memo(
               .with({ status: 'measuring' }, () => <MeasuringSkeleton />)
               .with({ status: 'ready' }, ({ width }) => (
                 <VirtualizedGallery
-                  key={photosOnly ? 'photos' : 'visits'}
+                  beforeFilterChange={beforeFilterChange}
                   width={width}
                   filteredGroups={filteredGroups}
                   groupsArray={groupsArray}
