@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.32.1
+
+### Patch Changes
+
+- [#915](https://github.com/tktcorporation/vrchat-albums/pull/915) [`263da57`](https://github.com/tktcorporation/vrchat-albums/commit/263da573d40bb56dcea78dbb402bd2dfa4bb6d4c) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 初期設定で保存通知が続行ボタンを隠す問題を修正しました。検索結果がないときはその場で検索を解除でき、共有画面でワールド画像を取得できなかったときは再読み込みできます。
+
+- [#917](https://github.com/tktcorporation/vrchat-albums/pull/917) [`c876d2b`](https://github.com/tktcorporation/vrchat-albums/commit/c876d2bfd9128e22516d7303615974109a70bfc3) Thanks [@tktcorporation](https://github.com/tktcorporation)! - ワールド画像と名前を手がかりに写真を見返せるよう、参加者と訪問日時の配置を整理しました。名前を押すと参加者全員を確認できます。
+
 ## 0.32.0
 
 ### Minor Changes
