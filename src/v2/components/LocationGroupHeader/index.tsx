@@ -1,4 +1,4 @@
-import { CheckIcon, Copy, Users } from 'lucide-react';
+import { CheckIcon, Copy } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -239,17 +239,12 @@ export const LocationGroupHeader = ({
           </>
         }
       >
-        <span className="flex items-center gap-1.5 tabular-nums">
-          <Users aria-hidden className="size-3.5" />
-          {isPlayersLoading || players === null ? (
-            <span
-              aria-label={t('common.loading')}
-              className="h-3 w-16 rounded bg-muted animate-pulse"
-            />
-          ) : (
-            <span>{players.length}</span>
-          )}
-        </span>
+        {(isPlayersLoading || players === null) && (
+          <span
+            aria-label={t('common.loading')}
+            className="h-3 w-16 rounded bg-muted animate-pulse"
+          />
+        )}
         {!isPlayersLoading &&
           players &&
           (players.length === 0 ? (
@@ -268,7 +263,7 @@ export const LocationGroupHeader = ({
                   >
                     <PlayerList
                       players={players}
-                      maxVisiblePlayers={maxVisiblePlayers}
+                      maxVisiblePlayers={Math.min(3, maxVisiblePlayers)}
                     />
                   </button>
                 </DialogTrigger>

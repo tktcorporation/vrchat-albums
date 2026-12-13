@@ -213,8 +213,7 @@ describe('LocationGroupHeader - Player Uniqueness', () => {
 
     render(<LocationGroupHeader {...mockProps} />);
 
-    // プレイヤー数表示が重複排除されていることを確認（3人ではなく2人）
-    expect(screen.getByText('2')).toBeTruthy();
+    expect(screen.getByText('+1')).toBeTruthy();
     expect(screen.queryByText(/枚の写真/)).toBeNull();
     expect(screen.getByRole('button', { name: '共有' })).toBeTruthy();
 
@@ -294,7 +293,7 @@ describe('LocationGroupHeader - Player Uniqueness', () => {
     render(<LocationGroupHeader {...mockProps} />);
 
     // 全プレイヤーが表示されることを確認
-    expect(screen.getByText('3')).toBeTruthy();
+    expect(screen.queryByText('3')).toBeNull();
     fireEvent.click(screen.getByText('+2'));
     expect(await screen.findByRole('dialog')).toBeTruthy();
     expect(screen.getAllByText('Player1').length).toBeGreaterThan(0);
@@ -344,13 +343,8 @@ describe('LocationGroupHeader - Player Uniqueness', () => {
 
     render(<LocationGroupHeader {...mockProps} />);
 
-    // プレイヤーセクションが表示されないことを確認（プレイヤー数が0または表示されない）
-    // 空のプレイヤーリストの場合、プレイヤー数部分が表示されないか、0が表示される
-    const playerCountElements = screen.queryAllByText(/^[0-9]+$/);
-    if (playerCountElements.length > 0) {
-      // もしプレイヤー数が表示される場合は、0であることを確認
-      expect(screen.queryByText('0')).toBeTruthy();
-    }
+    expect(screen.getByText('プレイヤー情報なし')).toBeTruthy();
+    expect(screen.queryByText('0')).toBeNull();
   });
 });
 

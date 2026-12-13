@@ -14,13 +14,13 @@ interface LayoutConstants {
 }
 export const LAYOUT_CONSTANTS: LayoutConstants = {
   /** 写真グリッドの目標行高さ (px) */
-  TARGET_ROW_HEIGHT: 200,
+  TARGET_ROW_HEIGHT: 212,
 
   /** 写真間のギャップ (px) - gap-1 に対応 */
   GAP: 4,
 
   /** LocationGroupHeader の高さ (px) - VisitHeading が参照 */
-  HEADER_HEIGHT: 84,
+  HEADER_HEIGHT: 64,
 
   /** ヘッダーとグリッド間のスペース (px) - 見出しの内側に余白を含む */
   SPACING: 0,
@@ -31,5 +31,7 @@ export const LAYOUT_CONSTANTS: LayoutConstants = {
   /** GalleryContent のコンテナ padding (px) - Tailwind の p-4 (16px × 2) に対応 */
   GALLERY_CONTAINER_PADDING: 32,
 } as const;
+
+export const VISIT_DAY_HEIGHT = 40;
 
 export type { LayoutConstants };

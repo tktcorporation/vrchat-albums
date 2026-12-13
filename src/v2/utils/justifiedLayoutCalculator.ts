@@ -117,10 +117,10 @@ export class JustifiedLayoutCalculator {
     };
     for (const [index, photo] of photos.entries()) {
       const aspect = (photo.width || 1920) / (photo.height || 1080);
-      // 最後の1枚だけが次の行に残る場合は、目標の7割まで縮めて同じ行に収める。
+      // 最後の1枚だけが次の行に残る場合は、目標の3分の2まで縮めて同じ行に収める。
       const minimumHeight =
         index === photos.length - 1
-          ? TARGET_ROW_HEIGHT * 0.7
+          ? (TARGET_ROW_HEIGHT * 2) / 3
           : TARGET_ROW_HEIGHT;
       if (
         index > start &&

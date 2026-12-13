@@ -1,11 +1,15 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { isSameDay } from 'date-fns';
 import type React from 'react';
 import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 import { match } from 'ts-pattern';
 
 import { Button } from '@/components/ui/button';
 
-import { LAYOUT_CONSTANTS } from '../../constants/layoutConstants';
+import {
+  LAYOUT_CONSTANTS,
+  VISIT_DAY_HEIGHT,
+} from '../../constants/layoutConstants';
 import { useContainerWidth } from '../../hooks/useContainerWidth';
 import type { UseLoadingStateResult } from '../../hooks/useLoadingState';
 import { useThumbnailCache } from '../../hooks/useThumbnailCache';
@@ -17,6 +21,7 @@ import { JustifiedLayoutCalculator } from '../../utils/justifiedLayoutCalculator
 import { AppHeader } from '../AppHeader';
 import { GroupWithSkeleton } from '../GroupWithSkeleton';
 import { LocationGroupHeader } from '../LocationGroupHeader';
+import { VisitDay } from '../LocationGroupHeader/VisitHeading';
 import type { PhotoGalleryData } from '../PhotoGallery';
 import PhotoGrid from '../PhotoGrid';
 import { DateJumpSidebar } from './DateJumpSidebar';
@@ -134,6 +139,17 @@ const VirtualizedGallery = memo(
     // レイアウト計算機（再利用のためメモ化）
     const layoutCalculator = useMemo(() => new JustifiedLayoutCalculator(), []);
 
+    // 検索後の表示順で日付の境界を判定し、画面外の行も同じ高さで扱う。
+    const startsDay = useCallback(
+      (index: number) =>
+        index === 0 ||
+        !isSameDay(
+          filteredGroups[index - 1][1].joinDateTime,
+          filteredGroups[index][1].joinDateTime,
+        ),
+      [filteredGroups],
+    );
+
     // 仮想スクローラーの設定
     // Note: scrollElementRef を使用して実際のスクロール要素を監視
     const virtualizer = useVirtualizer({
@@ -152,9 +168,9 @@ const VirtualizedGallery = memo(
             undefined,
             layoutCalculator,
           );
-          return estimate.height;
+          return estimate.height + (startsDay(index) ? VISIT_DAY_HEIGHT : 0);
         },
-        [filteredGroups, layoutCalculator],
+        [filteredGroups, layoutCalculator, startsDay],
       ),
       overscan: 5,
     });
@@ -268,38 +284,31 @@ const VirtualizedGallery = memo(
                     transform: `translateY(${virtualRow.start}px)`,
                   }}
                 >
+                  {startsDay(virtualRow.index) && (
+                    <VisitDay date={group.joinDateTime} />
+                  )}
                   {isGroupFullyLoaded ? (
-                    <div className="w-full">
-                      <LocationGroupHeader
-                        worldId={group.worldInfo?.worldId ?? null}
-                        worldName={group.worldInfo?.worldName ?? null}
-                        worldInstanceId={
-                          group.worldInfo?.worldInstanceId ?? null
-                        }
-                        joinDateTime={group.joinDateTime}
-                      />
-                      <div className="w-full">
-                        <PhotoGrid
-                          photos={group.photos}
-                          effectiveWidth={widthValue}
-                          selectedPhotos={selectedPhotos}
-                          setSelectedPhotos={setSelectedPhotos}
-                          isMultiSelectMode={isMultiSelectMode}
-                          setIsMultiSelectMode={setIsMultiSelectMode}
-                          onCopySelected={galleryData?.onCopySelected}
-                        />
-                      </div>
-                    </div>
+                    <PhotoGrid
+                      photos={group.photos}
+                      effectiveWidth={widthValue}
+                      selectedPhotos={selectedPhotos}
+                      setSelectedPhotos={setSelectedPhotos}
+                      isMultiSelectMode={isMultiSelectMode}
+                      setIsMultiSelectMode={setIsMultiSelectMode}
+                      onCopySelected={galleryData?.onCopySelected}
+                    />
                   ) : (
                     <GroupWithSkeleton
                       photos={group.photos}
                       effectiveWidth={widthValue}
-                      worldId={group.worldInfo?.worldId ?? null}
-                      worldName={group.worldInfo?.worldName ?? null}
-                      worldInstanceId={group.worldInfo?.worldInstanceId ?? null}
-                      joinDateTime={group.joinDateTime}
                     />
                   )}
+                  <LocationGroupHeader
+                    worldId={group.worldInfo?.worldId ?? null}
+                    worldName={group.worldInfo?.worldName ?? null}
+                    worldInstanceId={group.worldInfo?.worldInstanceId ?? null}
+                    joinDateTime={group.joinDateTime}
+                  />
                 </div>
               );
             })}

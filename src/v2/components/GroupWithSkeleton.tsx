@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 
 import type { Photo } from '../types/photo';
 import { JustifiedLayoutCalculator } from '../utils/justifiedLayoutCalculator';
-import { LocationGroupHeader } from './LocationGroupHeader';
 
 /**
  * GroupWithSkeleton コンポーネントのプロパティ定義
@@ -15,14 +14,6 @@ interface GroupWithSkeletonProps {
    * 親コンポーネント（GalleryContent）から明示的に渡される
    */
   effectiveWidth: number;
-  /** ワールドID */
-  worldId: string | null;
-  /** ワールド名 */
-  worldName: string | null;
-  /** ワールドインスタンスID */
-  worldInstanceId: string | null;
-  /** ワールド参加日時 */
-  joinDateTime: Date;
 }
 
 /**
@@ -51,10 +42,6 @@ interface GroupWithSkeletonProps {
 export function GroupWithSkeleton({
   photos,
   effectiveWidth,
-  worldId,
-  worldName,
-  worldInstanceId,
-  joinDateTime,
 }: GroupWithSkeletonProps) {
   const calculator = useMemo(() => new JustifiedLayoutCalculator(), []);
 
@@ -69,14 +56,6 @@ export function GroupWithSkeleton({
 
   return (
     <div className="w-full">
-      {/* 実際のヘッダー（スケルトンではない） */}
-      <LocationGroupHeader
-        worldId={worldId}
-        worldName={worldName}
-        worldInstanceId={worldInstanceId}
-        joinDateTime={joinDateTime}
-      />
-
       {/* JustifiedLayout で計算された位置にスケルトンボックスを配置 */}
       {photos.length > 0 && (
         <div className="w-full">

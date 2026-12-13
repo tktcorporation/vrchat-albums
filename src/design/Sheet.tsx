@@ -1,5 +1,4 @@
 import '../index.css';
-import { Users } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -13,7 +12,10 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
-import { VisitHeading } from '@/v2/components/LocationGroupHeader/VisitHeading';
+import {
+  VisitDay,
+  VisitHeading,
+} from '@/v2/components/LocationGroupHeader/VisitHeading';
 import { useI18n } from '@/v2/i18n/store';
 import { setRootTheme } from '@/v2/utils/theme';
 
@@ -90,18 +92,7 @@ function Sheet() {
           <div className="flex items-center justify-between border-b pb-3">
             <h2 className="text-sm font-semibold">{copy.visit}</h2>
           </div>
-          <VisitHeading
-            title={name.trim() || initialName}
-            date={date}
-            thumbnail={samples[0]}
-            onOpenWorld={() => preview(copy.world)}
-            onShare={() => preview(t('common.share'))}
-          >
-            <span className="inline-flex items-center gap-2">
-              <Users className="size-3.5" />
-              3　Haru / Nao / Rin
-            </span>
-          </VisitHeading>
+          <VisitDay date={date} />
           <div className="grid grid-cols-3 gap-1">
             {samples.map((src) => (
               <img
@@ -113,6 +104,17 @@ function Sheet() {
             ))}
           </div>
 
+          <VisitHeading
+            title={name.trim() || initialName}
+            date={date}
+            thumbnail={samples[0]}
+            onOpenWorld={() => preview(copy.world)}
+            onShare={() => preview(t('common.share'))}
+          >
+            <span className="inline-flex truncate items-center gap-2">
+              Haru / Nao / Rin
+            </span>
+          </VisitHeading>
           <VisitHeading
             title={copy.empty}
             date={new Date(2025, 1, 22, 14, 10)}
