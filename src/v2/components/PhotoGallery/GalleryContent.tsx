@@ -185,13 +185,19 @@ const VirtualizedGallery = memo(
       virtualizer.measure();
     }, [totalPhotosCount, virtualizer, filteredGroups.length]);
 
+    // Chromium は scrollTop を物理ピクセルに丸める。行境界では直前の余白を拾わない。
+    const topVisit = useCallback(() => {
+      const top = virtualizer.scrollOffset ?? 0;
+      return virtualizer.getVirtualItemForOffset(top + 1);
+    }, [virtualizer]);
+
     // 絞り込む直前に、表示中の写真がある訪問とその画面内の位置を記録する。
     const anchor = useRef<{ key: string; offset: number } | null>(null);
     useImperativeHandle(
       beforeFilterChange,
       () => () => {
-        const top = scrollElementRef.current?.scrollTop ?? 0;
-        const row = virtualizer.getVirtualItemForOffset(top);
+        const top = virtualizer.scrollOffset ?? 0;
+        const row = topVisit();
         if (!row) return;
         // 先頭が非表示になる訪問なら直後の写真へ。末尾にしか履歴が残らない場合は最後の写真へ。
         let index = row.index;
@@ -212,7 +218,7 @@ const VirtualizedGallery = memo(
                 offset: index === row.index ? top - row.start : 0,
               };
       },
-      [filteredGroups, virtualizer],
+      [filteredGroups, virtualizer, topVisit],
     );
 
     useLayoutEffect(() => {
@@ -356,7 +362,7 @@ const VirtualizedGallery = memo(
         <DateJumpSidebar
           groups={groupsArray}
           onJumpToDate={handleJumpToDate}
-          currentGroupIndex={virtualizer.range?.startIndex}
+          currentGroupIndex={topVisit()?.index}
           scrollContainer={scrollElementRef.current}
         />
       </>
