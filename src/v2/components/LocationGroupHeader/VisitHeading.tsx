@@ -34,7 +34,7 @@ function WorldThumbnail({
   return (
     <div
       aria-hidden
-      className="row-span-2 grid w-16 h-12 shrink-0 place-items-center overflow-hidden rounded-md bg-muted"
+      className="row-span-2 grid w-16 h-12 shrink-0 place-items-center overflow-hidden rounded bg-muted"
     >
       {src ? (
         <img
