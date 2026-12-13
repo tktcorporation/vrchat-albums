@@ -1,11 +1,11 @@
 {
-  "@chenglou/pretext@0.0.7": {
+  "@chenglou/pretext@1.0.0": {
     "licenses": "MIT",
     "repository": "https://github.com/chenglou/pretext",
     "path": "node_modules/@chenglou/pretext",
     "licenseFile": "node_modules/@chenglou/pretext/LICENSE"
   },
-  "@napi-rs/image@1.15.0": {
+  "@napi-rs/image@1.16.0": {
     "licenses": "MIT",
     "repository": "https://github.com/Brooooooklyn/Image",
     "publisher": "LongYinan",
@@ -14,19 +14,19 @@
     "path": "node_modules/@napi-rs/image",
     "licenseFile": "node_modules/@napi-rs/image/LICENSE"
   },
-  "@radix-ui/react-checkbox@1.3.3": {
+  "@radix-ui/react-checkbox@1.4.1": {
     "licenses": "MIT",
     "repository": "https://github.com/radix-ui/primitives",
     "path": "node_modules/@radix-ui/react-checkbox",
     "licenseFile": "node_modules/@radix-ui/react-checkbox/LICENSE"
   },
-  "@radix-ui/react-context-menu@2.2.16": {
+  "@radix-ui/react-context-menu@2.4.1": {
     "licenses": "MIT",
     "repository": "https://github.com/radix-ui/primitives",
     "path": "node_modules/@radix-ui/react-context-menu",
     "licenseFile": "node_modules/@radix-ui/react-context-menu/LICENSE"
   },
-  "@radix-ui/react-dialog@1.1.23": {
+  "@radix-ui/react-dialog@1.3.1": {
     "licenses": "MIT",
     "repository": "https://github.com/radix-ui/primitives",
     "path": "node_modules/@radix-ui/react-dialog",
@@ -38,25 +38,25 @@
     "path": "node_modules/@radix-ui/react-label",
     "licenseFile": "node_modules/@radix-ui/react-label/LICENSE"
   },
-  "@radix-ui/react-scroll-area@1.2.18": {
+  "@radix-ui/react-scroll-area@1.4.0": {
     "licenses": "MIT",
     "repository": "https://github.com/radix-ui/primitives",
     "path": "node_modules/@radix-ui/react-scroll-area",
     "licenseFile": "node_modules/@radix-ui/react-scroll-area/LICENSE"
   },
-  "@radix-ui/react-slot@1.2.5": {
+  "@radix-ui/react-slot@1.5.0": {
     "licenses": "MIT",
     "repository": "https://github.com/radix-ui/primitives",
     "path": "node_modules/@radix-ui/react-slot",
     "licenseFile": "node_modules/@radix-ui/react-slot/LICENSE"
   },
-  "@radix-ui/react-switch@1.2.6": {
+  "@radix-ui/react-switch@1.4.1": {
     "licenses": "MIT",
     "repository": "https://github.com/radix-ui/primitives",
     "path": "node_modules/@radix-ui/react-switch",
     "licenseFile": "node_modules/@radix-ui/react-switch/LICENSE"
   },
-  "@radix-ui/react-toast@1.2.24": {
+  "@radix-ui/react-toast@1.3.1": {
     "licenses": "MIT",
     "repository": "https://github.com/radix-ui/primitives",
     "path": "node_modules/@radix-ui/react-toast",
@@ -68,68 +68,42 @@
     "path": "node_modules/@resvg/resvg-js",
     "licenseFile": "node_modules/@resvg/resvg-js/LICENSE"
   },
-  "@sentry/cli@3.7.0": {
-    "licenses": "FSL-1.1-MIT",
-    "repository": "https://github.com/getsentry/sentry-cli",
-    "publisher": "Sentry",
-    "path": "node_modules/@sentry/cli",
-    "licenseFile": "node_modules/@sentry/cli/LICENSE"
-  },
-  "@sentry/electron@8.1.0": {
+  "@sentry/electron@8.4.0": {
     "licenses": "MIT",
     "repository": "https://github.com/getsentry/sentry-electron",
     "publisher": "Sentry",
     "path": "node_modules/@sentry/electron",
     "licenseFile": "node_modules/@sentry/electron/LICENSE"
   },
-  "@sentry/vite-plugin@5.4.1": {
-    "licenses": "MIT",
-    "repository": "https://github.com/getsentry/sentry-javascript-bundler-plugins",
-    "publisher": "Sentry",
-    "path": "node_modules/@sentry/vite-plugin",
-    "licenseFile": "node_modules/@sentry/vite-plugin/LICENSE"
-  },
-  "@sequelize/core@7.0.0-alpha.48": {
-    "licenses": "MIT",
-    "repository": "https://github.com/sequelize/sequelize",
-    "path": "node_modules/@sequelize/core",
-    "licenseFile": "node_modules/@sequelize/core/LICENSE"
-  },
-  "@sequelize/sqlite3@7.0.0-alpha.48": {
-    "licenses": "MIT",
-    "repository": "https://github.com/sequelize/sequelize",
-    "path": "node_modules/@sequelize/sqlite3",
-    "licenseFile": "node_modules/@sequelize/sqlite3/LICENSE"
-  },
-  "@tanstack/react-query@5.104.2": {
+  "@tanstack/react-query@5.107.1": {
     "licenses": "MIT",
     "repository": "https://github.com/TanStack/query",
     "publisher": "tannerlinsley",
     "path": "node_modules/@tanstack/react-query",
     "licenseFile": "node_modules/@tanstack/react-query/LICENSE"
   },
-  "@tanstack/react-virtual@3.13.26": {
+  "@tanstack/react-virtual@3.14.26": {
     "licenses": "MIT",
     "repository": "https://github.com/TanStack/virtual",
     "publisher": "Tanner Linsley",
     "path": "node_modules/@tanstack/react-virtual",
     "licenseFile": "node_modules/@tanstack/react-virtual/LICENSE"
   },
-  "@trpc/client@11.19.0": {
+  "@trpc/client@11.28.3": {
     "licenses": "MIT",
     "repository": "https://github.com/trpc/trpc",
     "publisher": "KATT",
     "path": "node_modules/@trpc/client",
     "licenseFile": "node_modules/@trpc/client/LICENSE"
   },
-  "@trpc/react-query@11.19.0": {
+  "@trpc/react-query@11.28.3": {
     "licenses": "MIT",
     "repository": "https://github.com/trpc/trpc",
     "publisher": "KATT",
     "path": "node_modules/@trpc/react-query",
     "licenseFile": "node_modules/@trpc/react-query/LICENSE"
   },
-  "@trpc/server@11.19.0": {
+  "@trpc/server@11.28.3": {
     "licenses": "MIT",
     "repository": "https://github.com/trpc/trpc",
     "publisher": "KATT",
@@ -175,20 +149,27 @@
     "path": "node_modules/date-fns",
     "licenseFile": "node_modules/date-fns/LICENSE.md"
   },
-  "effect@3.22.2": {
+  "drizzle-orm@1.0.0-rc.5": {
+    "licenses": "Apache-2.0",
+    "repository": "https://github.com/drizzle-team/drizzle-orm",
+    "publisher": "Drizzle Team",
+    "path": "node_modules/drizzle-orm",
+    "licenseFile": "node_modules/drizzle-orm/README.md"
+  },
+  "effect@4.1.4": {
     "licenses": "MIT",
     "repository": "https://github.com/Effect-TS/effect",
     "path": "node_modules/effect",
     "licenseFile": "node_modules/effect/LICENSE"
   },
-  "electron-log@5.4.3": {
+  "electron-log@5.4.4": {
     "licenses": "MIT",
     "repository": "https://github.com/megahertz/electron-log",
     "publisher": "Alexey Prokhorov",
     "path": "node_modules/electron-log",
     "licenseFile": "node_modules/electron-log/LICENSE"
   },
-  "electron-store@8.2.0": {
+  "electron-store@12.0.0": {
     "licenses": "MIT",
     "repository": "https://github.com/sindresorhus/electron-store",
     "publisher": "Sindre Sorhus",
@@ -206,22 +187,14 @@
     "path": "node_modules/electron-unhandled",
     "licenseFile": "node_modules/electron-unhandled/license"
   },
-  "electron-updater@6.8.9": {
+  "electron-updater@6.8.12": {
     "licenses": "MIT",
     "repository": "https://github.com/electron-userland/electron-builder",
     "publisher": "Vladimir Krivosheev",
     "path": "node_modules/electron-updater",
     "licenseFile": "node_modules/electron-updater/LICENSE"
   },
-  "exiftool-vendored@36.1.0": {
-    "licenses": "MIT",
-    "repository": "https://github.com/photostructure/exiftool-vendored.js",
-    "publisher": "Matthew McEachen",
-    "email": "matthew-exiftoolvendored@photostructure.com",
-    "path": "node_modules/exiftool-vendored",
-    "licenseFile": "node_modules/exiftool-vendored/LICENSE"
-  },
-  "glob@13.0.6": {
+  "glob@14.0.6": {
     "licenses": "BlueOak-1.0.0",
     "repository": "https://github.com/isaacs/node-glob",
     "publisher": "Isaac Z. Schlueter",
@@ -230,7 +203,7 @@
     "path": "node_modules/glob",
     "licenseFile": "node_modules/glob/LICENSE.md"
   },
-  "hash-wasm@4.12.0": {
+  "hash-wasm@4.13.0": {
     "licenses": "MIT",
     "repository": "https://github.com/Daninet/hash-wasm",
     "publisher": "Dani Biró",
@@ -239,14 +212,14 @@
     "path": "node_modules/hash-wasm",
     "licenseFile": "node_modules/hash-wasm/LICENSE"
   },
-  "jotai@2.20.3": {
+  "jotai@3.0.2": {
     "licenses": "MIT",
     "repository": "https://github.com/pmndrs/jotai",
     "publisher": "Daishi Kato",
     "path": "node_modules/jotai",
     "licenseFile": "node_modules/jotai/LICENSE"
   },
-  "lucide-react@1.55.0": {
+  "lucide-react@1.74.0": {
     "licenses": "ISC",
     "repository": "https://github.com/lucide-icons/lucide",
     "publisher": "Eric Fennis",
@@ -259,7 +232,7 @@
     "path": "node_modules/ofetch",
     "licenseFile": "node_modules/ofetch/LICENSE"
   },
-  "p-queue@9.3.5": {
+  "p-queue@10.0.0": {
     "licenses": "MIT",
     "repository": "https://github.com/sindresorhus/p-queue",
     "path": "node_modules/p-queue",
@@ -280,7 +253,7 @@
     "path": "node_modules/pony-cause",
     "licenseFile": "node_modules/pony-cause/LICENSE"
   },
-  "react-dom@19.3.0": {
+  "react-dom@19.3.1": {
     "licenses": "MIT",
     "repository": "https://github.com/react/react",
     "path": "node_modules/react-dom",
@@ -302,7 +275,7 @@
     "path": "node_modules/react-markdown",
     "licenseFile": "node_modules/react-markdown/license"
   },
-  "react@19.3.0": {
+  "react@19.3.1": {
     "licenses": "MIT",
     "repository": "https://github.com/react/react",
     "path": "node_modules/react",
@@ -334,26 +307,20 @@
     "path": "node_modules/superjson",
     "licenseFile": "node_modules/superjson/LICENSE"
   },
-  "tailwind-merge@3.6.0": {
+  "tailwind-merge@3.7.0": {
     "licenses": "MIT",
     "repository": "https://github.com/dcastil/tailwind-merge",
     "publisher": "Dany Castillo",
     "path": "node_modules/tailwind-merge",
     "licenseFile": "node_modules/tailwind-merge/LICENSE.md"
   },
-  "tailwindcss@4.3.3": {
+  "tailwindcss@4.3.5": {
     "licenses": "MIT",
     "repository": "https://github.com/tailwindlabs/tailwindcss",
     "path": "node_modules/tailwindcss",
     "licenseFile": "node_modules/tailwindcss/LICENSE"
   },
-  "trpc-electron@0.1.2": {
-    "licenses": "MIT",
-    "publisher": "Mat Sz",
-    "email": "contact@matsz.dev",
-    "path": "node_modules/trpc-electron"
-  },
-  "ts-pattern@5.9.0": {
+  "ts-pattern@5.9.2": {
     "licenses": "MIT",
     "repository": "https://github.com/gvergnaud/ts-pattern",
     "publisher": "Gabriel Vergnaud",
@@ -382,14 +349,14 @@
     "path": "node_modules/uuidv7",
     "licenseFile": "node_modules/uuidv7/LICENSE"
   },
-  "vrchat-albums@0.30.4": {
+  "vrchat-albums@0.31.6": {
     "licenses": "Custom: https://github.com/tktcorporation/vrchat-albums/releases",
     "repository": "https://github.com/tktcorporation/vrchat-albums",
     "publisher": "tktcorporation",
     "path": "",
     "licenseFile": "README.md"
   },
-  "zod@4.4.3": {
+  "zod@4.6.7": {
     "licenses": "MIT",
     "repository": "https://github.com/colinhacks/zod",
     "publisher": "Colin McDonnell",
@@ -397,7 +364,7 @@
     "path": "node_modules/zod",
     "licenseFile": "node_modules/zod/LICENSE"
   },
-  "zustand@5.0.9": {
+  "zustand@5.1.0": {
     "licenses": "MIT",
     "repository": "https://github.com/pmndrs/zustand",
     "publisher": "Paul Henschel",
