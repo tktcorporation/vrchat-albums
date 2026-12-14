@@ -10,7 +10,6 @@ import packageJson from '../../../../package.json';
 import { Button } from '../../../components/ui/button';
 import { RELEASES_LATEST_URL } from '../../constants/externalLinks';
 import {
-  BORDER,
   ICON_SIZE,
   SPACING,
   STATUS_COLOR,
@@ -146,7 +145,7 @@ const AppInfo = memo(() => {
   return (
     <SettingsSection title={t('settings.info.title')}>
       {/* key-value 行: カードをやめ、subtle divider で控えめに区切る */}
-      <dl className={BORDER.listDivide}>
+      <dl>
         <div className="flex items-center justify-between py-3">
           <dt className={TEXT_COLOR.secondary}>{t('settings.info.version')}</dt>
           <dd>

@@ -68,7 +68,7 @@ export function VisitHeading({
   return (
     <header
       data-testid="location-group-header"
-      className="font-visit [&_svg]:stroke-[1.6] flex items-center gap-3 pr-3 max-sm:gap-2 max-sm:pr-0"
+      className="group/visit font-visit [&_svg]:stroke-[1.5] flex items-center gap-3 pr-3 max-sm:gap-2 max-sm:pr-0"
       style={{ height: LAYOUT_CONSTANTS.HEADER_HEIGHT }}
     >
       {onOpenWorld && (
@@ -93,7 +93,7 @@ export function VisitHeading({
                 <span className="truncate">{title}</span>
                 <ArrowUpRight
                   aria-hidden
-                  className="size-3.5 shrink-0 text-muted-foreground"
+                  className="size-3.5 shrink-0 text-muted-foreground opacity-0 pointer-coarse:opacity-100 group-[:hover]:opacity-100 group-focus-within:opacity-100"
                 />
               </button>
             ) : (

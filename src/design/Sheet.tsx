@@ -14,6 +14,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { VisitHeading } from '@/v2/components/LocationGroupHeader/VisitHeading';
+import { LAYOUT_CONSTANTS } from '@/v2/constants/layoutConstants';
 import { useI18n } from '@/v2/i18n/store';
 import { setRootTheme } from '@/v2/utils/theme';
 
@@ -89,7 +90,10 @@ function Sheet() {
         <section>
           <h2 className="text-sm font-semibold">{copy.visit}</h2>
 
-          <div className="mt-4 grid grid-cols-3 gap-1">
+          <div
+            className="mt-4 grid grid-cols-3"
+            style={{ gap: LAYOUT_CONSTANTS.GAP }}
+          >
             {samples.map((src) => (
               <img
                 key={src}
@@ -145,7 +149,7 @@ function Sheet() {
             {tokens.map((token) => (
               <div key={token}>
                 <div
-                  className="h-12 rounded-md border"
+                  className="h-12 rounded-md shadow-sm"
                   style={{ backgroundColor: `hsl(var(--${token}))` }}
                 />
                 <code className="text-xs">{token}</code>

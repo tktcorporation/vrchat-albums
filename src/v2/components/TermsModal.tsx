@@ -26,7 +26,7 @@ import { useI18n } from '../i18n/store';
  */
 const markdownComponents = {
   h2: ({ children }: { children?: React.ReactNode }) => (
-    <h2 className="text-base font-bold text-foreground mt-6 mb-3 pb-2 border-b border-border">
+    <h2 className="text-base font-semibold text-foreground mt-6 mb-2">
       {children}
     </h2>
   ),
@@ -41,7 +41,7 @@ const markdownComponents = {
     </p>
   ),
   ul: ({ children }: { children?: React.ReactNode }) => (
-    <ul className="list-disc list-inside text-sm text-muted-foreground mb-3 space-y-1 ml-2">
+    <ul className="list-disc list-outside text-sm text-muted-foreground mb-3 space-y-1 ml-5">
       {children}
     </ul>
   ),
@@ -69,7 +69,7 @@ const DialogContent = ({
     <DialogOverlay />
     <DialogPrimitive.Content
       className={cn(
-        'fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-6 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] sm:rounded-lg',
+        'fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 bg-popover p-6 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] sm:rounded-2xl',
         className,
       )}
       {...props}
@@ -120,7 +120,7 @@ export const TermsModal = ({
   return (
     <Dialog open={open} onOpenChange={canClose ? () => {} : undefined}>
       <DialogContent
-        className="max-w-[800px] h-[80vh] bg-popover/95 backdrop-blur-md border border-border/50 shadow-2xl"
+        className="max-w-[800px] w-[calc(100svw-2rem)] h-[80vh] grid-rows-[auto_minmax(0,1fr)_auto]"
         showCloseButton={canClose}
       >
         <DialogHeader>
@@ -139,7 +139,7 @@ export const TermsModal = ({
                 <FileText className="h-5 w-5" />
                 {terms.sections.termsOfService.title}
               </h3>
-              <div className="bg-muted/80 rounded-lg p-6 backdrop-blur-sm border border-border/50">
+              <div className="space-y-2">
                 <Markdown
                   remarkPlugins={[remarkGfm]}
                   components={markdownComponents}
@@ -154,7 +154,7 @@ export const TermsModal = ({
                 <Shield className="h-5 w-5" />
                 {terms.sections.privacyPolicy.title}
               </h3>
-              <div className="bg-muted/80 rounded-lg p-6 backdrop-blur-sm border border-border/50">
+              <div className="space-y-2">
                 <Markdown
                   remarkPlugins={[remarkGfm]}
                   components={markdownComponents}

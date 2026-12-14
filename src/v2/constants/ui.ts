@@ -292,35 +292,6 @@ export const STATUS_COLOR = {
 export type StatusColorKey = keyof typeof STATUS_COLOR;
 
 // =============================================================================
-// ボーダー
-// =============================================================================
-
-/**
- * ボーダースタイル
- * opacity値の統一とセマンティックな命名
- */
-export const BORDER = {
-  /** 標準ボーダー */
-  default: 'border border-border',
-  /** 控えめなボーダー（セパレーターなど） */
-  subtle: 'border border-border/30',
-  /** 中程度のボーダー */
-  muted: 'border border-border/50',
-  /** Glass morphism用ボーダー */
-  glass: 'border border-glass-border',
-  /** インタラクティブ要素用 */
-  interactive: 'border border-input hover:border-input/80',
-  /** 水平方向のディバイダー */
-  dividerX: 'border-t border-border/30',
-  /** 垂直方向のディバイダー */
-  dividerY: 'border-l border-border/30',
-  /** 縦積みリスト用の子要素間ディバイダー（`divide-y` + subtle border） */
-  listDivide: 'divide-y divide-border/30',
-} as const;
-
-export type BorderKey = keyof typeof BORDER;
-
-// =============================================================================
 // ステータスバッジ
 // =============================================================================
 

@@ -8,18 +8,17 @@ import { STATUS_COLOR, TEXT_COLOR, TYPOGRAPHY } from '../../../constants/ui';
 /**
  * InfoBox のバリアント定義。
  *
- * 「余白で語る」方針に合わせ、装飾的アイコンは置かず左アクセントバーだけで
- * 情報の重要度を示す。バリアントは左 border の色のみに反映される。
+ * 補足、注意、完了を淡い背景と本文で伝える。
  */
-const infoBoxVariants = cva('border-l-2 pl-4 py-1', {
+const infoBoxVariants = cva('rounded-xl px-4 py-3', {
   variants: {
     variant: {
       /** 一般的な情報・ヒント */
-      info: 'border-primary/40',
+      info: 'bg-foreground/[0.04]',
       /** 注意事項 */
-      warning: STATUS_COLOR.warning.border,
+      warning: STATUS_COLOR.warning.bg,
       /** 成功・完了 */
-      success: STATUS_COLOR.success.border,
+      success: STATUS_COLOR.success.bg,
     },
   },
   defaultVariants: {
@@ -41,7 +40,7 @@ interface SettingsInfoBoxProps extends InfoBoxVariantProps {
 /**
  * 設定画面用の情報ボックス。
  *
- * 左アクセントバーとタイポグラフィのみで情報階層を表現する。
+ * 背景とタイポグラフィのみで情報階層を表現する。
  * タイトルは emphasis、本文は secondary muted。
  *
  * @example

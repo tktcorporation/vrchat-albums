@@ -133,7 +133,7 @@ export const MigrationDialog: React.FC<MigrationDialogProps> = ({
           </div>
 
           {/* 注意事項 */}
-          <div className="bg-warning/10 border border-warning/30 rounded-lg p-4">
+          <div className="bg-warning/10 rounded-lg p-4">
             <div className="flex gap-3">
               <AlertCircle className="h-5 w-5 text-warning flex-shrink-0" />
               <div className="flex-1 space-y-1">

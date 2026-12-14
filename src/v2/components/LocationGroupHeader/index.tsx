@@ -308,7 +308,7 @@ export const LocationGroupHeader = ({
                 {isCopied ? (
                   <CheckIcon className={ICON_SIZE.sm.class} />
                 ) : (
-                  <Copy className="size-3.5" />
+                  <Copy className="size-3.5 opacity-0 pointer-coarse:opacity-100 group-[:hover]/visit:opacity-100 group-focus-within/visit:opacity-100" />
                 )}
               </button>
             </div>

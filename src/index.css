@@ -94,7 +94,7 @@
     overflow: hidden;
   }
   body {
-    @apply text-foreground;
+    @apply text-foreground font-visit;
     font-feature-settings:
       'rlig' 1,
       'calt' 1;
@@ -117,7 +117,7 @@
   }
 
   ::-webkit-scrollbar-track {
-    @apply bg-gray-100 dark:bg-gray-900;
+    @apply bg-transparent;
   }
 
   ::-webkit-scrollbar-thumb {
@@ -127,11 +127,7 @@
   /* Firefox */
   * {
     scrollbar-width: thin;
-    scrollbar-color: var(--color-gray-300) var(--color-gray-100);
-  }
-
-  .dark * {
-    scrollbar-color: var(--color-gray-700) var(--color-gray-900);
+    scrollbar-color: hsl(var(--foreground) / 20%) transparent;
   }
 
   /* Hide scrollbar for Chrome, Safari and Opera when not hovering */
@@ -184,13 +180,6 @@
   .minimal-header,
   .glass-panel {
     background: hsl(var(--card));
-  }
-  .glass,
-  .glass-card {
-    border: 1px solid hsl(var(--border));
-  }
-  .minimal-header {
-    border-bottom: 1px solid hsl(var(--border));
   }
 }
 

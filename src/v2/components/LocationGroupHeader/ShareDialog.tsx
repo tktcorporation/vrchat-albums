@@ -151,32 +151,36 @@ export const ShareDialog = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="w-full max-w-2xl h-[70vh] flex flex-col p-0 backdrop-blur-xl bg-popover/80 border border-border/20 shadow-2xl">
-        <DialogHeader className="pl-6 pr-14 py-3 border-b border-border/20 flex flex-row items-center justify-between">
+      <DialogContent className="w-full max-w-2xl h-[70vh] flex flex-col p-0 album-glass">
+        <DialogHeader className="pl-6 pr-14 py-4 flex flex-row items-center justify-between">
           <DialogTitle className="text-lg font-semibold text-foreground">
             {t('locationHeader.share')}
           </DialogTitle>
           <div className="flex items-center gap-2">
-            <button
+            <Button
+              variant="ghost"
+              size="icon-sm"
               type="button"
               onClick={() => void handleCopyShareImageToClipboard()}
               disabled={unavailable}
-              className="p-2 rounded-lg bg-background/20 hover:bg-background/30 border border-border/30 text-muted-foreground transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              className="text-muted-foreground"
               aria-label={t('locationHeader.copyToClipboard')}
               title={t('locationHeader.copyToClipboard')}
             >
-              <Copy className={ICON_SIZE.md.class} />
-            </button>
-            <button
+              <Copy className={ICON_SIZE.sm.class} />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
               type="button"
               onClick={() => void handleDownloadShareImagePng()}
               disabled={unavailable}
-              className="p-2 rounded-lg bg-background/20 hover:bg-background/30 border border-border/30 text-muted-foreground transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              className="text-muted-foreground"
               aria-label={t('locationHeader.downloadImage')}
               title={t('locationHeader.downloadImage')}
             >
-              <Download className={ICON_SIZE.md.class} />
-            </button>
+              <Download className={ICON_SIZE.sm.class} />
+            </Button>
           </div>
         </DialogHeader>
         <div className="flex min-h-0 flex-1 p-4 items-center justify-center">
@@ -212,7 +216,7 @@ export const ShareDialog = ({
                   )}
                 </div>
               </ContextMenuTrigger>
-              <ContextMenuContent className="bg-popover/95 backdrop-blur-md border border-border/30 shadow-lg">
+              <ContextMenuContent>
                 <ContextMenuItem
                   className="hover:bg-muted/50 focus:bg-muted/60 flex items-center gap-2"
                   onClick={() => void handleCopyShareImageToClipboard()}
@@ -233,11 +237,11 @@ export const ShareDialog = ({
             </ContextMenu>
           </div>
         </div>
-        <DialogFooter className="px-6 py-4 border-t border-border/20">
+        <DialogFooter className="px-6 py-4">
           <div className="flex items-center space-x-2">
             <Switch
               id="show-all-players"
-              className="data-[state=checked]:bg-primary/90 data-[state=unchecked]:bg-muted"
+              className="data-[state=checked]:bg-primary/90"
               checked={showAllPlayers}
               onCheckedChange={setShowAllPlayers}
             />
