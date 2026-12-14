@@ -93,7 +93,7 @@ export function VisitHeading({
                 <span className="truncate">{title}</span>
                 <ArrowUpRight
                   aria-hidden
-                  className="size-3.5 shrink-0 text-muted-foreground opacity-0 pointer-coarse:opacity-100 group-[:hover]:opacity-100 group-focus-within:opacity-100"
+                  className="size-3.5 shrink-0 text-muted-foreground opacity-0 any-pointer-coarse:opacity-100 group-[:hover]:opacity-100 group-focus-within:opacity-100"
                 />
               </button>
             ) : (
