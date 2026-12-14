@@ -164,7 +164,19 @@ const SearchOverlay = memo(
     const pending =
       query !== debouncedQuery ||
       (query.length > 0 && (isLoadingWorlds || isLoadingPlayers));
-    const active = pending ? undefined : suggestions[highlightedIndex];
+    const options = pending ? [] : suggestions;
+    const expanded = options.length > 0;
+    const activeIndex =
+      highlightedIndex < options.length ? highlightedIndex : 0;
+    const active = options[activeIndex];
+    const status = () => {
+      if (expanded) return null;
+      if (pending) return t('common.search.loading');
+      if (!debouncedQuery && (loadingWorlds || loadingPlayers)) {
+        return t('common.search.loadingFrequentItems');
+      }
+      return t('common.search.noSuggestions');
+    };
 
     const activeId = active ? listId + active.id : undefined;
 
@@ -175,15 +187,14 @@ const SearchOverlay = memo(
         switch (e.key) {
           case 'ArrowDown':
             e.preventDefault();
-            if (pending) return;
-            setHighlightedIndex((prev) =>
-              prev < suggestions.length - 1 ? prev + 1 : prev,
-            );
+            if (expanded)
+              setHighlightedIndex(
+                Math.min(activeIndex + 1, options.length - 1),
+              );
             break;
           case 'ArrowUp':
             e.preventDefault();
-            if (pending) return;
-            setHighlightedIndex((prev) => (prev > 0 ? prev - 1 : 0));
+            if (expanded) setHighlightedIndex(Math.max(activeIndex - 1, 0));
             break;
           case 'Enter':
             e.preventDefault();
@@ -195,7 +206,15 @@ const SearchOverlay = memo(
             break;
         }
       },
-      [pending, suggestions.length, active, query, handleSelect, handleSearch],
+      [
+        expanded,
+        options.length,
+        activeIndex,
+        active,
+        query,
+        handleSelect,
+        handleSearch,
+      ],
     );
 
     useEffect(() => {
@@ -246,9 +265,9 @@ const SearchOverlay = memo(
                 placeholder={t('common.search.placeholder')}
                 value={query}
                 role="combobox"
-                aria-expanded="true"
+                aria-expanded={expanded}
                 aria-autocomplete="list"
-                aria-controls={listId}
+                aria-controls={expanded ? listId : undefined}
                 aria-activedescendant={activeId}
                 onChange={(e) => {
                   setQuery(e.target.value);
@@ -277,81 +296,67 @@ const SearchOverlay = memo(
 
             {/* 検索候補部分 */}
             <div
-              id={listId}
-              role="listbox"
-              aria-label={t('common.search.placeholder')}
-              className="max-h-[min(20rem,calc(100dvh-8rem))] overflow-y-auto scrollbar-hide"
+              role="status"
+              className="not-empty:p-6 text-center text-muted-foreground"
             >
-              {(() => {
-                if (pending) {
-                  return (
-                    <div className="p-6 text-center text-muted-foreground">
-                      {t('common.search.loading')}
-                    </div>
-                  );
-                }
-                if (suggestions.length === 0) {
-                  return (
-                    <div className="p-6 text-center text-muted-foreground">
-                      {debouncedQuery.length > 0 ||
-                      !(loadingWorlds || loadingPlayers)
-                        ? t('common.search.noSuggestions')
-                        : t('common.search.loadingFrequentItems')}
-                    </div>
-                  );
-                }
-                return (
-                  <div className="p-2">
-                    {debouncedQuery.length === 0 && (
-                      <div className="px-3 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                        {t('common.search.frequentItems')}
-                      </div>
-                    )}
-                    {suggestions.map((suggestion, index) => (
-                      <div
-                        key={suggestion.id}
-                        id={listId + suggestion.id}
-                        className="flex items-center px-3 py-2 text-sm rounded-control cursor-pointer transition-colors duration-150 motion-reduce:transition-none aria-selected:bg-accent aria-selected:text-accent-foreground forced-colors:aria-selected:outline-2 forced-colors:aria-selected:-outline-offset-2"
-                        onClick={() => handleSelect(suggestion)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            handleSelect(suggestion);
-                          }
-                        }}
-                        onMouseEnter={() => setHighlightedIndex(index)}
-                        role="option"
-                        aria-selected={index === highlightedIndex}
-                        tabIndex={-1}
-                      >
-                        {suggestion.type === 'world' ? (
-                          <Globe
-                            className={`${ICON_SIZE.sm.class} mr-3 text-muted-foreground`}
-                          />
-                        ) : (
-                          <User
-                            className={`${ICON_SIZE.sm.class} mr-3 text-muted-foreground`}
-                          />
-                        )}
-                        <span className="min-w-0 flex-1 truncate font-medium text-foreground">
-                          {suggestion.label}
-                        </span>
-                        {suggestion.type === 'world' && (
-                          <span className="text-xs text-muted-foreground pl-2 shrink-0">
-                            {t('common.search.world')}
-                          </span>
-                        )}
-                        {suggestion.type === 'player' && (
-                          <span className="text-xs text-muted-foreground pl-2 shrink-0">
-                            {t('common.search.player')}
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                );
-              })()}
+              {status()}
             </div>
+            {expanded && (
+              <div className="max-h-[min(20rem,calc(100dvh-8rem))] overflow-y-auto scrollbar-hide p-2">
+                {!debouncedQuery && (
+                  <div className="px-3 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                    {t('common.search.frequentItems')}
+                  </div>
+                )}
+                <div
+                  id={listId}
+                  role="listbox"
+                  aria-label={t('common.search.placeholder')}
+                >
+                  {options.map((suggestion, index) => (
+                    <div
+                      key={suggestion.id}
+                      id={listId + suggestion.id}
+                      className="flex items-center px-3 py-2 text-sm rounded-control cursor-pointer transition-colors duration-150 motion-reduce:transition-none aria-selected:bg-accent aria-selected:text-accent-foreground forced-colors:aria-selected:outline-2 forced-colors:aria-selected:-outline-offset-2"
+                      onClick={() => handleSelect(suggestion)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleSelect(suggestion);
+                        }
+                      }}
+                      onMouseEnter={() => setHighlightedIndex(index)}
+                      role="option"
+                      aria-selected={index === activeIndex}
+                      tabIndex={-1}
+                    >
+                      {suggestion.type === 'world' ? (
+                        <Globe
+                          className={`${ICON_SIZE.sm.class} mr-3 text-muted-foreground`}
+                        />
+                      ) : (
+                        <User
+                          className={`${ICON_SIZE.sm.class} mr-3 text-muted-foreground`}
+                        />
+                      )}
+                      <span className="min-w-0 flex-1 truncate font-medium text-foreground">
+                        {suggestion.label}
+                      </span>
+                      {suggestion.type === 'world' && (
+                        <span className="text-xs text-muted-foreground pl-2 shrink-0">
+                          {t('common.search.world')}
+                        </span>
+                      )}
+                      {suggestion.type === 'player' && (
+                        <span className="text-xs text-muted-foreground pl-2 shrink-0">
+                          {t('common.search.player')}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* フッター（オプション） */}
             {query.trim() && (

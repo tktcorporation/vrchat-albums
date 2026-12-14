@@ -14,7 +14,11 @@ vi.mock('@/trpc', () => ({
     logInfo: {
       getVRCWorldJoinLogList: { useQuery: () => ({ data: ['駅前'] }) },
       getFrequentPlayerNames: { useQuery: () => ({ data: ['Alice'] }) },
-      getWorldNameSuggestions: { useQuery: () => ({ data: ['海辺'] }) },
+      getWorldNameSuggestions: {
+        useQuery: ({ query }: { query: string }) => ({
+          data: query === '該当なし' ? [] : ['海辺'],
+        }),
+      },
       getPlayerNameSuggestions: { useQuery: () => ({ data: [] }) },
     },
   },
@@ -67,5 +71,25 @@ describe('SearchCombobox', () => {
     await screen.findByRole('option', { name: /海辺/, selected: true });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onSearch).toHaveBeenCalledWith('海辺', 'world');
+  });
+
+  it('読み込み中と0件では一覧を閉じ、候補が戻れば選択状態も復元する', async () => {
+    const { input } = openSearch();
+    fireEvent.change(input, { target: { value: '該当なし' } });
+    expect(input.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe('検索中...');
+    await screen.findByText('候補が見つかりません');
+    expect(input.hasAttribute('aria-activedescendant')).toBe(false);
+    expect(input.hasAttribute('aria-controls')).toBe(false);
+    expect(document.activeElement).toBe(input);
+    fireEvent.change(input, { target: { value: '海' } });
+    const option = await screen.findByRole('option', { selected: true });
+    expect(input.getAttribute('aria-activedescendant')).toBe(option.id);
+    expect(input.getAttribute('aria-controls')).toBe(
+      screen.getByRole('listbox').id,
+    );
+    expect(input.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('status').textContent).toBe('');
   });
 });
