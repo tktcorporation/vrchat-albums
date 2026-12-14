@@ -311,11 +311,7 @@ const SearchOverlay = memo(
                       <div
                         key={suggestion.id}
                         id={listId + suggestion.id}
-                        className={`flex items-center px-3 py-2 text-sm rounded-lg cursor-pointer transition-colors duration-150 ${
-                          index === highlightedIndex
-                            ? 'bg-accent text-accent-foreground'
-                            : 'hover:bg-muted/50'
-                        }`}
+                        className="flex items-center px-3 py-2 text-sm rounded-control cursor-pointer transition-colors duration-150 motion-reduce:transition-none aria-selected:bg-accent aria-selected:text-accent-foreground forced-colors:aria-selected:outline-2 forced-colors:aria-selected:-outline-offset-2"
                         onClick={() => handleSelect(suggestion)}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') {
