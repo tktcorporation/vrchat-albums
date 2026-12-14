@@ -1,4 +1,5 @@
 import '../index.css';
+import { RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -75,10 +76,10 @@ function Sheet() {
   };
   useEffect(() => setRootTheme(dark), [dark]);
   return (
-    <main className="h-full overflow-auto">
-      <div className="max-w-5xl mx-auto px-8 py-8 space-y-8">
-        <div className="flex items-center justify-between">
-          <h1 className="text-3xl font-semibold">{copy.title}</h1>
+    <main className="h-full overflow-auto scroll-pt-16">
+      <div className="max-w-5xl mx-auto px-8 pb-8 space-y-8">
+        <div className="album-toolbar sticky top-0 z-20 flex items-center justify-between font-visit">
+          <h1 className="text-base font-medium">{copy.title}</h1>
           <label className="flex items-center gap-3 text-sm">
             {copy.theme}
             <Switch checked={dark} onCheckedChange={setDark} />
@@ -86,9 +87,7 @@ function Sheet() {
         </div>
 
         <section>
-          <div className="flex items-center justify-between border-b pb-3">
-            <h2 className="text-sm font-semibold">{copy.visit}</h2>
-          </div>
+          <h2 className="text-sm font-semibold">{copy.visit}</h2>
 
           <div className="mt-4 grid grid-cols-3 gap-1">
             {samples.map((src) => (
@@ -127,17 +126,20 @@ function Sheet() {
             <Input value={name} onChange={(e) => setName(e.target.value)} />
           </label>
           <Button
-            variant="outline"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={copy.reset}
+            title={copy.reset}
             disabled={name === initialName}
             onClick={() => setName(initialName)}
           >
-            {copy.reset}
+            <RotateCcw aria-hidden size={16} strokeWidth={1.6} />
           </Button>
           <Button onClick={() => preview(t('common.share'))}>
             {t('common.share')}
           </Button>
         </section>
-        <section className="border-t pt-6 space-y-4">
+        <section className="space-y-4">
           <h2 className="font-semibold">{copy.tokens}</h2>
           <div className="grid grid-cols-4 lg:grid-cols-8 gap-3">
             {tokens.map((token) => (
@@ -151,7 +153,7 @@ function Sheet() {
             ))}
           </div>
           <div className="font-visit flex flex-wrap items-baseline gap-6">
-            <span className="text-base font-semibold">16　{copy.name}</span>
+            <span className="text-base font-medium">16　{copy.name}</span>
             <span className="text-sm">14　{copy.visit}</span>
             <span className="text-sm tabular-nums text-muted-foreground">
               14　2025.02.22 17:36

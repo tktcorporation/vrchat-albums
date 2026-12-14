@@ -111,7 +111,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
   return (
     <div
-      className="flex h-11 items-center justify-between bg-background px-2 select-none border-b border-border"
+      className="album-toolbar relative z-20 flex shrink-0 items-center justify-between px-2 select-none font-visit [&_svg]:stroke-[1.6]"
       style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       onDoubleClick={handleMaximize}
     >
@@ -125,9 +125,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             <>
               <Button
                 variant="ghost"
-                size="sm"
+                size="icon-sm"
                 onClick={onClearSelection}
-                className="h-7 w-7 p-0"
                 aria-label={t('common.close')}
               >
                 <X className={ICON_SIZE.sm.class} />
@@ -137,10 +136,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               </span>
               <Button
                 variant="ghost"
-                size="sm"
+                size="icon-sm"
                 onClick={onCopySelected}
                 disabled={!onCopySelected}
-                className="h-7 w-7 p-0"
                 title={t('common.contextMenu.copyPhotoData')}
               >
                 <Copy className={ICON_SIZE.sm.class} />
@@ -150,9 +148,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             <>
               <Button
                 variant="ghost"
-                size="sm"
+                size="icon-sm"
                 onClick={onOpenSettings}
-                className="h-7 w-7 p-0"
                 aria-label={t('common.settings')}
                 title={t('common.settings')}
               >
@@ -160,10 +157,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               </Button>
               <Button
                 variant="ghost"
-                size="sm"
+                size="icon-sm"
                 onClick={() => void handleRefresh()}
                 disabled={loadingState?.isRefreshing ?? isSyncing}
-                className="h-7 w-7 p-0"
                 title={t('common.refresh')}
               >
                 <RefreshCw
@@ -194,9 +190,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         {updateDownloaded && (
           <Button
             variant="ghost"
-            size="sm"
+            size="icon-sm"
             onClick={() => quitAndInstall.mutate()}
-            className="h-7 w-7 p-0 hover:bg-success/15 text-success/70 hover:text-success transition-colors duration-150"
+            className="hover:bg-success/15 text-success/70 hover:text-success"
             title={t('settings.info.update.installUpdate')}
           >
             <Download className={ICON_SIZE.sm.class} />
@@ -205,9 +201,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         {manualUpdateVersion && (
           <Button
             variant="ghost"
-            size="sm"
+            size="icon-sm"
             onClick={() => openUrl.mutate(RELEASES_LATEST_URL)}
-            className="h-7 w-7 p-0 hover:bg-success/15 text-success/70 hover:text-success transition-colors duration-150"
+            className="hover:bg-success/15 text-success/70 hover:text-success"
             title={t('settings.info.update.availableOpenDownloadPage').replace(
               '{version}',
               manualUpdateVersion,
@@ -218,25 +214,25 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         )}
         <Button
           variant="ghost"
-          size="sm"
+          size="icon-sm"
           onClick={handleMinimize}
-          className="h-7 w-7 p-0 hover:bg-muted/40 text-muted-foreground/60 hover:text-muted-foreground transition-colors duration-150"
+          className="hover:bg-accent text-muted-foreground hover:text-foreground"
         >
           <Minus className={ICON_SIZE.sm.class} />
         </Button>
         <Button
           variant="ghost"
-          size="sm"
+          size="icon-sm"
           onClick={handleMaximize}
-          className="h-7 w-7 p-0 hover:bg-muted/40 text-muted-foreground/60 hover:text-muted-foreground transition-colors duration-150"
+          className="hover:bg-accent text-muted-foreground hover:text-foreground"
         >
           <Square className={ICON_SIZE.sm.class} />
         </Button>
         <Button
           variant="ghost"
-          size="sm"
+          size="icon-sm"
           onClick={handleClose}
-          className="h-7 w-7 p-0 hover:bg-destructive/80 text-muted-foreground/60 hover:text-white transition-colors duration-150"
+          className="hover:bg-destructive/80 text-muted-foreground hover:text-white"
         >
           <X className={ICON_SIZE.sm.class} />
         </Button>

@@ -16,6 +16,7 @@
 
 @layer base {
   :root {
+    --album-toolbar-height: 48px;
     --background: 0 0% 100%;
     --foreground: 220 10% 14%;
     --muted: 216 22% 96%;
@@ -190,5 +191,44 @@
   }
   .minimal-header {
     border-bottom: 1px solid hsl(var(--border));
+  }
+}
+
+/* スクロール面だけを操作バーの後ろまで伸ばす。先頭の写真とフォーカスはバーの下に置く。 */
+[data-under-toolbar] {
+  margin-top: calc(-1 * var(--album-toolbar-height));
+  padding-top: calc(var(--album-toolbar-height) + 12px);
+  scroll-padding-top: calc(var(--album-toolbar-height) + 12px);
+}
+
+.album-toolbar {
+  height: var(--album-toolbar-height);
+}
+
+/* fixed の検索画面の基準が変わらないよう、ぼかすのは背景の疑似要素だけ。 */
+.album-toolbar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: hsl(var(--background));
+}
+
+.album-glass {
+  background: hsl(var(--popover));
+  box-shadow: var(--glass-shadow);
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  @media not (prefers-reduced-transparency: reduce) {
+    .album-toolbar::before {
+      background: hsl(var(--background) / 78%);
+      backdrop-filter: blur(20px) saturate(135%);
+    }
+    .album-glass {
+      background: hsl(var(--popover) / 88%);
+      backdrop-filter: blur(28px) saturate(125%);
+    }
   }
 }

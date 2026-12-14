@@ -18,6 +18,7 @@ const ja: Translations = {
       loading: '検索中...',
       noSuggestions: '候補が見つかりません',
       loadingFrequentItems: 'よく利用する項目を読み込み中...',
+      searchFor: '「{query}」で検索',
       frequentItems: 'よく利用する項目',
     },
     errorBoundary: {

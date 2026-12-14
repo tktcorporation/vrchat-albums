@@ -38,14 +38,14 @@ const SearchCombobox = memo(
       <>
         <div
           className={cn(
-            'flex items-center rounded-full bg-muted hover:bg-accent focus-within:ring-2 focus-within:ring-ring',
+            'flex items-center rounded-full bg-muted/85 hover:bg-accent transition-colors focus-within:ring-2 focus-within:ring-ring',
             className,
           )}
         >
           <button
             type="button"
             onClick={handleOpenOverlay}
-            className="flex min-w-0 flex-1 items-center gap-2 h-8 px-3 text-sm rounded-full"
+            className="flex min-w-0 flex-1 items-center gap-2 h-9 px-4 text-sm rounded-full"
             aria-label={t('common.search.open')}
           >
             <Search
@@ -67,7 +67,7 @@ const SearchCombobox = memo(
               onClick={() => onSearch('')}
               aria-label={t('common.search.clear')}
               title={t('common.search.clear')}
-              className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <X aria-hidden className="size-4" />
             </button>

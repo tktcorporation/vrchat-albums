@@ -68,7 +68,7 @@ export function VisitHeading({
   return (
     <header
       data-testid="location-group-header"
-      className="font-visit flex items-center gap-3 pr-3 max-sm:gap-2 max-sm:pr-0"
+      className="font-visit [&_svg]:stroke-[1.6] flex items-center gap-3 pr-3 max-sm:gap-2 max-sm:pr-0"
       style={{ height: LAYOUT_CONSTANTS.HEADER_HEIGHT }}
     >
       {onOpenWorld && (
@@ -80,7 +80,7 @@ export function VisitHeading({
       )}
       <div className="min-w-0 flex-1">
         <div
-          className="group relative w-fit max-w-full text-base font-semibold leading-6"
+          className="group relative w-fit max-w-full text-base font-medium leading-6"
           title={title}
         >
           <h2>
@@ -119,7 +119,7 @@ export function VisitHeading({
             </span>
           </time>
           {children && (
-            <div className="flex min-w-0 flex-1 items-center gap-2 border-l border-border pl-3 max-sm:pl-2">
+            <div className="flex min-w-0 flex-1 items-center gap-2 before:size-0.5 before:shrink-0 before:rounded-full before:bg-current">
               {children}
             </div>
           )}

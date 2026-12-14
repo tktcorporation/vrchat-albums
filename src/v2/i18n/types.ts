@@ -44,6 +44,7 @@ export interface Translations {
       loading: string;
       noSuggestions: string;
       loadingFrequentItems: string;
+      searchFor: string;
       frequentItems: string;
     };
     errorBoundary: {

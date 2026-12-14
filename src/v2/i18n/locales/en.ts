@@ -18,6 +18,7 @@ const en: Translations = {
       loading: 'Searching...',
       noSuggestions: 'No suggestions found',
       loadingFrequentItems: 'Loading frequent items...',
+      searchFor: 'Search for “{query}”',
       frequentItems: 'Frequent items',
     },
     errorBoundary: {

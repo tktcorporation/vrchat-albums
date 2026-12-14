@@ -1,6 +1,7 @@
 import { Globe, Search, User, X } from 'lucide-react';
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 
+import { Button } from '@/components/ui/button';
 import { trpcReact } from '@/trpc';
 
 import { ICON_SIZE } from '../constants/ui';
@@ -226,7 +227,7 @@ const SearchOverlay = memo(
 
     return (
       <div
-        className="fixed inset-0 z-50 bg-black/20 dark:bg-black/40 backdrop-blur-sm"
+        className="fixed inset-0 z-50 bg-black/10 dark:bg-black/30"
         onClick={handleBackdropClick}
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
@@ -239,20 +240,21 @@ const SearchOverlay = memo(
       >
         <div className="absolute top-0 left-0 right-0 p-4 pointer-events-none">
           <div
-            className="max-w-2xl mx-auto bg-popover/95 backdrop-blur-2xl rounded-2xl border border-border/20 shadow-2xl pointer-events-auto"
+            className="max-w-2xl mx-auto album-glass rounded-2xl pointer-events-auto"
             role="search"
             onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => e.stopPropagation()}
           >
             {/* 検索入力部分 */}
-            <div className="flex items-center p-4 border-b border-border/30">
+            <div className="flex items-center h-12 px-4">
               <Search
-                className={`${ICON_SIZE.md.class} text-muted-foreground/40 mr-3 flex-shrink-0`}
+                className={`${ICON_SIZE.md.class} text-muted-foreground mr-3 flex-shrink-0`}
               />
               <input
                 ref={inputRef}
                 type="text"
-                className="flex-1 bg-transparent text-lg font-medium placeholder:text-muted-foreground/50 focus:outline-none"
+                aria-label={t('common.search.placeholder')}
+                className="min-w-0 flex-1 bg-transparent text-base font-medium placeholder:text-muted-foreground focus:outline-none"
                 placeholder={t('common.search.placeholder')}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -267,10 +269,10 @@ const SearchOverlay = memo(
                     onSearch('');
                   }}
                   className="ml-3 p-1.5 hover:bg-muted/50 rounded-lg transition-colors duration-150"
-                  aria-label="検索をクリア"
+                  aria-label={t('common.search.clear')}
                 >
                   <X
-                    className={`${ICON_SIZE.sm.class} text-muted-foreground/60`}
+                    className={`${ICON_SIZE.sm.class} text-muted-foreground`}
                   />
                 </button>
               )}
@@ -305,9 +307,9 @@ const SearchOverlay = memo(
                     {suggestions.map((suggestion, index) => (
                       <div
                         key={suggestion.id}
-                        className={`flex items-center px-3 py-2.5 rounded-xl cursor-pointer transition-colors duration-150 ${
+                        className={`flex items-center px-3 py-2 text-sm rounded-lg cursor-pointer transition-colors duration-150 ${
                           index === highlightedIndex
-                            ? 'bg-primary/10 dark:bg-primary/20'
+                            ? 'bg-accent text-accent-foreground'
                             : 'hover:bg-muted/50'
                         }`}
                         onClick={() => handleSelect(suggestion)}
@@ -331,16 +333,16 @@ const SearchOverlay = memo(
                             className={`${ICON_SIZE.sm.class} mr-3 text-muted-foreground`}
                           />
                         )}
-                        <span className="flex-1 font-medium text-foreground">
+                        <span className="min-w-0 flex-1 truncate font-medium text-foreground">
                           {suggestion.label}
                         </span>
                         {suggestion.type === 'world' && (
-                          <span className="text-xs text-muted-foreground/60 bg-muted/50 px-2 py-1 rounded-md">
+                          <span className="text-xs text-muted-foreground pl-2 shrink-0">
                             ワールド
                           </span>
                         )}
                         {suggestion.type === 'player' && (
-                          <span className="text-xs text-muted-foreground/60 bg-muted/50 px-2 py-1 rounded-md">
+                          <span className="text-xs text-muted-foreground pl-2 shrink-0">
                             プレイヤー
                           </span>
                         )}
@@ -353,15 +355,22 @@ const SearchOverlay = memo(
 
             {/* フッター（オプション） */}
             {query.trim() && (
-              <div className="border-t border-border/30 p-3">
-                <button
+              <div className="px-2 pb-2">
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={handleSearch}
-                  className="w-full flex items-center justify-center px-4 py-2 bg-primary/10 hover:bg-primary/20 dark:bg-primary/20 dark:hover:bg-primary/30 text-primary font-medium rounded-xl transition-colors duration-150"
+                  className="w-full justify-start gap-3 rounded-lg text-foreground"
                 >
-                  <Search className={`${ICON_SIZE.sm.class} mr-2`} />「{query}
-                  」で検索
-                </button>
+                  <Search
+                    aria-hidden
+                    className="size-4 shrink-0 text-muted-foreground"
+                  />
+                  <span className="truncate">
+                    {t('common.search.searchFor', { query })}
+                  </span>
+                </Button>
               </div>
             )}
           </div>

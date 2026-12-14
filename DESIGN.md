@@ -21,14 +21,20 @@
 
 | 役割               | 仕様                                                                                                                                                                     | 実装                                                                                                         |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| 操作バー           | 高さ44px。検索を中央に、ウィンドウ操作を右端に置く。ドラッグ領域とボタンを分ける                                                                                         | [AppHeader](src/v2/components/AppHeader.tsx)                                                                 |
+| 操作バー           | 高さ48px。検索を中央に、ウィンドウ操作を右端に置く。ドラッグ領域とボタンを分ける                                                                                         | [AppHeader](src/v2/components/AppHeader.tsx)                                                                 |
 | 日付とキャプション | 写真の下に高さ64pxの行を置く。左に64×48px、角丸4pxのワールド画像。隣は上段にワールド名、下段に日時と参加者。対応機種と公開範囲はワールド名のホバーまたはフォーカスで表示 | [VisitHeading](src/v2/components/LocationGroupHeader/VisitHeading.tsx)                                       |
 | 参加者             | 取得中は骨組み、0人は説明、名前は最大3人まで並べて残りの人数を表示。名前を押すと全員を表示し、コピーアイコンで一覧をコピー                                               | [LocationGroupHeader](src/v2/components/LocationGroupHeader/index.tsx)                                       |
 | 写真               | 左右16px、写真間4px、訪問間12px。縦横比を保ち、写真の周囲に枠や影を足さない                                                                                              | [レイアウト定数](src/v2/constants/layoutConstants.ts)・[高さの見積もり](src/v2/utils/estimateGroupHeight.ts) |
 
 [行の計算](src/v2/utils/justifiedLayoutCalculator.ts)は表示と仮想スクロールで共有する。目標の高さは212px。最後の1枚だけが次の行に残る場合は、目標の3分の2まで縮小して同じ行に収める。単独の最終行は拡大しない。寸法を変えるときは読み込み中の行と実際の行の両方を確認する。
 
-キャプションは [OSの標準UI書体](tailwind.config.js) を優先する。ワールド名は16pxのセミボールド、日時と参加者は14pxの標準ウェイト。2行をワールド画像の高さに収める。参加者名の[表示幅の計算](src/v2/utils/textMeasurement.ts)にも同じ書体とサイズを使う。
+キャプションは [OSの標準UI書体](tailwind.config.js) を優先する。ワールド名は16pxのミディアム、日時と参加者は14pxの標準ウェイト。2行をワールド画像の高さに収める。参加者名の[表示幅の計算](src/v2/utils/textMeasurement.ts)にも同じ書体とサイズを使う。
+
+## 操作バーと検索
+
+- [shadcn/ui の Button](https://ui.shadcn.com/docs/components/button) と [Radix Themes の Icon Button](https://www.radix-ui.com/themes/docs/components/icon-button) を参考に、操作バーには共通の Button の ghost、icon-sm を使う。16px のアイコンに32px の操作領域を確保し、ホバー時に背景を出す。
+- [shadcn/ui の Command](https://ui.shadcn.com/docs/components/command) を参考に、検索候補はアイコン、名前、種別の順に並べる。入力と候補は余白で区切り、選択中の行だけ accent で示す。
+- 写真が下を流れる操作バーは album-toolbar、検索候補と日付の吹き出しは album-glass を使う。ぼかしが使えない環境や透明度を下げる設定では不透明にする。デザインシートをスクロールし、見出し越しに写真の色だけが残ることを確認する。
 
 ## 共通部品
 
@@ -36,7 +42,7 @@
 
 | 用途       | 選び方                                                                                                                                                  |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 面         | 一覧は background、入力の補助や検索は muted、浮かぶ面は popover。写真の色が透けないようにする                                                           |
+| 面         | 一覧は background、入力の補助や検索は muted、浮かぶ面は popover。写真とキャプションには不透明な背景を使う                                               |
 | 文字       | 本文は foreground、付随情報は muted-foreground。淡い文字にさらに透明度を重ねない                                                                        |
 | 強調       | primary は操作の塗りや選択に使い、文字は primary-foreground。フォーカスは ring。警告やエラーは色に加えて文言を添える                                    |
 | 操作       | [Button](src/components/ui/button.tsx) は確定に default、代替に outline、繰り返す操作に ghost。ホバーで拡大しない。アイコンだけのボタンには名前を付ける |

@@ -255,7 +255,8 @@ const VirtualizedGallery = memo(
         <div
           ref={scrollElementRef}
           role="presentation"
-          className="flex-1 min-h-0 overflow-y-auto p-4 pr-4 scrollbar-none"
+          className="flex-1 min-h-0 overflow-y-auto p-4 scrollbar-none"
+          data-under-toolbar={galleryData ? '' : undefined}
           onClick={handleBackgroundClick}
         >
           <div
