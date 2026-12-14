@@ -18,7 +18,7 @@ const buttonVariants = cva(
         ghost: 'hover:bg-accent hover:text-accent-foreground',
         link: 'text-foreground underline underline-offset-4 hover:text-muted-foreground',
         navigation:
-          'justify-start text-muted-foreground hover:text-foreground hover:bg-muted aria-[current=page]:bg-accent aria-[current=page]:text-foreground',
+          'justify-start text-muted-foreground hover:text-foreground hover:bg-muted aria-[current=page]:bg-accent aria-[current=page]:text-foreground forced-colors:aria-[current=page]:underline',
         glass: 'bg-muted/80 hover:bg-accent',
       },
       size: {
