@@ -8,7 +8,6 @@ import { trpcClient, trpcReact } from '@/trpc';
 import { Button } from '../../../components/ui/button';
 import { Label } from '../../../components/ui/label';
 import {
-  BORDER,
   SPACING,
   STATUS_BADGE,
   STATUS_COLOR,
@@ -222,11 +221,11 @@ const DataImport = memo(() => {
           インポートファイル
         </Label>
 
-        {/* ドロップエリア: 機能的に borderが必須なので dashed を維持 */}
+        {/* ファイルをドラッグしたときだけドロップ先を強調する */}
         <div
           className={cn(
-            'border border-dashed rounded-md px-6 py-10 text-center transition-colors',
-            isDragOver ? 'border-primary/60 bg-primary/5' : 'border-border/60',
+            'rounded-xl px-6 py-10 text-center transition-colors',
+            isDragOver ? 'ring-2 ring-ring bg-primary/10' : 'bg-muted',
           )}
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
@@ -356,7 +355,7 @@ const DataImport = memo(() => {
           }
           if (importHistory && importHistory.length > 0) {
             return (
-              <ul className={BORDER.listDivide}>
+              <ul>
                 {importHistory.map((backup) => (
                   <li
                     key={backup.id}

@@ -13,23 +13,21 @@ const badgeVariants = cva(
     variants: {
       variant: {
         /** デフォルト - プライマリカラーベース */
-        default: 'bg-primary/10 text-foreground border border-primary/20',
+        default: 'bg-primary/10 text-foreground',
         /** セカンダリ - 控えめな表示 */
-        secondary:
-          'bg-secondary text-secondary-foreground border border-secondary/50',
+        secondary: 'bg-secondary text-secondary-foreground',
         /** 成功 - 完了、有効などのポジティブな状態 */
-        success: 'bg-success/10 text-success border border-success/20',
+        success: 'bg-success/10 text-success',
         /** 警告 - 注意が必要な状態 */
-        warning: 'bg-warning/10 text-warning border border-warning/20',
+        warning: 'bg-warning/10 text-warning',
         /** エラー - 問題がある状態 */
-        error:
-          'bg-destructive/10 text-destructive border border-destructive/20',
+        error: 'bg-destructive/10 text-destructive',
         /** 情報 - 補足情報 */
-        info: 'bg-info/10 text-info border border-info/20',
+        info: 'bg-info/10 text-info',
         /** Glass - Glass morphism効果 */
-        glass: 'bg-card border border-border',
-        /** アウトライン - ボーダーのみ */
-        outline: 'border border-border bg-transparent text-foreground',
+        glass: 'bg-muted/80',
+        /** 控えめな補助表示 */
+        outline: 'bg-muted text-foreground',
       },
       size: {
         /** 小サイズ - コンパクトな表示 */

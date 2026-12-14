@@ -522,18 +522,16 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
         )}
       />
 
-      {/* スクロール位置インジケーター - 常時表示（水平ラインポインター） */}
+      {/* スクロール位置インジケーター - 常時表示 */}
       <div
         className={cn(
-          'absolute right-0 h-0.5 bg-primary rounded-full shadow-sm',
+          'absolute right-1 rounded-full',
           'transition-all duration-200 ease-out',
-          isExpanded ? 'w-10 shadow-md' : 'w-4',
+          isExpanded ? 'h-1 w-8 bg-primary' : 'h-4 w-1 bg-muted-foreground/50',
         )}
         style={{
           top: `${indicatorPosition}%`,
-          boxShadow: isExpanded
-            ? '0 0 8px rgba(var(--primary), 0.4)'
-            : undefined,
+          transform: 'translateY(-50%)',
         }}
       />
 
@@ -614,12 +612,12 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
           <div
             className={cn(
               'absolute right-6 z-30 pointer-events-none',
-              'bg-muted/95 backdrop-blur-sm',
+              'album-glass',
               'rounded-md',
               'px-2 py-1',
               'text-[11px] font-medium text-foreground',
               'whitespace-nowrap',
-              'shadow-lg',
+
               'transition-opacity duration-100',
             )}
             style={{

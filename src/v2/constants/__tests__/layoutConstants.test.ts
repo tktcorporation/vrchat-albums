@@ -47,7 +47,7 @@ describe('LAYOUT_CONSTANTS', () => {
   it('期待される値が設定されている', () => {
     // Tailwind CSS クラスとの対応を確認
     expect(LAYOUT_CONSTANTS.TARGET_ROW_HEIGHT).toBe(212);
-    expect(LAYOUT_CONSTANTS.GAP).toBe(4); // gap-1
+    expect(LAYOUT_CONSTANTS.GAP).toBe(2);
     expect(LAYOUT_CONSTANTS.HEADER_HEIGHT).toBe(64);
     expect(LAYOUT_CONSTANTS.SPACING).toBe(0);
     expect(LAYOUT_CONSTANTS.MAX_LAST_ROW_SCALE).toBe(1.5);

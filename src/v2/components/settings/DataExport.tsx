@@ -1,17 +1,12 @@
 import { memo, useEffect, useState } from 'react';
 
-import { cn } from '@/components/lib/utils';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { trpcClient, trpcReact } from '@/trpc';
 
 import { Button } from '../../../components/ui/button';
 import { Input } from '../../../components/ui/input';
 import { Label } from '../../../components/ui/label';
-import {
-  OPTION_BUTTON,
-  SPACING,
-  TEXT_COLOR,
-  TYPOGRAPHY,
-} from '../../constants/ui';
+import { SPACING, TEXT_COLOR, TYPOGRAPHY } from '../../constants/ui';
 import { useToast } from '../../hooks/use-toast';
 import { SettingsInfoBox, SettingsSection } from './common';
 
@@ -155,24 +150,12 @@ const DataExport = memo(() => {
         </Label>
 
         {/* プリセット選択 */}
-        <div className="grid grid-cols-3 gap-2">
-          {periodPresets.map(({ value, label }) => (
-            <button
-              type="button"
-              key={value}
-              onClick={() => handlePresetSelect(value)}
-              aria-pressed={selectedPreset === value}
-              className={cn(
-                'flex items-center justify-center px-3 py-3 rounded-md transition-colors',
-                selectedPreset === value
-                  ? OPTION_BUTTON.selected
-                  : OPTION_BUTTON.default,
-              )}
-            >
-              <span className={TYPOGRAPHY.body.emphasis}>{label}</span>
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          label="エクスポート期間"
+          value={selectedPreset}
+          options={periodPresets}
+          onValueChange={handlePresetSelect}
+        />
 
         {/* カスタム期間入力 */}
         {selectedPreset === 'custom' && (

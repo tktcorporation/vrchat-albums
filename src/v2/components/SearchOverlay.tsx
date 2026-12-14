@@ -1,6 +1,8 @@
+import * as Dialog from '@radix-ui/react-dialog';
 import { Globe, Search, User, X } from 'lucide-react';
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 
+import { Button } from '@/components/ui/button';
 import { trpcReact } from '@/trpc';
 
 import { ICON_SIZE } from '../constants/ui';
@@ -29,6 +31,7 @@ const SearchOverlay = memo(
     const { t } = useI18n();
     const [query, setQuery] = useState(initialQuery);
     const [highlightedIndex, setHighlightedIndex] = useState(0);
+    const listId = React.useId();
     const inputRef = useRef<HTMLInputElement>(null);
 
     // デバウンス用のクエリ
@@ -43,7 +46,7 @@ const SearchOverlay = memo(
     }, [query]);
 
     // よく訪れるワールドの取得（初期表示用）
-    const { data: frequentWorlds = [] } =
+    const { data: frequentWorlds = [], isLoading: loadingWorlds } =
       trpcReact.logInfo.getVRCWorldJoinLogList.useQuery(undefined, {
         enabled: isOpen,
         select: (data) => {
@@ -65,7 +68,7 @@ const SearchOverlay = memo(
       });
 
     // よく遊ぶプレイヤーの取得（初期表示用）
-    const { data: frequentPlayers = [] } =
+    const { data: frequentPlayers = [], isLoading: loadingPlayers } =
       trpcReact.logInfo.getFrequentPlayerNames.useQuery(
         { limit: 3 },
         {
@@ -137,13 +140,6 @@ const SearchOverlay = memo(
       playerSuggestions,
     ]);
 
-    // モーダルを閉じる
-    const handleClose = useCallback(() => {
-      setQuery('');
-      setHighlightedIndex(0);
-      onClose();
-    }, [onClose]);
-
     // 候補選択
     const handleSelect = useCallback(
       (suggestion: SearchSuggestion) => {
@@ -164,98 +160,119 @@ const SearchOverlay = memo(
       onClose();
     }, [query, onSearch, onClose]);
 
+    // 入力を更新した直後は前の候補を選ばない。
+    const pending =
+      query !== debouncedQuery ||
+      (query.length > 0 && (isLoadingWorlds || isLoadingPlayers));
+    const options = pending ? [] : suggestions;
+    const expanded = options.length > 0;
+    const activeIndex =
+      highlightedIndex < options.length ? highlightedIndex : 0;
+    const active = options[activeIndex];
+    const status = () => {
+      if (expanded) return null;
+      if (pending) return t('common.search.loading');
+      if (!debouncedQuery && (loadingWorlds || loadingPlayers)) {
+        return t('common.search.loadingFrequentItems');
+      }
+      return t('common.search.noSuggestions');
+    };
+
+    const activeId = active ? listId + active.id : undefined;
+
     // キーボードナビゲーション
     const handleKeyDown = useCallback(
       (e: React.KeyboardEvent) => {
+        if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
         switch (e.key) {
           case 'ArrowDown':
             e.preventDefault();
-            setHighlightedIndex((prev) =>
-              prev < suggestions.length - 1 ? prev + 1 : prev,
-            );
+            if (expanded)
+              setHighlightedIndex(
+                Math.min(activeIndex + 1, options.length - 1),
+              );
             break;
           case 'ArrowUp':
             e.preventDefault();
-            setHighlightedIndex((prev) => (prev > 0 ? prev - 1 : 0));
+            if (expanded) setHighlightedIndex(Math.max(activeIndex - 1, 0));
             break;
           case 'Enter':
             e.preventDefault();
-            if (suggestions[highlightedIndex]) {
-              handleSelect(suggestions[highlightedIndex]);
-            } else {
+            if (active) {
+              handleSelect(active);
+            } else if (query.trim()) {
               handleSearch();
             }
             break;
-          case 'Escape':
-            handleClose();
-            break;
         }
       },
-      [suggestions, highlightedIndex, handleSelect, handleSearch, handleClose],
+      [
+        expanded,
+        options.length,
+        activeIndex,
+        active,
+        query,
+        handleSelect,
+        handleSearch,
+      ],
     );
 
-    // モーダル外クリックで閉じる
-    const handleBackdropClick = useCallback(
-      (e: React.MouseEvent) => {
-        // クリックされた要素が背景（backdrop）自体の場合のみ閉じる
-        if (e.target === e.currentTarget) {
-          handleClose();
-        }
-      },
-      [handleClose],
-    );
-
-    // フォーカス管理
     useEffect(() => {
-      if (isOpen && inputRef.current) {
-        inputRef.current.focus();
+      if (isOpen) {
         setQuery(initialQuery);
+        setDebouncedQuery(initialQuery);
+        setHighlightedIndex(0);
       }
     }, [isOpen, initialQuery]);
 
-    // ハイライトインデックスのリセット
     useEffect(() => {
-      setHighlightedIndex(0);
-    }, [suggestions.length]);
-
-    if (!isOpen) {
-      return null;
-    }
-
-    const isLoading = isLoadingWorlds || isLoadingPlayers;
+      if (isOpen && activeId) {
+        document
+          .getElementById(activeId)
+          ?.scrollIntoView?.({ block: 'nearest' });
+      }
+    }, [isOpen, activeId]);
 
     return (
-      <div
-        className="fixed inset-0 z-50 bg-black/20 dark:bg-black/40 backdrop-blur-sm"
-        onClick={handleBackdropClick}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            handleClose();
-          }
-        }}
-        role="dialog"
-        aria-modal="true"
-        tabIndex={-1}
-      >
-        <div className="absolute top-0 left-0 right-0 p-4 pointer-events-none">
-          <div
-            className="max-w-2xl mx-auto bg-popover/95 backdrop-blur-2xl rounded-2xl border border-border/20 shadow-2xl pointer-events-auto"
-            role="search"
-            onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => e.stopPropagation()}
-          >
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/10 dark:bg-black/30" />
+        <Dialog.Content
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            inputRef.current?.focus();
+          }}
+          className="fixed top-4 inset-x-4 z-50 max-w-2xl mx-auto album-glass rounded-2xl font-visit [&_svg]:stroke-[1.6]"
+          aria-describedby={undefined}
+          onEscapeKeyDown={(event) => {
+            if (event.isComposing || event.keyCode === 229)
+              event.preventDefault();
+          }}
+        >
+          <Dialog.Title className="sr-only">
+            {t('common.search.open')}
+          </Dialog.Title>
+          <div role="search">
             {/* 検索入力部分 */}
-            <div className="flex items-center p-4 border-b border-border/30">
+            <div className="flex items-center h-12 px-4">
               <Search
-                className={`${ICON_SIZE.md.class} text-muted-foreground/40 mr-3 flex-shrink-0`}
+                className={`${ICON_SIZE.md.class} text-muted-foreground mr-3 flex-shrink-0`}
               />
               <input
                 ref={inputRef}
                 type="text"
-                className="flex-1 bg-transparent text-lg font-medium placeholder:text-muted-foreground/50 focus:outline-none"
+                aria-label={t('common.search.placeholder')}
+                className="min-w-0 flex-1 bg-transparent text-base font-medium placeholder:text-muted-foreground focus:outline-none"
                 placeholder={t('common.search.placeholder')}
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                role="combobox"
+                aria-expanded={expanded}
+                aria-autocomplete="list"
+                aria-controls={expanded ? listId : undefined}
+                aria-activedescendant={activeId}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setHighlightedIndex(0);
+                }}
                 onKeyDown={handleKeyDown}
                 autoComplete="off"
               />
@@ -264,109 +281,109 @@ const SearchOverlay = memo(
                   type="button"
                   onClick={() => {
                     setQuery('');
-                    onSearch('');
+                    setHighlightedIndex(0);
+                    inputRef.current?.focus();
                   }}
                   className="ml-3 p-1.5 hover:bg-muted/50 rounded-lg transition-colors duration-150"
-                  aria-label="検索をクリア"
+                  aria-label={t('common.search.clearInput')}
                 >
                   <X
-                    className={`${ICON_SIZE.sm.class} text-muted-foreground/60`}
+                    className={`${ICON_SIZE.sm.class} text-muted-foreground`}
                   />
                 </button>
               )}
             </div>
 
             {/* 検索候補部分 */}
-            <div className="max-h-80 overflow-y-auto scrollbar-hide">
-              {(() => {
-                if (isLoading && debouncedQuery.length > 0) {
-                  return (
-                    <div className="p-6 text-center text-muted-foreground">
-                      {t('common.search.loading')}
-                    </div>
-                  );
-                }
-                if (suggestions.length === 0) {
-                  return (
-                    <div className="p-6 text-center text-muted-foreground">
-                      {debouncedQuery.length > 0
-                        ? t('common.search.noSuggestions')
-                        : t('common.search.loadingFrequentItems')}
-                    </div>
-                  );
-                }
-                return (
-                  <div className="p-2">
-                    {debouncedQuery.length === 0 && (
-                      <div className="px-3 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                        {t('common.search.frequentItems')}
-                      </div>
-                    )}
-                    {suggestions.map((suggestion, index) => (
-                      <div
-                        key={suggestion.id}
-                        className={`flex items-center px-3 py-2.5 rounded-xl cursor-pointer transition-colors duration-150 ${
-                          index === highlightedIndex
-                            ? 'bg-primary/10 dark:bg-primary/20'
-                            : 'hover:bg-muted/50'
-                        }`}
-                        onClick={() => handleSelect(suggestion)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            handleSelect(suggestion);
-                          }
-                        }}
-                        onMouseEnter={() => setHighlightedIndex(index)}
-                        role="option"
-                        aria-selected={index === highlightedIndex}
-                        tabIndex={0}
-                      >
-                        {suggestion.type === 'world' ? (
-                          <Globe
-                            className={`${ICON_SIZE.sm.class} mr-3 text-muted-foreground`}
-                          />
-                        ) : (
-                          <User
-                            className={`${ICON_SIZE.sm.class} mr-3 text-muted-foreground`}
-                          />
-                        )}
-                        <span className="flex-1 font-medium text-foreground">
-                          {suggestion.label}
-                        </span>
-                        {suggestion.type === 'world' && (
-                          <span className="text-xs text-muted-foreground/60 bg-muted/50 px-2 py-1 rounded-md">
-                            ワールド
-                          </span>
-                        )}
-                        {suggestion.type === 'player' && (
-                          <span className="text-xs text-muted-foreground/60 bg-muted/50 px-2 py-1 rounded-md">
-                            プレイヤー
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                );
-              })()}
+            <div
+              role="status"
+              className="not-empty:p-6 text-center text-muted-foreground"
+            >
+              {status()}
             </div>
+            {expanded && (
+              <div className="max-h-[min(20rem,calc(100dvh-8rem))] overflow-y-auto scrollbar-hide p-2">
+                {!debouncedQuery && (
+                  <div className="px-3 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                    {t('common.search.frequentItems')}
+                  </div>
+                )}
+                <div
+                  id={listId}
+                  role="listbox"
+                  aria-label={t('common.search.placeholder')}
+                >
+                  {options.map((suggestion, index) => (
+                    <div
+                      key={suggestion.id}
+                      id={listId + suggestion.id}
+                      className="flex items-center px-3 py-2 text-sm rounded-control cursor-pointer transition-colors duration-150 motion-reduce:transition-none aria-selected:bg-accent aria-selected:text-accent-foreground forced-colors:aria-selected:outline-2 forced-colors:aria-selected:-outline-offset-2"
+                      onClick={() => handleSelect(suggestion)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleSelect(suggestion);
+                        }
+                      }}
+                      onMouseEnter={() => setHighlightedIndex(index)}
+                      role="option"
+                      aria-selected={index === activeIndex}
+                      tabIndex={-1}
+                    >
+                      {suggestion.type === 'world' ? (
+                        <Globe
+                          className={`${ICON_SIZE.sm.class} mr-3 text-muted-foreground`}
+                        />
+                      ) : (
+                        <User
+                          className={`${ICON_SIZE.sm.class} mr-3 text-muted-foreground`}
+                        />
+                      )}
+                      <span className="min-w-0 flex-1 truncate font-medium text-foreground">
+                        {suggestion.label}
+                      </span>
+                      {suggestion.type === 'world' && (
+                        <span className="text-xs text-muted-foreground pl-2 shrink-0">
+                          {t('common.search.world')}
+                        </span>
+                      )}
+                      {suggestion.type === 'player' && (
+                        <span className="text-xs text-muted-foreground pl-2 shrink-0">
+                          {t('common.search.player')}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* フッター（オプション） */}
             {query.trim() && (
-              <div className="border-t border-border/30 p-3">
-                <button
+              <div className="px-2 pb-2">
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={handleSearch}
-                  className="w-full flex items-center justify-center px-4 py-2 bg-primary/10 hover:bg-primary/20 dark:bg-primary/20 dark:hover:bg-primary/30 text-primary font-medium rounded-xl transition-colors duration-150"
+                  className="w-full justify-start gap-3 rounded-lg text-foreground"
                 >
-                  <Search className={`${ICON_SIZE.sm.class} mr-2`} />「{query}
-                  」で検索
-                </button>
+                  <Search
+                    aria-hidden
+                    className="size-4 shrink-0 text-muted-foreground"
+                  />
+                  <span className="truncate">
+                    {t('common.search.searchFor').replace(
+                      '{query}',
+                      () => query,
+                    )}
+                  </span>
+                </Button>
               </div>
             )}
           </div>
-        </div>
-      </div>
+        </Dialog.Content>
+      </Dialog.Portal>
     );
   },
 );

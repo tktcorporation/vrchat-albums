@@ -93,7 +93,7 @@ const SettingsPathInput = memo<SettingsPathInputProps>(
             <Button
               type="button"
               variant="ghost"
-              size="sm"
+              size="icon"
               aria-label={revertLabel}
               title={revertLabel}
               onClick={onRevert}
@@ -107,7 +107,7 @@ const SettingsPathInput = memo<SettingsPathInputProps>(
               type="button"
               aria-label={saveLabel ?? `保存-${label}`}
               variant="default"
-              size="sm"
+              size="icon"
               onClick={onSave}
               disabled={disabled || !value.trim()}
             >
@@ -118,7 +118,7 @@ const SettingsPathInput = memo<SettingsPathInputProps>(
               type="button"
               aria-label={browseLabel ?? `参照-${label}`}
               variant="ghost"
-              size="sm"
+              size="icon"
               onClick={onBrowse}
               disabled={disabled ?? readOnly}
               className={cn(TEXT_COLOR.muted, 'hover:text-foreground')}

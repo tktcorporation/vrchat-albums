@@ -120,14 +120,14 @@ const SqliteConsole: React.FC<SqliteConsoleProps> = ({ isOpen, onClose }) => {
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="w-[800px] h-[80vh] flex flex-col gap-0 p-0 bg-popover">
-        <DialogHeader className="px-6 py-4 border-b border-border">
+        <DialogHeader className="px-6 py-4">
           <DialogTitle className="flex items-center text-xl font-semibold text-foreground">
             <Database className="h-5 w-5 mr-2 text-info" />
             {t('debug.sqliteConsole.title') || 'SQLite Console'}
           </DialogTitle>
         </DialogHeader>
 
-        <div className="px-6 py-4 border-b border-border flex items-center space-x-2">
+        <div className="px-6 py-4 flex items-center space-x-2">
           <Checkbox
             id="debug-log-enable"
             checked={isDebugLogEnabled}
@@ -143,7 +143,7 @@ const SqliteConsole: React.FC<SqliteConsoleProps> = ({ isOpen, onClose }) => {
           </Label>
         </div>
 
-        <div className="px-6 py-4 border-b border-border">
+        <div className="px-6 py-4">
           <Button
             onClick={() => void handleThrowError()}
             disabled={isThrowingError}
@@ -189,7 +189,7 @@ const SqliteConsole: React.FC<SqliteConsoleProps> = ({ isOpen, onClose }) => {
                 placeholder={
                   t('debug.sqliteConsole.placeholder') || 'Enter SQL query...'
                 }
-                className="font-mono text-sm min-h-[120px] resize-none bg-background border-border text-foreground placeholder-muted-foreground"
+                className="font-mono text-sm min-h-[120px] resize-none text-foreground placeholder-muted-foreground"
               />
               <Button
                 size="sm"

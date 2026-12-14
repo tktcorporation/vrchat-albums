@@ -33,13 +33,17 @@ export const PlayerList = memo(
           <React.Fragment key={p.id}>
             <span className="truncate">{p.playerName}</span>
             {index < visiblePlayers.length - 1 && (
-              <span className="opacity-50">/</span>
+              <span aria-hidden className="opacity-60">
+                ·
+              </span>
             )}
           </React.Fragment>
         ))}
         {showMoreCount && (
           <>
-            <span className="opacity-50">/</span>
+            <span aria-hidden className="opacity-60">
+              ·
+            </span>
             <span className="shrink-0">+{remainingCount}</span>
           </>
         )}

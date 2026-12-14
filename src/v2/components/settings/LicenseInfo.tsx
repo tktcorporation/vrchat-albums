@@ -2,7 +2,7 @@ import { memo } from 'react';
 
 import licenseJsonFile from '@/assets/licenses.json';
 
-import { BORDER, TEXT_COLOR, TYPOGRAPHY } from '../../constants/ui';
+import { TEXT_COLOR, TYPOGRAPHY } from '../../constants/ui';
 import { useI18n } from '../../i18n/store';
 import { SettingsSection } from './common';
 
@@ -36,7 +36,7 @@ const LicenseInfo = memo(() => {
 
   return (
     <SettingsSection title={t('settings.info.licenses.title')}>
-      <ul className={BORDER.listDivide}>
+      <ul>
         {libraries.map((lib) => (
           <li key={lib.path} className="py-4 space-y-1">
             <div className="flex items-center justify-between gap-4">
