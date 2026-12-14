@@ -175,12 +175,14 @@ const SearchOverlay = memo(
         switch (e.key) {
           case 'ArrowDown':
             e.preventDefault();
+            if (pending) return;
             setHighlightedIndex((prev) =>
               prev < suggestions.length - 1 ? prev + 1 : prev,
             );
             break;
           case 'ArrowUp':
             e.preventDefault();
+            if (pending) return;
             setHighlightedIndex((prev) => (prev > 0 ? prev - 1 : 0));
             break;
           case 'Enter':
@@ -193,7 +195,7 @@ const SearchOverlay = memo(
             break;
         }
       },
-      [suggestions.length, active, query, handleSelect, handleSearch],
+      [pending, suggestions.length, active, query, handleSelect, handleSearch],
     );
 
     useEffect(() => {

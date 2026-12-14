@@ -59,4 +59,13 @@ describe('SearchCombobox', () => {
     await waitFor(() => expect(document.activeElement).toBe(trigger));
     expect(onSearch).not.toHaveBeenCalled();
   });
+
+  it('更新待ちに下キーを押しても、表示された先頭の候補を選べる', async () => {
+    const { input, onSearch } = openSearch();
+    fireEvent.change(input, { target: { value: '海' } });
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    await screen.findByRole('option', { name: /海辺/, selected: true });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSearch).toHaveBeenCalledWith('海辺', 'world');
+  });
 });
