@@ -44,6 +44,9 @@ export interface Translations {
       loading: string;
       noSuggestions: string;
       loadingFrequentItems: string;
+      world: string;
+      player: string;
+      clearInput: string;
       searchFor: string;
       frequentItems: string;
     };

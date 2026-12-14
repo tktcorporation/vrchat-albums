@@ -1,3 +1,4 @@
+import * as Dialog from '@radix-ui/react-dialog';
 import { Globe, Search, User, X } from 'lucide-react';
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 
@@ -30,6 +31,7 @@ const SearchOverlay = memo(
     const { t } = useI18n();
     const [query, setQuery] = useState(initialQuery);
     const [highlightedIndex, setHighlightedIndex] = useState(0);
+    const listId = React.useId();
     const inputRef = useRef<HTMLInputElement>(null);
 
     // デバウンス用のクエリ
@@ -44,7 +46,7 @@ const SearchOverlay = memo(
     }, [query]);
 
     // よく訪れるワールドの取得（初期表示用）
-    const { data: frequentWorlds = [] } =
+    const { data: frequentWorlds = [], isLoading: loadingWorlds } =
       trpcReact.logInfo.getVRCWorldJoinLogList.useQuery(undefined, {
         enabled: isOpen,
         select: (data) => {
@@ -66,7 +68,7 @@ const SearchOverlay = memo(
       });
 
     // よく遊ぶプレイヤーの取得（初期表示用）
-    const { data: frequentPlayers = [] } =
+    const { data: frequentPlayers = [], isLoading: loadingPlayers } =
       trpcReact.logInfo.getFrequentPlayerNames.useQuery(
         { limit: 3 },
         {
@@ -138,13 +140,6 @@ const SearchOverlay = memo(
       playerSuggestions,
     ]);
 
-    // モーダルを閉じる
-    const handleClose = useCallback(() => {
-      setQuery('');
-      setHighlightedIndex(0);
-      onClose();
-    }, [onClose]);
-
     // 候補選択
     const handleSelect = useCallback(
       (suggestion: SearchSuggestion) => {
@@ -165,9 +160,18 @@ const SearchOverlay = memo(
       onClose();
     }, [query, onSearch, onClose]);
 
+    // 入力を更新した直後は前の候補を選ばない。
+    const pending =
+      query !== debouncedQuery ||
+      (query.length > 0 && (isLoadingWorlds || isLoadingPlayers));
+    const active = pending ? undefined : suggestions[highlightedIndex];
+
+    const activeId = active ? listId + active.id : undefined;
+
     // キーボードナビゲーション
     const handleKeyDown = useCallback(
       (e: React.KeyboardEvent) => {
+        if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
         switch (e.key) {
           case 'ArrowDown':
             e.preventDefault();
@@ -181,70 +185,52 @@ const SearchOverlay = memo(
             break;
           case 'Enter':
             e.preventDefault();
-            if (suggestions[highlightedIndex]) {
-              handleSelect(suggestions[highlightedIndex]);
-            } else {
+            if (active) {
+              handleSelect(active);
+            } else if (query.trim()) {
               handleSearch();
             }
             break;
-          case 'Escape':
-            handleClose();
-            break;
         }
       },
-      [suggestions, highlightedIndex, handleSelect, handleSearch, handleClose],
+      [suggestions.length, active, query, handleSelect, handleSearch],
     );
 
-    // モーダル外クリックで閉じる
-    const handleBackdropClick = useCallback(
-      (e: React.MouseEvent) => {
-        // クリックされた要素が背景（backdrop）自体の場合のみ閉じる
-        if (e.target === e.currentTarget) {
-          handleClose();
-        }
-      },
-      [handleClose],
-    );
-
-    // フォーカス管理
     useEffect(() => {
-      if (isOpen && inputRef.current) {
-        inputRef.current.focus();
+      if (isOpen) {
         setQuery(initialQuery);
+        setDebouncedQuery(initialQuery);
+        setHighlightedIndex(0);
       }
     }, [isOpen, initialQuery]);
 
-    // ハイライトインデックスのリセット
     useEffect(() => {
-      setHighlightedIndex(0);
-    }, [suggestions.length]);
-
-    if (!isOpen) {
-      return null;
-    }
-
-    const isLoading = isLoadingWorlds || isLoadingPlayers;
+      if (isOpen && activeId) {
+        document
+          .getElementById(activeId)
+          ?.scrollIntoView?.({ block: 'nearest' });
+      }
+    }, [isOpen, activeId]);
 
     return (
-      <div
-        className="fixed inset-0 z-50 bg-black/10 dark:bg-black/30"
-        onClick={handleBackdropClick}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            handleClose();
-          }
-        }}
-        role="dialog"
-        aria-modal="true"
-        tabIndex={-1}
-      >
-        <div className="absolute top-0 left-0 right-0 p-4 pointer-events-none">
-          <div
-            className="max-w-2xl mx-auto album-glass rounded-2xl pointer-events-auto"
-            role="search"
-            onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => e.stopPropagation()}
-          >
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/10 dark:bg-black/30" />
+        <Dialog.Content
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            inputRef.current?.focus();
+          }}
+          className="fixed top-4 inset-x-4 z-50 max-w-2xl mx-auto album-glass rounded-2xl font-visit [&_svg]:stroke-[1.6]"
+          aria-describedby={undefined}
+          onEscapeKeyDown={(event) => {
+            if (event.isComposing || event.keyCode === 229)
+              event.preventDefault();
+          }}
+        >
+          <Dialog.Title className="sr-only">
+            {t('common.search.open')}
+          </Dialog.Title>
+          <div role="search">
             {/* 検索入力部分 */}
             <div className="flex items-center h-12 px-4">
               <Search
@@ -257,7 +243,15 @@ const SearchOverlay = memo(
                 className="min-w-0 flex-1 bg-transparent text-base font-medium placeholder:text-muted-foreground focus:outline-none"
                 placeholder={t('common.search.placeholder')}
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                role="combobox"
+                aria-expanded="true"
+                aria-autocomplete="list"
+                aria-controls={listId}
+                aria-activedescendant={activeId}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setHighlightedIndex(0);
+                }}
                 onKeyDown={handleKeyDown}
                 autoComplete="off"
               />
@@ -266,10 +260,11 @@ const SearchOverlay = memo(
                   type="button"
                   onClick={() => {
                     setQuery('');
-                    onSearch('');
+                    setHighlightedIndex(0);
+                    inputRef.current?.focus();
                   }}
                   className="ml-3 p-1.5 hover:bg-muted/50 rounded-lg transition-colors duration-150"
-                  aria-label={t('common.search.clear')}
+                  aria-label={t('common.search.clearInput')}
                 >
                   <X
                     className={`${ICON_SIZE.sm.class} text-muted-foreground`}
@@ -279,9 +274,14 @@ const SearchOverlay = memo(
             </div>
 
             {/* 検索候補部分 */}
-            <div className="max-h-80 overflow-y-auto scrollbar-hide">
+            <div
+              id={listId}
+              role="listbox"
+              aria-label={t('common.search.placeholder')}
+              className="max-h-[min(20rem,calc(100dvh-8rem))] overflow-y-auto scrollbar-hide"
+            >
               {(() => {
-                if (isLoading && debouncedQuery.length > 0) {
+                if (pending) {
                   return (
                     <div className="p-6 text-center text-muted-foreground">
                       {t('common.search.loading')}
@@ -291,7 +291,8 @@ const SearchOverlay = memo(
                 if (suggestions.length === 0) {
                   return (
                     <div className="p-6 text-center text-muted-foreground">
-                      {debouncedQuery.length > 0
+                      {debouncedQuery.length > 0 ||
+                      !(loadingWorlds || loadingPlayers)
                         ? t('common.search.noSuggestions')
                         : t('common.search.loadingFrequentItems')}
                     </div>
@@ -307,6 +308,7 @@ const SearchOverlay = memo(
                     {suggestions.map((suggestion, index) => (
                       <div
                         key={suggestion.id}
+                        id={listId + suggestion.id}
                         className={`flex items-center px-3 py-2 text-sm rounded-lg cursor-pointer transition-colors duration-150 ${
                           index === highlightedIndex
                             ? 'bg-accent text-accent-foreground'
@@ -322,7 +324,7 @@ const SearchOverlay = memo(
                         onMouseEnter={() => setHighlightedIndex(index)}
                         role="option"
                         aria-selected={index === highlightedIndex}
-                        tabIndex={0}
+                        tabIndex={-1}
                       >
                         {suggestion.type === 'world' ? (
                           <Globe
@@ -338,12 +340,12 @@ const SearchOverlay = memo(
                         </span>
                         {suggestion.type === 'world' && (
                           <span className="text-xs text-muted-foreground pl-2 shrink-0">
-                            ワールド
+                            {t('common.search.world')}
                           </span>
                         )}
                         {suggestion.type === 'player' && (
                           <span className="text-xs text-muted-foreground pl-2 shrink-0">
-                            プレイヤー
+                            {t('common.search.player')}
                           </span>
                         )}
                       </div>
@@ -368,14 +370,17 @@ const SearchOverlay = memo(
                     className="size-4 shrink-0 text-muted-foreground"
                   />
                   <span className="truncate">
-                    {t('common.search.searchFor', { query })}
+                    {t('common.search.searchFor').replace(
+                      '{query}',
+                      () => query,
+                    )}
                   </span>
                 </Button>
               </div>
             )}
           </div>
-        </div>
-      </div>
+        </Dialog.Content>
+      </Dialog.Portal>
     );
   },
 );
