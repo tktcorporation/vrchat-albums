@@ -151,7 +151,10 @@ export const ShareDialog = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="w-full max-w-2xl h-[70vh] flex flex-col p-0 album-glass">
+      <DialogContent
+        closeLabel={t('common.close')}
+        className="w-full max-w-2xl h-[70vh] flex flex-col p-0 album-glass"
+      >
         <DialogHeader className="pl-6 pr-14 py-4 flex flex-row items-center justify-between">
           <DialogTitle className="text-lg font-semibold text-foreground">
             {t('locationHeader.share')}

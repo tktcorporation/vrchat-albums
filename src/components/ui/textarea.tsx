@@ -8,10 +8,7 @@ const Textarea = React.forwardRef<
 >(({ className, ...props }, ref) => {
   return (
     <textarea
-      className={cn(
-        'flex min-h-[80px] w-full rounded-lg bg-muted hover:bg-accent focus-visible:bg-muted forced-colors:border px-3 py-2 text-base ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 md:text-sm',
-        className,
-      )}
+      className={cn('ui-control ui-field min-h-20', className)}
       ref={ref}
       {...props}
     />

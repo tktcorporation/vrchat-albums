@@ -1,13 +1,13 @@
 import { memo, useState } from 'react';
 
-import { cn } from '../../../components/lib/utils';
+import { Button } from '@/components/ui/button';
+
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
 } from '../../../components/ui/dialog';
-import { OPTION_BUTTON } from '../../constants/ui';
 import { useI18n } from '../../i18n/store';
 import LanguageSelector from '../LanguageSelector';
 import AppInfo from './AppInfo';
@@ -97,7 +97,10 @@ const SettingsModal = memo(({ onClose }: SettingsModalProps) => {
 
   return (
     <Dialog open onOpenChange={() => onClose()}>
-      <DialogContent className="h-[88vh] w-[min(55rem,100svw-2rem)] p-0 glass-panel grid-rows-[auto_minmax(0,1fr)]">
+      <DialogContent
+        closeLabel={t('common.close')}
+        className="h-[88vh] w-[min(55rem,100svw-2rem)] p-0 glass-panel grid-rows-[auto_minmax(0,1fr)]"
+      >
         <DialogHeader className="px-9 pt-5 pb-5">
           <DialogTitle className="text-xl font-semibold tracking-tight">
             {t('common.settings')}
@@ -105,25 +108,23 @@ const SettingsModal = memo(({ onClose }: SettingsModalProps) => {
         </DialogHeader>
 
         <div className="flex min-h-0">
-          <div className="flex-none w-44 pl-6 pr-2 pb-6 overflow-y-auto">
+          <div className="flex-none w-48 pl-6 pr-2 pb-6 overflow-y-auto">
             <nav className="flex flex-col gap-0.5" aria-label="Tabs">
               {tabs.map(({ id, label }) => {
                 const isActive = activeTab === id;
                 return (
-                  <button
+                  <Button
+                    variant="navigation"
+                    size="sm"
                     type="button"
                     key={id}
                     onClick={() => setActiveTab(id)}
                     aria-current={isActive ? 'page' : undefined}
-                    className={cn(
-                      'rounded-md px-3 py-2 text-left text-sm transition-colors',
-                      isActive
-                        ? OPTION_BUTTON.selectedStrong
-                        : OPTION_BUTTON.default,
-                    )}
                   >
-                    <span className="truncate">{label}</span>
-                  </button>
+                    <span className="truncate" title={label}>
+                      {label}
+                    </span>
+                  </Button>
                 );
               })}
             </nav>

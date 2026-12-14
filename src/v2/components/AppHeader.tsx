@@ -111,7 +111,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
   return (
     <div
-      className="album-toolbar relative z-20 flex shrink-0 items-center justify-between px-2 select-none font-visit [&_svg]:stroke-[1.6]"
+      className="album-toolbar relative z-20 flex shrink-0 items-center justify-between px-2 select-none font-visit"
       style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       onDoubleClick={handleMaximize}
     >

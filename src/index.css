@@ -4,6 +4,43 @@
 /* Load JS config for compatibility */
 @config "../tailwind.config.js";
 
+/* 操作部品の共通尺度。写真の配置は layoutConstants.ts が管理する。 */
+@theme static {
+  --spacing-control: 2.5rem;
+  --spacing-compact: 2.25rem;
+  --spacing-tool: 2rem;
+  --spacing-inset: 0.875rem;
+  --radius-control: 0.625rem;
+  --radius-panel: 0.875rem;
+  --radius-dialog: 1.125rem;
+  --shadow-lift: 0 1px 4px rgb(0 0 0 / 10%);
+}
+
+@layer components {
+  .ui-control {
+    @apply text-sm transition-colors duration-150 motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .ui-control:focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+  .ui-control > svg {
+    stroke-width: 1.6;
+  }
+  .ui-field {
+    @apply flex min-w-0 w-full rounded-control bg-muted px-inset py-2 placeholder:text-muted-foreground forced-colors:border;
+  }
+  .ui-field:enabled:not(:read-only, [aria-invalid='true']):hover {
+    @apply bg-accent;
+  }
+  .ui-field[aria-invalid='true'] {
+    @apply bg-destructive/10;
+  }
+  .ui-field[aria-invalid='true']:focus-visible {
+    outline-color: hsl(var(--destructive));
+  }
+}
+
 /* For AppBar */
 .draggable {
   -webkit-user-select: none;
