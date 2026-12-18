@@ -16,7 +16,12 @@ packages:
 # 緊急のセキュリティパッチ等で公開直後の版を即時導入する必要がある場合は、
 # 該当パッケージを minimumReleaseAgeExclude に追加する。
 minimumReleaseAge: 4320
-minimumReleaseAgeExclude: []
+minimumReleaseAgeExclude:
+  # TypeScript 本体（コンパイラとプラットフォーム別のバイナリ。どちらも Microsoft が公開）は
+  # 待機期間を設けず、新しい版を公開直後から入れられるようにする。
+  # 外す条件: lockfile の typescript の版が公開から 3 日を過ぎたこと。
+  - typescript
+  - '@typescript/typescript-*'
 
 # 依存バージョンの解決方針。highest = 範囲内で最も新しいバージョンを選ぶ。
 # 既知の脆弱性を含む古いバージョンが解決されるのを防ぐ（画像解像度とは無関係）。
