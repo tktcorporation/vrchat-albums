@@ -17,9 +17,9 @@ packages:
 # 該当パッケージを minimumReleaseAgeExclude に追加する。
 minimumReleaseAge: 4320
 minimumReleaseAgeExclude:
-  # TypeScript 本体（コンパイラとプラットフォーム別のバイナリ。どちらも Microsoft が公開）は
-  # 待機期間を設けず、新しい版を公開直後から入れられるようにする。
-  # 外す条件: lockfile の typescript の版が公開から 3 日を過ぎたこと。
+  # TypeScript 7.1.2 を公開から 3 日経つ前に入れるため、TypeScript 本体（コンパイラと
+  # プラットフォーム別のバイナリ）を一時的に待機期間から外している。
+  # 外す条件: lockfile の typescript の版が公開から 3 日を過ぎたこと（Linear の TKT-342 で追う）。
   - typescript
   - '@typescript/typescript-*'
 
