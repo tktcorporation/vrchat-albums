@@ -154,7 +154,7 @@
     "@vitest/coverage-v8": "^5.1.0",
     "@welldone-software/why-did-you-render": "^10.0.1",
     "drizzle-kit": "1.0.0-rc.5",
-    "electron": "~45.3.3",
+    "electron": "~45.8.2",
     "electron-builder": "^26.18.1",
     "electron-builder-squirrel-windows": "^26.18.1",
     "exiftool-vendored": "^39.4.0",
