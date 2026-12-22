@@ -311,9 +311,8 @@ function extractColorClasses(classStr: string): {
       // dark: も同時に持つ複合バリアント (md:dark:text-*) も variant-pseudo 扱い
       variantPseudoClasses.push(trimmed);
     } else {
-      // dark: のみ or バリアントなし → 従来どおり classes に追加
-      // (dark: プレフィックスは classify の isApplicableForTheme で処理)
-      // classify 側が cls.startsWith('dark:') で判定するため元の trimmed を格納している。
+      // dark: のみ or バリアントなし → classes に追加する。
+      // dark: の判定は classify の isApplicableForTheme が cls.startsWith('dark:') で行うため、元の trimmed を格納する。
       classes.push(trimmed);
     }
   }
