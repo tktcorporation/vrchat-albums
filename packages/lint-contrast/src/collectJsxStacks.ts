@@ -300,7 +300,7 @@ function extractColorClasses(classStr: string): {
       continue;
     }
 
-    const { base, hasDarkVariant, hasNonDarkVariant } = extractBase(trimmed);
+    const { base, hasNonDarkVariant } = extractBase(trimmed);
 
     if (!isColorClass(base)) {
       continue;
@@ -313,12 +313,9 @@ function extractColorClasses(classStr: string): {
     } else {
       // dark: のみ or バリアントなし → 従来どおり classes に追加
       // (dark: プレフィックスは classify の isApplicableForTheme で処理)
+      // classify 側が cls.startsWith('dark:') で判定するため元の trimmed を格納している。
       classes.push(trimmed);
     }
-
-    // hasDarkVariant は classes/variantPseudoClasses への振り分けで使用済み。
-    // classify 側が cls.startsWith('dark:') で判定するため元の trimmed を格納している。
-    void hasDarkVariant;
   }
 
   return { classes, variantPseudoClasses };
