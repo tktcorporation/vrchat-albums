@@ -25,6 +25,11 @@ interface VisitCardTriggerProps {
   /** 一覧の行からは右へ、帯からは下へ開く。 */
   placement: 'side' | 'below';
   onOpenChange?: (open: boolean) => void;
+  /**
+   * 押す場所にマウスが載ったか。共有のダイアログは React の木ではこの部品の子になり、
+   * 外側の要素で受けると、ダイアログの上でも載ったことになる。
+   */
+  onHoverChange?: (hovered: boolean) => void;
 }
 
 /**
@@ -40,6 +45,7 @@ export const VisitCardTrigger = ({
   children,
   placement,
   onOpenChange,
+  onHoverChange,
 }: VisitCardTriggerProps) => {
   const id = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -55,6 +61,8 @@ export const VisitCardTrigger = ({
         popoverTarget={id}
         aria-expanded={isOpen}
         data-testid="visit-trigger"
+        onMouseEnter={() => onHoverChange?.(true)}
+        onMouseLeave={() => onHoverChange?.(false)}
         className={className}
       >
         {children}

@@ -79,18 +79,16 @@ const VisitRow = ({
   const [isOpen, setIsOpen] = useState(false);
   const hasPhotos = visit.photos.length > 0;
   return (
-    <li
-      onMouseEnter={() => onHighlight(true)}
-      onMouseLeave={() => {
-        if (!isOpen) {
-          onHighlight(false);
-        }
-      }}
-    >
+    <li>
       <VisitCardTrigger
         visit={visit}
         details={details}
         placement="side"
+        onHoverChange={(hovered) => {
+          if (hovered || !isOpen) {
+            onHighlight(hovered);
+          }
+        }}
         onOpenChange={(open) => {
           setIsOpen(open);
           onHighlight(open);
