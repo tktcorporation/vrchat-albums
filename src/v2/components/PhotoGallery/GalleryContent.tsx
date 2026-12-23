@@ -31,8 +31,12 @@ import { AppHeader } from '../AppHeader';
 import { CenteredMessage } from '../CenteredMessage';
 import type { PhotoGalleryData } from '../PhotoGallery';
 import { PhotoViewer, type ViewerItem } from '../PhotoViewer';
+import {
+  ShareVisitProvider,
+  VisitShareDialog,
+} from '../Visit/VisitShareDialog';
 import { DateJumpSidebar } from './DateJumpSidebar';
-import { type GalleryDay, groupVisitsByDay } from './dayGroups';
+import { type GalleryDay, groupVisitsByDay, type Visit } from './dayGroups';
 import {
   DAY_HEADING_HEIGHT,
   type DayLayout,
@@ -74,6 +78,8 @@ interface GalleryContentProps extends Pick<
 interface DayListHandle {
   /** その写真が見える位置まで動かし、フォーカスを移す。 */
   focusPhoto: (photoId: string) => void;
+  /** その訪問の行へフォーカスを移す。画面に無ければ一覧へ移す。 */
+  focusVisit: (visitKey: string) => void;
 }
 
 interface DayListProps {
@@ -252,6 +258,13 @@ const DayList = memo(
           // 写真が消えていても、キーボードの操作を一覧から続けられるようにする。
           element.focus({ preventScroll: true });
         },
+        focusVisit: (visitKey) => {
+          const element = scrollRef.current;
+          const row = element?.querySelector<HTMLElement>(
+            `[data-visit-key="${CSS.escape(visitKey)}"]`,
+          );
+          (row ?? element)?.focus({ preventScroll: true });
+        },
       }),
       [layouts],
     );
@@ -370,6 +383,17 @@ const GalleryContent = memo(
     const days = useMemo(
       () => groupVisitsByDay(groupedPhotos),
       [groupedPhotos],
+    );
+    const [sharedVisit, setSharedVisit] = useState<Visit | null>(null);
+    // 更新で届いた新しい記録があれば使い、絞り込みで一覧から消えても開いたままにする。
+    const sharing = useMemo(
+      () =>
+        sharedVisit &&
+        (days
+          .flatMap(({ visits }) => visits)
+          .find(({ key }) => key === sharedVisit.key) ??
+          sharedVisit),
+      [days, sharedVisit],
     );
     const viewerItems = useMemo<ViewerItem[]>(
       () =>
@@ -499,16 +523,18 @@ const GalleryContent = memo(
             match(widthState)
               .with({ status: 'measuring' }, () => <GallerySkeleton />)
               .with({ status: 'ready' }, ({ width }) => (
-                <DayList
-                  ref={dayListRef}
-                  resetKey={galleryData?.searchQuery ?? ''}
-                  width={width}
-                  days={days}
-                  layout={layout}
-                  interaction={interaction}
-                  onClearSelection={handleClearSelection}
-                  onTopDayChange={handleTopDayChange}
-                />
+                <ShareVisitProvider value={setSharedVisit}>
+                  <DayList
+                    ref={dayListRef}
+                    resetKey={galleryData?.searchQuery ?? ''}
+                    width={width}
+                    days={days}
+                    layout={layout}
+                    interaction={interaction}
+                    onClearSelection={handleClearSelection}
+                    onTopDayChange={handleTopDayChange}
+                  />
+                </ShareVisitProvider>
               ))
               .exhaustive()
           )}
@@ -524,6 +550,14 @@ const GalleryContent = memo(
             onRestoreFocus={() =>
               dayListRef.current?.focusPhoto(viewerItems[viewerIndex].photo.id)
             }
+          />
+        )}
+        {sharing?.worldInfo && (
+          <VisitShareDialog
+            visit={sharing}
+            worldId={sharing.worldInfo.worldId}
+            onClose={() => setSharedVisit(null)}
+            onRestoreFocus={() => dayListRef.current?.focusVisit(sharing.key)}
           />
         )}
       </GalleryErrorBoundary>

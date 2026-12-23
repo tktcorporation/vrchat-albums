@@ -13,8 +13,8 @@ import {
   getInstanceTypeLabel,
 } from '../../utils/instanceTypeUtils';
 import type { Visit } from '../PhotoGallery/dayGroups';
-import { ShareDialog } from './ShareDialog';
 import type { useVisit } from './useVisit';
+import { useShareVisit } from './VisitShareDialog';
 import { WorldImage } from './WorldImage';
 
 interface VisitCardTriggerProps {
@@ -25,10 +25,7 @@ interface VisitCardTriggerProps {
   /** 一覧の行からは右へ、帯からは下へ開く。 */
   placement: 'side' | 'below';
   onOpenChange?: (open: boolean) => void;
-  /**
-   * 押す場所にマウスが載ったか。共有のダイアログは React の木ではこの部品の子になり、
-   * 外側の要素で受けると、ダイアログの上でも載ったことになる。
-   */
+  /** 押す場所にマウスが載ったか */
   onHoverChange?: (hovered: boolean) => void;
 }
 
@@ -48,16 +45,15 @@ export const VisitCardTrigger = ({
   onHoverChange,
 }: VisitCardTriggerProps) => {
   const id = useId();
-  const triggerRef = useRef<HTMLButtonElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const [isOpen, setIsOpen] = useState(false);
-  const [isSharing, setIsSharing] = useState(false);
+  const shareVisit = useShareVisit();
 
   return (
     <>
       <button
-        ref={triggerRef}
         type="button"
+        data-visit-key={visit.key}
         popoverTarget={id}
         aria-expanded={isOpen}
         data-testid="visit-trigger"
@@ -86,29 +82,11 @@ export const VisitCardTrigger = ({
             details={details}
             onShare={() => {
               cardRef.current?.hidePopover();
-              setIsSharing(true);
+              shareVisit(visit);
             }}
           />
         )}
       </div>
-      {isSharing && visit.worldInfo && (
-        <ShareDialog
-          isOpen
-          onClose={() => setIsSharing(false)}
-          onRestoreFocus={() => triggerRef.current?.focus()}
-          worldName={details.name}
-          worldId={visit.worldInfo.worldId}
-          joinDateTime={visit.joinDateTime}
-          imageUrl={
-            details.world.data?.imageUrl ??
-            details.world.data?.thumbnailImageUrl ??
-            null
-          }
-          loadingWorld={details.world.isFetching}
-          retryWorld={() => void details.world.refetch()}
-          players={details.players}
-        />
-      )}
     </>
   );
 };
