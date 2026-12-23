@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { cn } from '@/components/lib/utils';
 
@@ -25,16 +25,13 @@ const hueOf = (worldId: string): number =>
 export const WorldImage = ({ worldId, size, className }: WorldImageProps) => {
   const { data } = useWorldInfo(worldId);
   const [failed, setFailed] = useState<string[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  // 真偽値を effect で戻すと、メモリにある画像の load が effect より先に届いて打ち消される。
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const candidates =
     size === 'small'
       ? [data?.thumbnailImageUrl, data?.imageUrl]
       : [data?.imageUrl, data?.thumbnailImageUrl];
   const src = candidates.find((url) => url && !failed.includes(url));
-
-  useEffect(() => {
-    setLoaded(false);
-  }, [src]);
 
   return (
     <span
@@ -54,9 +51,9 @@ export const WorldImage = ({ worldId, size, className }: WorldImageProps) => {
           draggable={false}
           className={cn(
             'size-full object-cover transition-opacity duration-300 motion-reduce:transition-none',
-            loaded ? 'opacity-100' : 'opacity-0',
+            loadedSrc === src ? 'opacity-100' : 'opacity-0',
           )}
-          onLoad={() => setLoaded(true)}
+          onLoad={() => setLoadedSrc(src)}
           onError={() => setFailed((previous) => [...previous, src])}
         />
       )}

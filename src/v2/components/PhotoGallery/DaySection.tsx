@@ -272,26 +272,37 @@ const PhotoRows = ({
   );
 };
 
-/** オフの知らせは、その行がまだ対象のときだけ効かせる。別の行のオンが先に届くことがある。 */
-const toggleIndex =
-  (index: number, on: boolean) =>
-  (current: number | null): number | null => {
-    if (on) {
-      return index;
-    }
-    return current === index ? null : current;
-  };
+/**
+ * 一覧の中で今指している訪問。番号は絞り込みで変わるので、訪問の key で持つ。
+ * オフの知らせは、その訪問をまだ指しているときだけ効かせる。別の訪問のオンが先に届くことがある。
+ */
+const usePointedVisit = (visits: readonly Visit[]) => {
+  const [key, setKey] = useState<string | null>(null);
+  const index = visits.findIndex((visit) => visit.key === key);
+  if (key !== null && index === -1) {
+    // 一覧から消えた訪問にはオフの知らせが来ない。戻ってきたときに指したままにしない。
+    setKey(null);
+  }
+  const point = (target: string, on: boolean) =>
+    setKey((current) => {
+      if (on) {
+        return target;
+      }
+      return current === target ? null : current;
+    });
+  return [index === -1 ? null : index, point] as const;
+};
 
 /** 左にその日の訪問、右にその日の写真を並べる。写真が長い日も、一覧は画面に残る。 */
 const SplitDay = ({ day, layout, interaction }: DaySectionProps) => {
-  const [hovered, setHovered] = useState<number | null>(null);
-  const [opened, setOpened] = useState<number | null>(null);
+  const [hovered, setHovered] = usePointedVisit(day.visits);
+  const [opened, setOpened] = usePointedVisit(day.visits);
   // 載っている行を優先し、離れたらカードを開いている訪問に戻る。
   const active = hovered ?? opened;
   const highlighted =
     active !== null &&
     day.visits.length > 1 &&
-    (day.visits[active]?.photos.length ?? 0) > 0
+    day.visits[active].photos.length > 0
       ? active
       : null;
   return (
@@ -307,12 +318,12 @@ const SplitDay = ({ day, layout, interaction }: DaySectionProps) => {
         >
           <DayHeading date={day.date} />
           <ul>
-            {day.visits.map((visit, index) => (
+            {day.visits.map((visit) => (
               <VisitRow
                 key={visit.key}
                 visit={visit}
-                onHoverChange={(on) => setHovered(toggleIndex(index, on))}
-                onOpenChange={(on) => setOpened(toggleIndex(index, on))}
+                onHoverChange={(on) => setHovered(visit.key, on)}
+                onOpenChange={(on) => setOpened(visit.key, on)}
               />
             ))}
           </ul>
