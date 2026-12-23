@@ -70,13 +70,14 @@ const DayHeading = ({ date }: { date: Date }) => {
 /** 左の一覧の 1 行。写真を撮らなかった訪問も同じ形のまま、薄い文字で並べる。 */
 const VisitRow = ({
   visit,
-  onHighlight,
+  onHoverChange,
+  onOpenChange,
 }: {
   visit: Visit;
-  onHighlight: (highlighted: boolean) => void;
+  onHoverChange: (hovered: boolean) => void;
+  onOpenChange: (open: boolean) => void;
 }) => {
   const details = useVisit(visit);
-  const [isOpen, setIsOpen] = useState(false);
   const hasPhotos = visit.photos.length > 0;
   return (
     <li>
@@ -84,15 +85,8 @@ const VisitRow = ({
         visit={visit}
         details={details}
         placement="side"
-        onHoverChange={(hovered) => {
-          if (hovered || !isOpen) {
-            onHighlight(hovered);
-          }
-        }}
-        onOpenChange={(open) => {
-          setIsOpen(open);
-          onHighlight(open);
-        }}
+        onHoverChange={onHoverChange}
+        onOpenChange={onOpenChange}
         className={cn(
           '-ml-2 flex w-[calc(100%+0.5rem)] items-center gap-2.5 rounded-item px-2 text-left transition-colors duration-100 hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-ring aria-expanded:bg-foreground/8',
         )}
@@ -278,9 +272,28 @@ const PhotoRows = ({
   );
 };
 
+/** オフの知らせは、その行がまだ対象のときだけ効かせる。別の行のオンが先に届くことがある。 */
+const toggleIndex =
+  (index: number, on: boolean) =>
+  (current: number | null): number | null => {
+    if (on) {
+      return index;
+    }
+    return current === index ? null : current;
+  };
+
 /** 左にその日の訪問、右にその日の写真を並べる。写真が長い日も、一覧は画面に残る。 */
 const SplitDay = ({ day, layout, interaction }: DaySectionProps) => {
-  const [highlighted, setHighlighted] = useState<number | null>(null);
+  const [hovered, setHovered] = useState<number | null>(null);
+  const [opened, setOpened] = useState<number | null>(null);
+  // 載っている行を優先し、離れたらカードを開いている訪問に戻る。
+  const active = hovered ?? opened;
+  const highlighted =
+    active !== null &&
+    day.visits.length > 1 &&
+    (day.visits[active]?.photos.length ?? 0) > 0
+      ? active
+      : null;
   return (
     <div className="flex">
       <div className="shrink-0 pr-7" style={{ width: layout.listWidth }}>
@@ -298,13 +311,8 @@ const SplitDay = ({ day, layout, interaction }: DaySectionProps) => {
               <VisitRow
                 key={visit.key}
                 visit={visit}
-                onHighlight={(on) =>
-                  setHighlighted(
-                    on && visit.photos.length > 0 && day.visits.length > 1
-                      ? index
-                      : null,
-                  )
-                }
+                onHoverChange={(on) => setHovered(toggleIndex(index, on))}
+                onOpenChange={(on) => setOpened(toggleIndex(index, on))}
               />
             ))}
           </ul>
