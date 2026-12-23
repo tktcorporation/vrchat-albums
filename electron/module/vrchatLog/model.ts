@@ -98,90 +98,11 @@ export const createTimestampedLogFilePath = (
 
 /**
  * VRChatワールドインスタンスID
- *
- * メソッドを持つため、クラスベースの ValueObject として維持
  */
 class VRChatWorldInstanceId extends BaseValueObject<
   'VRChatWorldInstanceId',
   string
-> {
-  /**
-   * インスタンスタイプを取得する
-   * @returns インスタンスタイプ、または取得できない場合はnull
-   */
-  public getInstanceType(): string | null {
-    // インスタンスIDに~が含まれていない場合はPublicインスタンス
-    if (!this.value.includes('~')) {
-      return 'public';
-    }
-
-    // ~以降の部分を取得
-    const parts = this.value.split('~');
-    if (parts.length < 2) {
-      return null;
-    }
-
-    const typePart = parts[1];
-
-    // 空のtypePartの場合はnullを返す
-    if (typePart === '') {
-      return null;
-    }
-
-    // インスタンスタイプを判定
-    if (typePart.startsWith('friends(')) {
-      return 'friends';
-    }
-    if (typePart.startsWith('hidden(')) {
-      return 'friends+';
-    }
-    if (typePart.startsWith('private(')) {
-      return 'invite';
-    }
-    if (typePart.startsWith('group(')) {
-      return 'group';
-    }
-    if (typePart.startsWith('groupPublic(')) {
-      return 'group-public';
-    }
-
-    // リージョン情報のみの場合はPublic
-    if (/^[a-z]{2,3}(\([a-z0-9]+\))?$/.test(typePart)) {
-      return 'public';
-    }
-
-    // その他の場合
-    return 'unknown';
-  }
-
-  /**
-   * インスタンスタイプのラベルを取得する
-   * @returns インスタンスタイプのラベル
-   */
-  public getInstanceTypeLabel(): string {
-    const type = this.getInstanceType();
-    switch (type) {
-      case 'public':
-        return 'Public';
-      case 'friends':
-        return 'Friends';
-      case 'friends+':
-        return 'Friends+';
-      case 'invite':
-        return 'Invite';
-      case 'group':
-        return 'Group';
-      case 'group-public':
-        return 'Group Public';
-      case 'unknown':
-        return 'Unknown';
-      case null:
-        return '';
-      default:
-        return '';
-    }
-  }
-}
+> {}
 
 export type { VRChatLogStoreFilePath, VRChatWorldInstanceId };
 

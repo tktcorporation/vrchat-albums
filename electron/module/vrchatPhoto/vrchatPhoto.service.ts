@@ -10,6 +10,7 @@ import { xxhash128 } from 'hash-wasm';
 import * as path from 'pathe';
 import { match, P } from 'ts-pattern';
 
+import { THUMBNAIL_WIDTH } from '../../constants/thumbnail';
 import { getSettingStore, type PhotoFolderScanStates } from '../settingStore';
 import {
   type FolderDigest,
@@ -1718,12 +1719,12 @@ export interface BatchThumbnailResult {
  * - 並列処理による高速化
  *
  * @param photoPaths 取得したい写真のパスリスト
- * @param width サムネイルの幅（デフォルト: 256px）
+ * @param width サムネイルの幅（省略時は一覧の幅）
  * @returns 成功したサムネイルと失敗情報を含む構造化された結果
  */
 export const getBatchThumbnails = async (
   photoPaths: string[],
-  width = 256,
+  width = THUMBNAIL_WIDTH,
 ): Promise<BatchThumbnailResult> => {
   const success = new Map<string, string>();
   const failed: BatchThumbnailResult['failed'] = [];

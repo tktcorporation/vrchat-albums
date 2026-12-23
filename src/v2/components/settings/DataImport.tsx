@@ -1,4 +1,5 @@
 import { format } from 'date-fns';
+import { FileDown, Undo2 } from 'lucide-react';
 import type React from 'react';
 import { memo, useState } from 'react';
 
@@ -6,20 +7,9 @@ import { cn } from '@/components/lib/utils';
 import { trpcClient, trpcReact } from '@/trpc';
 
 import { Button } from '../../../components/ui/button';
-import { Label } from '../../../components/ui/label';
-import {
-  SPACING,
-  STATUS_BADGE,
-  STATUS_COLOR,
-  TEXT_COLOR,
-  TYPOGRAPHY,
-} from '../../constants/ui';
 import { useToast } from '../../hooks/use-toast';
 import { useI18n } from '../../i18n/store';
-import { SettingsInfoBox, SettingsSection } from './common';
-
-// Note: ImportHistoryItem interface is used for documentation purposes
-// The actual type comes from the tRPC query result
+import { SettingsGroup, SettingsItem, SettingsSection } from './common';
 
 /**
  * Cross-platform helper to extract filename from path
@@ -40,16 +30,12 @@ const getFilenameFromPath = (filePath: string): string => {
   return filePath;
 };
 
-/**
- * ログデータのインポート機能を提供するコンポーネント
- * SettingsModal内のデータインポートタブから利用される
- */
+/** 書き出した記録を取り込む。取り込みは履歴から元に戻せる。 */
 const DataImport = memo(() => {
   const { t } = useI18n();
   const { toast } = useToast();
   const [selectedPaths, setSelectedPaths] = useState<string[]>([]);
   const [isDragOver, setIsDragOver] = useState(false);
-
   // インポート履歴を取得
   const {
     data: importHistory,
@@ -57,7 +43,6 @@ const DataImport = memo(() => {
     error: historyError,
     refetch: refetchHistory,
   } = trpcReact.vrchatLog.getImportBackupHistory.useQuery();
-
   // ファイル選択
   const selectFiles = async () => {
     // effect-lint-allow-try-catch: React フロントエンド境界
@@ -69,21 +54,15 @@ const DataImport = memo(() => {
 
       if (filePaths && filePaths.length > 0) {
         setSelectedPaths(filePaths);
-        toast({
-          title: 'ファイル選択完了',
-          description: `${filePaths.length}個のファイルが選択されました`,
-        });
       }
     } catch (error) {
       console.error('Failed to select files:', error);
       toast({
-        title: 'ファイル選択エラー',
-        description: 'ファイルの選択に失敗しました',
+        title: t('settings.import.selectFailed'),
         variant: 'destructive',
       });
     }
   };
-
   // ディレクトリ選択
   const selectDirectory = async () => {
     // effect-lint-allow-try-catch: React フロントエンド境界
@@ -92,34 +71,24 @@ const DataImport = memo(() => {
 
       if (dirPath) {
         setSelectedPaths([dirPath]);
-        toast({
-          title: 'ディレクトリ選択完了',
-          description: `ディレクトリが選択されました: ${getFilenameFromPath(
-            dirPath,
-          )}`,
-        });
       }
     } catch (error) {
       console.error('Failed to select directory:', error);
       toast({
-        title: 'ディレクトリ選択エラー',
-        description: 'ディレクトリの選択に失敗しました',
+        title: t('settings.import.selectFailed'),
         variant: 'destructive',
       });
     }
   };
-
   // ドラッグ&ドロップハンドラ
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragOver(true);
   };
-
   const handleDragLeave = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragOver(false);
   };
-
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragOver(false);
@@ -131,28 +100,21 @@ const DataImport = memo(() => {
     );
 
     if (filePaths.length === 0) {
-      toast({
-        title: 'ドロップエラー',
-        description: 'ファイルまたはディレクトリをドロップしてください',
-        variant: 'destructive',
-      });
       return;
     }
 
     setSelectedPaths(filePaths);
-    toast({
-      title: 'ファイルドロップ完了',
-      description: `${filePaths.length}個のアイテムがドロップされました`,
-    });
   };
-
   // インポート実行
   const { mutate: importFiles, isPending: isImporting } =
     trpcReact.vrchatLog.importLogStoreFiles.useMutation({
       onSuccess: (result) => {
         toast({
-          title: 'インポート完了',
-          description: `${result.importedData.totalLines}行のログをインポートしました`,
+          title: t('settings.import.done'),
+          description: t('settings.import.lines').replace(
+            '{count}',
+            result.importedData.totalLines.toLocaleString(),
+          ),
           duration: 5000,
         });
         setSelectedPaths([]);
@@ -160,292 +122,167 @@ const DataImport = memo(() => {
       },
       onError: (error) => {
         toast({
-          title: 'インポートエラー',
+          title: t('settings.import.failed'),
           description: error.message,
           variant: 'destructive',
           duration: 8000,
         });
       },
     });
-
   // ロールバック実行
   const { mutate: rollbackToBackup, isPending: isRollingBack } =
     trpcReact.vrchatLog.rollbackToBackup.useMutation({
       onSuccess: () => {
         toast({
-          title: 'ロールバック完了',
-          description:
-            'データが復帰されました。アプリケーションを再起動することをお勧めします。',
+          title: t('settings.import.rollbackDone'),
+          description: t('settings.import.rollbackDoneDetail'),
           duration: 8000,
         });
         void refetchHistory();
       },
       onError: (error) => {
         toast({
-          title: 'ロールバックエラー',
+          title: t('settings.import.rollbackFailed'),
           description: error.message,
           variant: 'destructive',
           duration: 8000,
         });
       },
     });
-
   const handleImport = () => {
-    if (selectedPaths.length === 0) {
-      toast({
-        title: '入力エラー',
-        description:
-          'インポートするファイルまたはディレクトリを選択してください',
-        variant: 'destructive',
-      });
-      return;
-    }
-
     importFiles({ filePaths: selectedPaths });
   };
-
-  const handleRollback = (backupId: string) => {
-    rollbackToBackup({ backupId });
-  };
+  const isBusy = isImporting || isRollingBack;
 
   return (
-    <SettingsSection
-      title="ログデータインポート"
-      description="エクスポートされたlogStoreファイルを既存のデータに統合します"
-    >
-      {/* ファイル選択・ドロップエリア */}
-      <div className={SPACING.stack.default}>
-        <Label
-          className={`${TYPOGRAPHY.body.emphasis} ${TEXT_COLOR.secondary}`}
-        >
-          インポートファイル
-        </Label>
-
-        {/* ファイルをドラッグしたときだけドロップ先を強調する */}
+    <>
+      <SettingsSection title={t('settings.import.title')}>
         <div
+          role="group"
+          aria-label={t('settings.import.title')}
           className={cn(
-            'rounded-xl px-6 py-10 text-center transition-colors',
-            isDragOver ? 'ring-2 ring-ring bg-primary/10' : 'bg-muted',
+            'flex flex-col items-center gap-3 rounded-panel bg-foreground/4 px-6 py-7 text-center transition-colors duration-150',
+            isDragOver && 'bg-ring/10 ring-2 ring-ring ring-inset',
           )}
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
         >
-          <p
-            className={cn(TYPOGRAPHY.body.small, TEXT_COLOR.secondary, 'mb-4')}
-          >
-            logStoreファイルやディレクトリをドラッグ&amp;ドロップするか、下のボタンで選択してください
-          </p>
-          <div className="flex gap-2 justify-center">
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => void selectFiles()}
-              size="sm"
-            >
-              ファイル選択
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => void selectDirectory()}
-              size="sm"
-            >
-              ディレクトリ選択
-            </Button>
-          </div>
-        </div>
-
-        {/* 選択されたパス一覧: border や背景色ではなく、インデントと muted テキストで区別する */}
-        {selectedPaths.length > 0 && (
-          <div className={SPACING.stack.tight}>
-            <Label
-              className={`${TYPOGRAPHY.body.small} ${TEXT_COLOR.secondary}`}
-            >
-              選択されたアイテム ({selectedPaths.length}個)
-            </Label>
-            <ul className="max-h-32 overflow-y-auto space-y-1 pl-1">
-              {selectedPaths.map((pathItem) => (
-                <li key={pathItem} className={TYPOGRAPHY.body.small}>
-                  <div className={TEXT_COLOR.primary}>
-                    {getFilenameFromPath(pathItem)}
-                  </div>
-                  <div className={`${TEXT_COLOR.muted} truncate`}>
-                    {pathItem}
-                  </div>
-                </li>
-              ))}
-            </ul>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setSelectedPaths([])}
-              className="text-xs self-start"
-            >
-              選択をクリア
-            </Button>
-          </div>
-        )}
-      </div>
-
-      {/* インポート: ラベルのみの自然な幅のプライマリアクション */}
-      <div className="flex">
-        <Button
-          onClick={handleImport}
-          disabled={isImporting || selectedPaths.length === 0}
-        >
-          {isImporting ? 'インポート中...' : 'インポート開始'}
-        </Button>
-      </div>
-
-      {/* 説明 */}
-      <SettingsInfoBox title="インポート機能について" variant="info">
-        <ul className="space-y-1">
-          <li>・logStoreファイルまたはディレクトリを既存データに統合します</li>
-          <li>
-            ・ディレクトリ指定の場合、再帰的にlogStoreファイルを検索します
-          </li>
-          <li>・インポート前に自動的にバックアップが作成されます</li>
-          <li>・重複データは自動的に除外されます</li>
-          <li>・インポート後、データベースが自動的に更新されます</li>
-          <li>・ロールバック機能で元の状態に戻すことができます</li>
-        </ul>
-      </SettingsInfoBox>
-
-      {/* インポート履歴・ロールバック: border ではなく大きな余白で区切る */}
-      <div className={cn('pt-4', SPACING.stack.relaxed)}>
-        <div className="flex items-center justify-between">
-          <div className={SPACING.stack.tight}>
-            <h4 className={cn(TYPOGRAPHY.heading.tertiary, TEXT_COLOR.primary)}>
-              インポート履歴・ロールバック
-            </h4>
-            <p className={cn(TYPOGRAPHY.body.small, TEXT_COLOR.secondary)}>
-              {t('settings.dataImport.historyDescription')}
-            </p>
-          </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => void refetchHistory()}
-            disabled={isLoadingHistory}
-          >
-            更新
-          </Button>
-        </div>
-
-        {(() => {
-          if (isLoadingHistory) {
-            return (
-              <div className={cn(TYPOGRAPHY.body.small, TEXT_COLOR.muted)}>
-                履歴を読み込み中...
+          {selectedPaths.length === 0 ? (
+            <>
+              <FileDown
+                aria-hidden
+                className="size-7 text-muted-foreground"
+                strokeWidth={1.4}
+              />
+              <p className="text-sm text-muted-foreground">
+                {t('settings.import.drop')}
+              </p>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void selectFiles()}
+                >
+                  {t('settings.import.selectFiles')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void selectDirectory()}
+                >
+                  {t('settings.import.selectFolder')}
+                </Button>
               </div>
-            );
-          }
-          // 権限不足などで履歴を読めないとき、空の履歴と誤認させない
-          if (historyError) {
-            return (
-              <div
-                role="alert"
-                className={cn(TYPOGRAPHY.body.small, STATUS_COLOR.error.text)}
-              >
-                {t('settings.dataImport.historyLoadFailed')}
-              </div>
-            );
-          }
-          if (importHistory && importHistory.length > 0) {
-            return (
-              <ul>
-                {importHistory.map((backup) => (
+            </>
+          ) : (
+            <>
+              <ul className="max-h-32 w-full overflow-y-auto text-left text-sm">
+                {selectedPaths.map((pathItem) => (
                   <li
-                    key={backup.id}
-                    className="flex items-start justify-between gap-4 py-4"
+                    key={pathItem}
+                    title={pathItem}
+                    className="truncate py-0.5"
                   >
-                    <div className={cn('flex-1 min-w-0', SPACING.stack.tight)}>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span
-                          className={cn(
-                            TYPOGRAPHY.body.emphasis,
-                            TEXT_COLOR.primary,
-                            'truncate',
-                          )}
-                        >
-                          {backup.exportFolderPath}
-                        </span>
-                        <span
-                          className={cn(
-                            'inline-flex items-center px-2 py-0.5 rounded text-xs font-medium',
-                            backup.status === 'completed'
-                              ? STATUS_BADGE.success
-                              : STATUS_BADGE.muted,
-                          )}
-                        >
-                          {backup.status === 'completed'
-                            ? '適用済み'
-                            : 'ロールバック済み'}
-                        </span>
-                      </div>
-                      <div
-                        className={cn(
-                          TYPOGRAPHY.body.small,
-                          TEXT_COLOR.muted,
-                          'space-y-0.5',
-                        )}
-                      >
-                        <div className="flex items-center gap-4 flex-wrap">
-                          <span>
-                            バックアップ:{' '}
-                            {format(
-                              new Date(backup.backupTimestamp),
-                              'yyyy/MM/dd HH:mm:ss',
-                            )}
-                          </span>
-                          <span>
-                            インポート:{' '}
-                            {format(
-                              new Date(backup.importTimestamp),
-                              'yyyy/MM/dd HH:mm:ss',
-                            )}
-                          </span>
-                        </div>
-                        <div>
-                          {backup.totalLogLines.toLocaleString()}行 /{' '}
-                          {backup.exportedFiles.length}ファイル
-                        </div>
-                        {backup.sourceFiles.length > 0 && (
-                          <div className="text-primary/80 truncate">
-                            インポート元:{' '}
-                            {backup.sourceFiles
-                              .map((f) => getFilenameFromPath(f))
-                              .join(', ')}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                    {backup.status === 'completed' && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleRollback(backup.id)}
-                        disabled={isRollingBack}
-                        className="text-destructive hover:text-destructive flex-shrink-0"
-                      >
-                        この時点に戻す
-                      </Button>
-                    )}
+                    {getFilenameFromPath(pathItem)}
                   </li>
                 ))}
               </ul>
-            );
-          }
-          return (
-            <div className={cn(TYPOGRAPHY.body.small, TEXT_COLOR.muted)}>
-              インポート履歴がありません
-            </div>
-          );
-        })()}
-      </div>
-    </SettingsSection>
+              <div className="flex gap-2 self-end">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={isBusy}
+                  onClick={() => setSelectedPaths([])}
+                >
+                  {t('settings.import.clear')}
+                </Button>
+                <Button size="sm" onClick={handleImport} disabled={isBusy}>
+                  {isImporting
+                    ? t('settings.import.running')
+                    : t('settings.import.run')}
+                </Button>
+              </div>
+            </>
+          )}
+        </div>
+      </SettingsSection>
+
+      {historyError ? (
+        // 権限不足などで履歴を読めないとき、空の履歴と誤認させない
+        <p role="alert" className="text-sm text-destructive">
+          {t('settings.import.historyLoadFailed')}
+        </p>
+      ) : (
+        !isLoadingHistory &&
+        importHistory &&
+        importHistory.length > 0 && (
+          <SettingsSection title={t('settings.import.history')}>
+            <SettingsGroup>
+              {importHistory.map((backup) => (
+                <SettingsItem
+                  key={backup.id}
+                  label={format(
+                    new Date(backup.importTimestamp),
+                    'yyyy/M/d H:mm',
+                  )}
+                  description={[
+                    backup.sourceFiles
+                      .map((file) => getFilenameFromPath(file))
+                      .join(', '),
+                    t('settings.import.lines').replace(
+                      '{count}',
+                      backup.totalLogLines.toLocaleString(),
+                    ),
+                  ]
+                    .filter(Boolean)
+                    .join('  ')}
+                >
+                  {backup.status === 'completed' ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => rollbackToBackup({ backupId: backup.id })}
+                      disabled={isBusy}
+                    >
+                      <Undo2 aria-hidden className="size-4" />
+                      {t('settings.import.rollback')}
+                    </Button>
+                  ) : (
+                    <span className="text-sm text-muted-foreground">
+                      {t('settings.import.rolledBack')}
+                    </span>
+                  )}
+                </SettingsItem>
+              ))}
+            </SettingsGroup>
+          </SettingsSection>
+        )
+      )}
+    </>
   );
 });
 

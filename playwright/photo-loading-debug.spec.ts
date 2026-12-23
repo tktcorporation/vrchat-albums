@@ -259,10 +259,9 @@ test('写真一覧が正常にロードされる', async () => {
   const startTime = Date.now();
 
   try {
-    await page.waitForSelector(
-      '[data-testid="location-group-header"], .photo-card',
-      { timeout: 60000 },
-    );
+    await page.waitForSelector('[data-testid="gallery-day"]', {
+      timeout: 60000,
+    });
     metrics.contentLoadTime = Date.now() - startTime;
     metrics.photosLoaded = true;
     console.log(

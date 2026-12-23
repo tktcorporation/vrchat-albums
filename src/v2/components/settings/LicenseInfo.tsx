@@ -1,78 +1,65 @@
-import { memo } from 'react';
+import { ChevronRight } from 'lucide-react';
+import { useState } from 'react';
 
 import licenseJsonFile from '@/assets/licenses.json';
 
-import { TEXT_COLOR, TYPOGRAPHY } from '../../constants/ui';
 import { useI18n } from '../../i18n/store';
-import { SettingsSection } from './common';
+import { SettingsGroup } from './common';
 
 interface LibraryMetadata {
-  name: string;
   licenses: string;
   repository?: string;
-  publisher?: string;
-  email?: string;
-  url?: string;
-  path: string;
-  licenseFile?: string;
 }
 
-/**
- * 使用している OSS ライブラリのライセンス一覧を表示する設定項目。
- * SettingsModal の「ライセンス」タブで利用される。
- */
-const LicenseInfo = memo(() => {
+const libraries = Object.entries(
+  licenseJsonFile as Record<string, LibraryMetadata>,
+);
+
+/** 使っている OSS のライセンス一覧。数が多いため、開いたときだけ描く。 */
+const LicenseInfo = () => {
   const { t } = useI18n();
-
-  const licenseFileRawData = licenseJsonFile as Record<
-    string,
-    Omit<LibraryMetadata, 'name'>
-  >;
-
-  const libraries = Object.keys(licenseFileRawData).map((key) => ({
-    ...licenseFileRawData[key],
-    name: key,
-  }));
+  const [isOpen, setIsOpen] = useState(false);
 
   return (
-    <SettingsSection title={t('settings.info.licenses.title')}>
-      <ul>
-        {libraries.map((lib) => (
-          <li key={lib.path} className="py-4 space-y-1">
-            <div className="flex items-center justify-between gap-4">
-              <span
-                className={`${TYPOGRAPHY.body.emphasis} ${TEXT_COLOR.primary} truncate`}
-              >
-                {lib.name}
-              </span>
-              <span
-                className={`${TYPOGRAPHY.body.small} ${TEXT_COLOR.muted} flex-shrink-0`}
-              >
-                {lib.licenses}
-              </span>
-            </div>
-            {lib.repository && (
-              <div
-                className={`flex items-center justify-between gap-4 ${TYPOGRAPHY.body.small}`}
-              >
-                <span className={TEXT_COLOR.secondary}>Repository</span>
+    <SettingsGroup className="overflow-hidden">
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen((open) => !open)}
+        className="group/licenses flex h-14 w-full items-center justify-between px-4 text-left text-sm transition-colors duration-150 hover:bg-foreground/4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      >
+        {t('settings.info.licenses')}
+        <ChevronRight
+          aria-hidden
+          className="size-4 text-muted-foreground transition-transform duration-150 group-aria-expanded/licenses:rotate-90"
+        />
+      </button>
+      {isOpen && (
+        <ul className="px-4 py-2 text-xs">
+          {libraries.map(([name, { licenses, repository }]) => (
+            <li
+              key={name}
+              className="flex items-baseline justify-between gap-4 py-1"
+            >
+              {repository ? (
                 <a
-                  href={lib.repository}
+                  href={repository}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-primary hover:text-primary/80 truncate"
+                  className="truncate underline-offset-2 hover:underline"
                 >
-                  {lib.repository}
+                  {name}
                 </a>
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
-    </SettingsSection>
+              ) : (
+                <span className="truncate">{name}</span>
+              )}
+              <span className="shrink-0 text-muted-foreground">{licenses}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </SettingsGroup>
   );
-});
-
-LicenseInfo.displayName = 'LicenseInfo';
+};
 
 export default LicenseInfo;

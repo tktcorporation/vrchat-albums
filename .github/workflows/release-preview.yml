@@ -1,15 +1,15 @@
 name: Release Preview Build
 
-# changesets が作るリリース PR（changeset-release/main）に `preview` ラベルが付いている間、
-# その PR の head を 3 OS でビルドし、Actions の artifact に置いてダウンロードのリンクを PR にコメントする。
-# ラベルを付けた時点と、main への merge でリリース PR が更新されるたびに作り直す。
+# PR に `preview` ラベルが付いている間、その PR の head を 3 OS でビルドし、
+# Actions の artifact に置いてダウンロードのリンクを PR にコメントする。
+# ラベルを付けた時点と、PR が更新されるたびに作り直す。
+# リリース PR（changesets が作る changeset-release/main）のほか、見た目の変更などを merge の前に実機で試したい PR でも使う。
+# ビルドは PR のコードを実行するので、このリポジトリのブランチから出た PR だけを対象にする。
 # ラベルが無いリリース PR には、ラベルで試用ビルドを作れることを同じコメントで知らせる。
 # GitHub Release には何も上げない（--publish never）ので、配布中の版と自動アップデートの経路に触れない。
 on:
   pull_request:
     types: [opened, labeled, unlabeled, synchronize, reopened, closed]
-    branches:
-      - main
 
 permissions:
   contents: read
@@ -59,7 +59,7 @@ jobs:
             echo
             echo "リリース前に手元で試すときは、この PR に \`preview\` ラベルを付けてください。Windows・macOS・Linux 向けにビルドし、このコメントをビルドの結果とダウンロードのリンクに書き換えます。ビルドには数十分かかります。ラベルを付けている間は、この PR が更新されるたびに作り直します。"
             echo
-            echo "試用版は本番版と同じアプリとして入り、設定とデータベースを共有します。リリース候補のデータベースの変更は入れた時点で適用され、本番版に戻しても元に戻りません。詳しくは [CONTRIBUTING.md](https://github.com/${REPO}/blob/main/CONTRIBUTING.md) の「リリース前の動作確認」を見てください。"
+            echo "試用版は本番版と同じアプリとして入り、設定とデータベースを共有します。リリース候補のデータベースの変更は入れた時点で適用され、本番版に戻しても元に戻りません。詳しくは [CONTRIBUTING.md](https://github.com/${REPO}/blob/main/CONTRIBUTING.md) の「リリース前・マージ前の動作確認」を見てください。"
           } > body.md
 
           gh api --method POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -F body=@body.md > /dev/null
@@ -67,7 +67,6 @@ jobs:
   vars:
     if: >-
       github.event.action != 'closed' &&
-      github.event.pull_request.head.ref == 'changeset-release/main' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       contains(github.event.pull_request.labels.*.name, 'preview') &&
       ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'preview')
@@ -87,10 +86,18 @@ jobs:
       # semver の prerelease（0.30.0-beta.N < 0.30.0）にして、本番が出たら更新されるようにする。
       # 識別子は beta にする。electron-updater は prerelease の版を動かしているとき、識別子をチャンネルとして扱い、
       # alpha と beta 以外のチャンネルでは同じ識別子のタグしか探さないので、本番のタグ vX.Y.Z を拾わなくなる。
+      #
+      # リリース PR 以外の package.json は配布中の版（例: 0.32.0）のままなので、その beta は本番より古い版とみなされ、
+      # 入れた直後の自動アップデートで試したい内容が消える。次の minor の beta（0.33.0-beta.N）にして、その minor が出るまで残す。
       - name: Compute preview version
         id: version
+        env:
+          IS_RELEASE_PR: ${{ github.event.pull_request.head.ref == 'changeset-release/main' }}
         run: |
-          base=$(node -p "require('./package.json').version")
+          base=$(node -p "
+            const [major, minor, patch] = require('./package.json').version.split('.').map(Number);
+            process.env.IS_RELEASE_PR === 'true' ? [major, minor, patch].join('.') : [major, minor + 1, 0].join('.')
+          ")
           echo "version=${base}-beta.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
 
   build:
@@ -203,7 +210,9 @@ jobs:
             echo "$marker"
             echo "## Preview build: \`${PREVIEW_VERSION}\`"
             echo
-            echo "このリリース PR の head（${HEAD_SHA:0:8}）をビルドしました。成果物は zip で、ダウンロードには GitHub へのログインが必要です。14 日後に消えます。"
+            echo "この PR の head（${HEAD_SHA:0:8}）をビルドしました。成果物は zip で、ダウンロードには GitHub へのログインが必要です。14 日後に消えます。"
+            echo
+            echo "試用版は本番版と同じアプリとして入り、設定とデータベースを共有します。"
             echo
             if [[ "$BUILD_RESULT" != "success" ]]; then
               echo "> [!WARNING]"

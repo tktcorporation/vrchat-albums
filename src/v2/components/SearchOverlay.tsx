@@ -5,7 +5,6 @@ import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { trpcReact } from '@/trpc';
 
-import { ICON_SIZE } from '../constants/ui';
 import { useI18n } from '../i18n/store';
 
 interface SearchOverlayProps {
@@ -235,13 +234,13 @@ const SearchOverlay = memo(
 
     return (
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/10 dark:bg-black/30" />
+        <Dialog.Overlay className="fixed inset-0 z-50 ui-scrim animate-in fade-in-0 duration-150 motion-reduce:animate-none" />
         <Dialog.Content
           onOpenAutoFocus={(e) => {
             e.preventDefault();
             inputRef.current?.focus();
           }}
-          className="fixed top-4 inset-x-4 z-50 max-w-2xl mx-auto album-glass rounded-2xl font-visit [&_svg]:stroke-[1.6]"
+          className="fixed top-[12vh] inset-x-4 z-50 mx-auto max-w-xl album-glass shadow-dialog rounded-dialog font-visit outline-none animate-in fade-in-0 zoom-in-97 duration-150 motion-reduce:animate-none [&_svg]:stroke-[1.6]"
           aria-describedby={undefined}
           onEscapeKeyDown={(event) => {
             if (event.isComposing || event.keyCode === 229)
@@ -253,10 +252,8 @@ const SearchOverlay = memo(
           </Dialog.Title>
           <div role="search">
             {/* 検索入力部分 */}
-            <div className="flex items-center h-12 px-4">
-              <Search
-                className={`${ICON_SIZE.md.class} text-muted-foreground mr-3 flex-shrink-0`}
-              />
+            <div className="flex items-center h-14 px-5">
+              <Search className="size-5 text-muted-foreground mr-3 flex-shrink-0" />
               <input
                 ref={inputRef}
                 type="text"
@@ -284,12 +281,10 @@ const SearchOverlay = memo(
                     setHighlightedIndex(0);
                     inputRef.current?.focus();
                   }}
-                  className="ml-3 p-1.5 hover:bg-muted/50 rounded-lg transition-colors duration-150"
+                  className="ml-3 rounded-full p-1.5 transition-colors duration-150 hover:bg-foreground/8 focus-visible:outline-2 focus-visible:outline-ring"
                   aria-label={t('common.search.clearInput')}
                 >
-                  <X
-                    className={`${ICON_SIZE.sm.class} text-muted-foreground`}
-                  />
+                  <X className="size-4 text-muted-foreground" />
                 </button>
               )}
             </div>
@@ -302,9 +297,9 @@ const SearchOverlay = memo(
               {status()}
             </div>
             {expanded && (
-              <div className="max-h-[min(20rem,calc(100dvh-8rem))] overflow-y-auto scrollbar-hide p-2">
+              <div className="max-h-[min(20rem,calc(100dvh-8rem))] overflow-y-auto scrollbar-hide px-2 pb-2">
                 {!debouncedQuery && (
-                  <div className="px-3 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                  <div className="px-3 pt-1 pb-1.5 text-xs text-muted-foreground">
                     {t('common.search.frequentItems')}
                   </div>
                 )}
@@ -317,7 +312,7 @@ const SearchOverlay = memo(
                     <div
                       key={suggestion.id}
                       id={listId + suggestion.id}
-                      className="flex items-center px-3 py-2 text-sm rounded-control cursor-pointer transition-colors duration-150 motion-reduce:transition-none aria-selected:bg-accent aria-selected:text-accent-foreground forced-colors:aria-selected:outline-2 forced-colors:aria-selected:-outline-offset-2"
+                      className="flex h-10 cursor-pointer items-center rounded-control px-3 text-sm aria-selected:bg-foreground/7 forced-colors:aria-selected:outline-2 forced-colors:aria-selected:-outline-offset-2"
                       onClick={() => handleSelect(suggestion)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
@@ -331,13 +326,9 @@ const SearchOverlay = memo(
                       tabIndex={-1}
                     >
                       {suggestion.type === 'world' ? (
-                        <Globe
-                          className={`${ICON_SIZE.sm.class} mr-3 text-muted-foreground`}
-                        />
+                        <Globe className="size-4 mr-3 text-muted-foreground" />
                       ) : (
-                        <User
-                          className={`${ICON_SIZE.sm.class} mr-3 text-muted-foreground`}
-                        />
+                        <User className="size-4 mr-3 text-muted-foreground" />
                       )}
                       <span className="min-w-0 flex-1 truncate font-medium text-foreground">
                         {suggestion.label}
@@ -366,7 +357,7 @@ const SearchOverlay = memo(
                   variant="ghost"
                   size="sm"
                   onClick={handleSearch}
-                  className="w-full justify-start gap-3 rounded-lg text-foreground"
+                  className="w-full justify-start gap-3 text-foreground"
                 >
                   <Search
                     aria-hidden

@@ -66,11 +66,10 @@ const PhotoGallery = memo((props: PhotoGalleryProps) => {
     trpcReact.electronUtil.copyMultipleImagePaths.useMutation({
       onSuccess: (_, variables) => {
         const count = variables.length;
-        const _isWindows = navigator.platform.includes('Win');
 
         if (count > 1) {
           toast({
-            title: `${count}枚の写真をコピーしました`,
+            title: t('gallery.copiedCount').replace('{count}', String(count)),
             variant: 'default',
           });
         } else {
@@ -83,7 +82,7 @@ const PhotoGallery = memo((props: PhotoGalleryProps) => {
       onError: (error) => {
         console.error('Failed to copy multiple images to clipboard:', error);
         toast({
-          title: '写真のコピーに失敗しました',
+          title: t('gallery.copyFailed'),
           variant: 'destructive',
         });
       },

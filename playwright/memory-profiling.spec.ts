@@ -461,7 +461,7 @@ test.describe('初回起動時のメモリプロファイリング', () => {
     try {
       // メインコンテンツまたはエラーを待つ
       await page.waitForSelector(
-        '[data-testid="location-group-header"], .photo-card, [data-testid="error-message"]',
+        '[data-testid="gallery-day"], [data-testid="error-message"]',
         { timeout: initTimeout },
       );
       console.log(

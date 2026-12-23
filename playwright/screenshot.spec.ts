@@ -143,7 +143,7 @@ const screenshot = async (page: Page, title: string, suffix: string) => {
 };
 
 /**
- * 設定モーダルを開いてパス設定タブのスクショを撮り、モーダルを閉じる。
+ * 設定モーダルを開いて表示タブとフォルダタブのスクショを撮り、モーダルを閉じる。
  * JA ロケール前提 (AppHeader の aria-label が t('common.settings') で "設定")。
  * モーダル内スコープ ([role="dialog"]) でセレクタを限定することで、
  * セットアップ画面の同名セレクタとの誤マッチを防ぐ。
@@ -153,6 +153,12 @@ const captureSettingsPaths = async (page: Page, title: string) => {
     timeout: 5000,
   });
   await settingsButton.click();
+  await page.waitForSelector('[role="dialog"] nav button', { timeout: 5000 });
+  await page.waitForTimeout(300);
+  await screenshot(page, title, 'settings-display');
+  await page
+    .locator('[role="dialog"] nav button', { hasText: 'フォルダ' })
+    .click();
   // Radix Dialog のフェードイン完了とパス設定要素の表示を待つ
   const dialogPhotoInput =
     '[role="dialog"] [aria-label="input-写真ディレクトリ"]';
@@ -244,10 +250,9 @@ test('各画面でスクショ', async () => {
   // 同意すると読み込みが始まり、終わると初期セットアップ画面かギャラリーが出る
   console.log('Waiting for setup or main screen...');
   await page
-    .waitForSelector(
-      'input[type="text"], [data-testid="location-group-header"], .photo-card',
-      { timeout: 30_000 },
-    )
+    .waitForSelector('input[type="text"], [data-testid="gallery-day"]', {
+      timeout: 30_000,
+    })
     .catch(() => {
       console.log('Neither setup nor main screen appeared within the timeout');
     });
@@ -261,9 +266,7 @@ test('各画面でスクショ', async () => {
   } else {
     // メイン画面の可能性
     const hasMainContent =
-      (await page
-        .locator('[data-testid="location-group-header"], .photo-card')
-        .count()) > 0;
+      (await page.locator('[data-testid="gallery-day"]').count()) > 0;
     if (hasMainContent) {
       console.log('Main screen already loaded, skipping setup');
       await screenshot(page, title, 'main-already-loaded');
@@ -344,12 +347,11 @@ test('各画面でスクショ', async () => {
     console.log('Error:', error);
   }
 
-  // データ処理完了まで待機（LocationGroupHeaderが表示されるまで）
-  // LocationGroupHeaderまたは写真が表示されるまで待つ
+  // データ処理完了まで待機（一覧に 1 日分の区画が表示されるまで）
   try {
     console.log('Waiting for main content to load...');
     await page.waitForSelector(
-      '[data-testid="location-group-header"], .photo-card',
+      '[data-testid="gallery-day"]',
       { timeout: 30000 }, // タイムアウトを延長
     );
     await screenshot(page, title, 'logs-loaded');
@@ -395,6 +397,7 @@ test('各画面でスクショ', async () => {
     'setup',
     'logs-loaded',
     'finalized',
+    'settings-display',
     'settings-paths',
   ];
 

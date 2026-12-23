@@ -68,7 +68,7 @@ describe('DataExport', () => {
     const recent3MonthsButton = screen.getByRole('button', {
       name: '過去3ヶ月',
     });
-    const customButton = screen.getByRole('button', { name: 'カスタム期間' });
+    const customButton = screen.getByRole('button', { name: '期間を選ぶ' });
 
     // ボタンが存在することを確認
     expect(allTimeButton).toBeDefined();
@@ -87,7 +87,7 @@ describe('DataExport', () => {
   it('カスタム期間を選択すると日付入力が表示される', async () => {
     render(<DataExport />, { wrapper: createWrapper() });
 
-    const customButton = screen.getByRole('button', { name: 'カスタム期間' });
+    const customButton = screen.getByRole('button', { name: '期間を選ぶ' });
     fireEvent.click(customButton);
 
     const startDateInput = screen.getByLabelText(/開始日/);
@@ -101,7 +101,7 @@ describe('DataExport', () => {
     render(<DataExport />, { wrapper: createWrapper() });
 
     const exportButton = screen.getByRole('button', {
-      name: 'エクスポート開始',
+      name: '書き出す',
     });
     expect((exportButton as HTMLButtonElement).disabled).toBe(false);
   });
@@ -110,12 +110,12 @@ describe('DataExport', () => {
     render(<DataExport />, { wrapper: createWrapper() });
 
     // カスタム期間を選択
-    const customButton = screen.getByRole('button', { name: 'カスタム期間' });
+    const customButton = screen.getByRole('button', { name: '期間を選ぶ' });
     fireEvent.click(customButton);
 
     // 日付が未入力のまま
     const exportButton = screen.getByRole('button', {
-      name: 'エクスポート開始',
+      name: '書き出す',
     });
     expect((exportButton as HTMLButtonElement).disabled).toBe(true);
   });
@@ -126,7 +126,7 @@ describe('DataExport', () => {
     // useEffect完了を待つ - outputPathが設定されるまで待機
     await waitFor(
       () => {
-        const outputPathInput = screen.getByLabelText(/出力先ディレクトリ/);
+        const outputPathInput = screen.getByLabelText(/出力先/);
         expect((outputPathInput as HTMLInputElement).value).toBe(
           '/home/user/Downloads',
         );
@@ -135,7 +135,7 @@ describe('DataExport', () => {
     );
 
     const exportButton = screen.getByRole('button', {
-      name: 'エクスポート開始',
+      name: '書き出す',
     });
     fireEvent.click(exportButton);
 
@@ -154,7 +154,7 @@ describe('DataExport', () => {
     // useEffectの完了を待つ - outputPathが設定されるまで待機
     await waitFor(
       () => {
-        const outputPathInput = screen.getByLabelText(/出力先ディレクトリ/);
+        const outputPathInput = screen.getByLabelText(/出力先/);
         expect((outputPathInput as HTMLInputElement).value).toBe(
           '/home/user/Downloads',
         );
@@ -163,7 +163,7 @@ describe('DataExport', () => {
     );
 
     // カスタム期間を選択
-    const customButton = screen.getByRole('button', { name: 'カスタム期間' });
+    const customButton = screen.getByRole('button', { name: '期間を選ぶ' });
     fireEvent.click(customButton);
 
     // 特定の日付を設定
@@ -174,7 +174,7 @@ describe('DataExport', () => {
     fireEvent.change(endDateInput, { target: { value: '2023-10-09' } });
 
     const exportButton = screen.getByRole('button', {
-      name: 'エクスポート開始',
+      name: '書き出す',
     });
     fireEvent.click(exportButton);
 
@@ -195,7 +195,7 @@ describe('DataExport', () => {
     // useEffectの完了を待つ - outputPathが設定されるまで待機
     await waitFor(
       () => {
-        const outputPathInput = screen.getByLabelText(/出力先ディレクトリ/);
+        const outputPathInput = screen.getByLabelText(/出力先/);
         expect((outputPathInput as HTMLInputElement).value).toBe(
           '/home/user/Downloads',
         );
@@ -204,7 +204,7 @@ describe('DataExport', () => {
     );
 
     // カスタム期間を選択
-    const customButton = screen.getByRole('button', { name: 'カスタム期間' });
+    const customButton = screen.getByRole('button', { name: '期間を選ぶ' });
     fireEvent.click(customButton);
 
     // 無効な日付範囲を設定
@@ -215,14 +215,13 @@ describe('DataExport', () => {
     fireEvent.change(endDateInput, { target: { value: '2023-10-08' } });
 
     const exportButton = screen.getByRole('button', {
-      name: 'エクスポート開始',
+      name: '書き出す',
     });
     fireEvent.click(exportButton);
 
     await waitFor(() => {
       expect(mockToast).toHaveBeenCalledWith({
-        title: '入力エラー',
-        description: '開始日は終了日より前の日付を指定してください',
+        title: '開始日は終了日より前にしてください',
         variant: 'destructive',
       });
     });
@@ -234,7 +233,7 @@ describe('DataExport', () => {
     render(<DataExport />, { wrapper: createWrapper() });
 
     // まずカスタム期間を選択
-    const customButton = screen.getByRole('button', { name: 'カスタム期間' });
+    const customButton = screen.getByRole('button', { name: '期間を選ぶ' });
     fireEvent.click(customButton);
 
     // 日付入力が表示されることを確認
@@ -254,7 +253,7 @@ describe('DataExport', () => {
     // useEffect完了を待つ - outputPathが設定されるまで待機
     await waitFor(
       () => {
-        const outputPathInput = screen.getByLabelText(/出力先ディレクトリ/);
+        const outputPathInput = screen.getByLabelText(/出力先/);
         expect((outputPathInput as HTMLInputElement).value).toBe(
           '/home/user/Downloads',
         );
@@ -269,7 +268,7 @@ describe('DataExport', () => {
     fireEvent.click(recent3MonthsButton);
 
     const exportButton = screen.getByRole('button', {
-      name: 'エクスポート開始',
+      name: '書き出す',
     });
     fireEvent.click(exportButton);
 

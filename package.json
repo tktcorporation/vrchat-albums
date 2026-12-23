@@ -62,7 +62,7 @@
     "lint:ts-pattern": "tsx scripts/lint-ts-pattern.ts",
     "lint:logger-level": "tsx scripts/lint-logger-level.ts",
     "lint:native-hoist": "tsx scripts/lint-native-hoist.ts",
-    "lint:ast-grep": "ast-grep scan --warning",
+    "lint:ast-grep": "ast-grep scan",
     "lint:oxlint": "oxlint",
     "lint:fmt-check": "oxfmt --check .",
     "lint:type-check": "run-p lint:type-check:electron lint:type-check:src",
@@ -80,7 +80,6 @@
     "lint:db-migrations": "tsx scripts/check-db-migrations.ts"
   },
   "dependencies": {
-    "@chenglou/pretext": "^1.0.0",
     "@napi-rs/image": "^1.16.0",
     "@radix-ui/react-checkbox": "1.4.1",
     "@radix-ui/react-context-menu": "~2.4.1",

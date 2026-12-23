@@ -4,16 +4,29 @@
 /* Load JS config for compatibility */
 @config "../tailwind.config.js";
 
-/* 操作部品の共通尺度。写真の配置は layoutConstants.ts が管理する。 */
+/*
+ * 角丸・影・寸法の唯一の定義。画面側はこの名前（rounded-control、shadow-float など）だけを使い、
+ * 生の値や Tailwind の既定の段階を書かない（rules/ast-grep/no-raw-surface-style.yml が検査する）。
+ * 写真の配置は layoutConstants.ts が管理する。
+ */
 @theme static {
   --spacing-control: 2.5rem;
   --spacing-compact: 2.25rem;
   --spacing-tool: 2rem;
   --spacing-inset: 0.875rem;
+  --radius-media: 0.25rem;
+  --radius-item: 0.5rem;
   --radius-control: 0.625rem;
   --radius-panel: 0.875rem;
-  --radius-dialog: 1.125rem;
-  --shadow-lift: 0 1px 4px rgb(0 0 0 / 10%);
+  --radius-dialog: 1.25rem;
+  /* 浮きの段階: 面の上のつまみ < メニューと通知 < ダイアログ。輪郭の細い線を影に含める。 */
+  --shadow-lift: 0 0 0 0.5px rgb(0 0 0 / 6%), 0 1px 3px rgb(0 0 0 / 12%);
+  --shadow-float:
+    0 0 0 1px hsl(var(--edge)), 0 2px 6px -1px rgb(0 0 0 / 8%),
+    0 12px 32px -8px rgb(0 0 0 / 20%);
+  --shadow-dialog:
+    0 0 0 1px hsl(var(--edge)), 0 8px 24px -8px rgb(0 0 0 / 14%),
+    0 32px 80px -16px rgb(0 0 0 / 34%);
 }
 
 @layer components {
@@ -27,17 +40,32 @@
   .ui-control > svg {
     stroke-width: 1.6;
   }
+  /* 枠線の代わりに薄い面で欄を示し、入力中だけ白い面と輪で浮かせる。 */
   .ui-field {
-    @apply flex min-w-0 w-full rounded-control bg-muted px-inset py-2 placeholder:text-muted-foreground forced-colors:border;
+    @apply flex min-w-0 w-full rounded-control bg-foreground/5 px-inset py-2 placeholder:text-muted-foreground forced-colors:border;
+    transition-property: background-color, box-shadow;
   }
-  .ui-field:enabled:not(:read-only, [aria-invalid='true']):hover {
-    @apply bg-accent;
+  .ui-field:enabled:not(:read-only, :focus, [aria-invalid='true']):hover {
+    @apply bg-foreground/8;
+  }
+  .ui-field:focus-visible {
+    @apply bg-surface-elevated;
+    outline-offset: -1px;
+    box-shadow: 0 0 0 4px hsl(var(--ring) / 16%);
   }
   .ui-field[aria-invalid='true'] {
     @apply bg-destructive/10;
   }
   .ui-field[aria-invalid='true']:focus-visible {
     outline-color: hsl(var(--destructive));
+    box-shadow: 0 0 0 4px hsl(var(--destructive) / 16%);
+  }
+  .ui-scrim {
+    background: hsl(var(--scrim));
+  }
+  /* 一覧やメニューの中の、押せる 1 行。 */
+  .ui-row {
+    @apply flex items-center rounded-item px-2.5 py-2 text-sm outline-none transition-colors duration-100 motion-reduce:transition-none;
   }
 }
 
@@ -53,31 +81,35 @@
 
 @layer base {
   :root {
-    --album-toolbar-height: 48px;
+    --album-toolbar-height: 52px;
     --background: 0 0% 100%;
-    --foreground: 220 10% 14%;
-    --muted: 216 22% 96%;
-    --muted-foreground: 216 9% 37%;
-    --border: 216 14% 89%;
-    --input: 216 10% 55%;
-    --accent: 216 20% 92%;
+    --foreground: 240 6% 10%;
+    --muted: 240 5% 96%;
+    --muted-foreground: 240 4% 42%;
+    --border: 240 6% 90%;
+    --stage: 240 7% 6%;
+    --input: 240 5% 80%;
+    --accent: 240 5% 93%;
     --density-base: 0 0% 100%;
     --surface-sunken: var(--muted);
     --surface-elevated: 0 0% 100%;
     --card: var(--surface-elevated);
     --popover: var(--surface-elevated);
     --secondary: var(--muted);
-    --secondary-muted: var(--muted);
     --card-foreground: var(--foreground);
     --popover-foreground: var(--foreground);
     --secondary-foreground: var(--foreground);
     --accent-foreground: var(--foreground);
-    --radius: 0.625rem;
+    --edge: 240 6% 10% / 7%;
+    --scrim: 240 6% 10% / 32%;
 
-    /* 塗りには黒文字。白地の細いフォーカス線には濃いオレンジを使う。 */
+    /*
+     * primary は「選んだ・オンにした・進んでいる」を示す差し色で、確定ボタンの塗りには使わない。
+     * 塗りには黒文字、白地の細い線には濃い ring を使う。
+     */
     --primary: 32 95% 52%;
     --primary-foreground: 0 0% 0%;
-    --ring: 26 88% 36%;
+    --ring: 26 90% 44%;
     --destructive: 0 72% 45%;
     --destructive-foreground: 0 0% 100%;
     --success: 142 72% 30%;
@@ -86,26 +118,24 @@
     --warning-foreground: 38 92% 20%;
     --info: 200 98% 30%;
     --info-foreground: 0 0% 100%;
-
-    /* 既存のコンポーネント向けの別名 */
-    --glass-bg: var(--card);
-    --glass-border: var(--border);
-    --glass-shadow: 0 4px 16px rgb(0 0 0 / 8%);
   }
 
   .dark {
-    --background: 220 7% 10%;
-    --foreground: 216 12% 94%;
-    --muted: 220 7% 19%;
-    --muted-foreground: 216 9% 73%;
-    --border: 220 6% 25%;
-    --input: 220 7% 53%;
-    --accent: 220 7% 24%;
-    --density-base: 30 6% 46%;
-    --surface-sunken: 220 7% 8%;
-    --surface-elevated: 220 7% 15%;
-    --primary: 32 95% 55%;
-    --primary-foreground: 220 27% 8%;
+    --background: 240 4% 8%;
+    --foreground: 240 5% 95%;
+    --muted: 240 4% 16%;
+    --muted-foreground: 240 4% 66%;
+    --border: 240 4% 20%;
+    --stage: 240 7% 6%;
+    --input: 240 4% 32%;
+    --accent: 240 4% 21%;
+    --density-base: 240 4% 44%;
+    --surface-sunken: 240 4% 6%;
+    --surface-elevated: 240 4% 13%;
+    --edge: 0 0% 100% / 9%;
+    --scrim: 240 6% 3% / 62%;
+    --primary: 32 95% 56%;
+    --primary-foreground: 240 6% 8%;
     --ring: var(--primary);
     --destructive: 0 80% 70%;
     --destructive-foreground: 0 0% 8%;
@@ -115,7 +145,6 @@
     --warning-foreground: 38 88% 10%;
     --info: 200 90% 60%;
     --info-foreground: 200 90% 10%;
-    --glass-shadow: 0 4px 16px rgb(0 0 0 / 25%);
   }
 }
 
@@ -158,7 +187,7 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    @apply bg-gray-300 dark:bg-gray-700 rounded-full border-2 border-solid border-transparent bg-clip-padding hover:bg-gray-400 dark:hover:bg-gray-600 transition-colors;
+    @apply bg-foreground/20 rounded-full border-2 border-solid border-transparent bg-clip-padding hover:bg-foreground/35 transition-colors;
   }
 
   /* Firefox */
@@ -197,29 +226,6 @@
   }
 }
 
-/* Modal specific scrollbar styles */
-.modal-content::-webkit-scrollbar {
-  width: 8px;
-}
-
-.modal-content::-webkit-scrollbar-track {
-  @apply bg-transparent;
-}
-
-.modal-content::-webkit-scrollbar-thumb {
-  @apply bg-gray-300/80 dark:bg-gray-700/80 rounded-full hover:bg-gray-400 dark:hover:bg-gray-600;
-}
-
-/* 既存のクラス名を維持しつつ、写真の色が下から透けない面に統一する。 */
-@layer utilities {
-  .glass,
-  .glass-card,
-  .minimal-header,
-  .glass-panel {
-    background: hsl(var(--card));
-  }
-}
-
 /* スクロール面だけを操作バーの後ろまで伸ばす。先頭の写真とフォーカスはバーの下に置く。 */
 [data-under-toolbar] {
   margin-top: calc(-1 * var(--album-toolbar-height));
@@ -243,18 +249,127 @@
 
 .album-glass {
   background: hsl(var(--popover));
-  box-shadow: var(--glass-shadow);
+  box-shadow: var(--shadow-float);
 }
 
 @supports (backdrop-filter: blur(1px)) {
   @media not (prefers-reduced-transparency: reduce) {
     .album-toolbar::before {
-      background: hsl(var(--background) / 78%);
-      backdrop-filter: blur(20px) saturate(135%);
+      background: hsl(var(--background) / 80%);
+      backdrop-filter: blur(24px) saturate(160%);
     }
     .album-glass {
-      background: hsl(var(--popover) / 88%);
-      backdrop-filter: blur(28px) saturate(125%);
+      background: hsl(var(--popover) / 84%);
+      backdrop-filter: blur(32px) saturate(160%);
     }
   }
+}
+
+/* 枠の無い窓を動かせる場所と、その中で押せる場所 */
+.window-drag {
+  -webkit-app-region: drag;
+}
+.window-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* 写真が長い日も、左の訪問の一覧を操作バーのすぐ下に残す。基準はスクロール面の padding の内側になる。 */
+.gallery-sticky {
+  top: 0;
+}
+
+/* 画像が届くまで、ワールドごとに決まった色の面を見せる。 */
+.world-image {
+  background: hsl(var(--world-hue, 240) 22% 84%);
+}
+.dark .world-image {
+  background: hsl(var(--world-hue, 240) 18% 24%);
+}
+
+/*
+ * 斜めの切れ目は「写真ではなくワールドの絵」を示す印。写真の四角い格子と見分けられるようにする。
+ * 隣と重ねる幅は、切れ目の傾きから間隔 3px を引いた値。
+ */
+.slanted-group {
+  --slant: 20px;
+}
+.slanted-group > .slanted + .slanted,
+.slanted-group:not(:first-child) > .slanted:first-child {
+  margin-left: calc(3px - var(--slant));
+  clip-path: polygon(var(--slant) 0, 100% 0, 100% 100%, 0 100%);
+}
+ul.slanted-group:not(:first-child) > .slanted:first-child {
+  margin-left: 0;
+  clip-path: none;
+}
+
+/* 同じワールドの絵が写真の隣に続くとき、2 枚目の写真に見えないようにぼかして消す。 */
+.world-fade {
+  mask-image: linear-gradient(to right, rgb(0 0 0 / 55%), transparent 92%);
+}
+.world-fade > * {
+  filter: blur(26px) saturate(1.15);
+  scale: 1.25;
+}
+
+/* 明るい絵の上でも白い文字が読めるようにする。 */
+.photo-caption {
+  color: white;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 40%);
+  background-image: linear-gradient(transparent 12%, rgb(0 0 0 / 68%));
+}
+.photo-overlay-control {
+  background: rgb(0 0 0 / 38%);
+  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 85%);
+  backdrop-filter: blur(8px);
+}
+
+/* 訪問のカード。押した行を基準に開き、画面の端では反対側へ回す。 */
+.visit-card {
+  position-area: right span-bottom;
+  position-try-fallbacks: flip-block, flip-inline;
+  inset: auto;
+  margin: 0 10px;
+  opacity: 0;
+  translate: -4px 0;
+  transition:
+    opacity 140ms ease-out,
+    translate 140ms ease-out,
+    overlay 140ms allow-discrete,
+    display 140ms allow-discrete;
+}
+.visit-card[data-placement='below'] {
+  position-area: bottom span-right;
+  position-try-fallbacks: flip-inline, flip-block;
+  margin: 8px 0;
+  translate: 0 -4px;
+}
+.visit-card:popover-open {
+  opacity: 1;
+  translate: 0 0;
+}
+@starting-style {
+  .visit-card:popover-open {
+    opacity: 0;
+    translate: -4px 0;
+  }
+  .visit-card[data-placement='below']:popover-open {
+    translate: 0 -4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .visit-card {
+    transition: none;
+  }
+}
+
+/* 小さいサムネイルが先に出ても、元の写真が届いたときに大きさが変わらないようにする。 */
+.viewer-photo {
+  aspect-ratio: var(--photo-ratio);
+  max-width: 100%;
+  max-height: 100%;
+  height: min(100%, calc((100vw - 32px) / var(--photo-ratio)));
+}
+.viewer-photo-preview {
+  filter: blur(6px);
 }

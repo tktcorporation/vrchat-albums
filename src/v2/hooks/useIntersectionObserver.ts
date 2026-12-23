@@ -7,7 +7,7 @@ interface UseIntersectionObserverOptions {
 }
 
 /**
- * PhotoCard コンポーネントで遅延読み込み判定に利用されるフック。
+ * PhotoGallery の一覧で遅延読み込み判定に利用されるフック。
  * 指定要素がビューポートに入ったかどうかを返す。
  */
 export function useIntersectionObserver(

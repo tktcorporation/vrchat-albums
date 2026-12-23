@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { trpcReact } from '@/trpc';
 
+import { THUMBNAIL_WIDTH } from '../../../electron/constants/thumbnail';
 import { logger } from '../lib/logger';
 import { logTRPCFetchError } from '../lib/trpcErrorLogger';
 
@@ -239,7 +240,7 @@ class LRUCache<K, V> {
  *
  * ## 設計意図
  * このキャッシュは**意図的に**モジュールレベルで共有されている。
- * これにより、異なるコンポーネント（PhotoCard, PhotoGallery等）間で
+ * これにより、異なるコンポーネント（PhotoTile, PhotoViewer等）間で
  * サムネイルデータを再利用し、ネットワークリクエストを削減する。
  *
  * ## Hot Reload時の動作
@@ -353,7 +354,7 @@ export function useThumbnailCache(options: UseThumbnailCacheOptions = {}) {
       try {
         const result = await utils.vrchatPhoto.getBatchThumbnails.fetch({
           photoPaths: batchToFetch,
-          width: 256,
+          width: THUMBNAIL_WIDTH,
         });
 
         // 成功したサムネイルをキャッシュに保存 + イベント通知

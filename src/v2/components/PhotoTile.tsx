@@ -1,0 +1,167 @@
+import { Check } from 'lucide-react';
+import { memo, type ReactNode, useEffect, useRef, useState } from 'react';
+
+import { cn } from '@/components/lib/utils';
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from '@/components/ui/context-menu';
+import { trpcReact } from '@/trpc';
+
+import { useIntersectionObserver } from '../hooks/useIntersectionObserver';
+import { usePhotoActions } from '../hooks/usePhotoActions';
+import { useThumbnail } from '../hooks/useThumbnailCache';
+import { useI18n } from '../i18n/store';
+import { isPhotoLoaded, type Photo } from '../types/photo';
+
+interface PhotoTileProps {
+  photo: Photo;
+  width: number;
+  height: number;
+  /** 選択した順番（1 から）。未選択は 0。 */
+  selectionOrder: number;
+  selectedCount: number;
+  isMultiSelectMode: boolean;
+  onOpen: (photo: Photo) => void;
+  onToggleSelect: (photo: Photo) => void;
+  onCopySelected?: () => void;
+  dimmed?: boolean;
+  children?: ReactNode;
+}
+
+/** 一覧の写真 1 枚。押すとビューアを開き、左上の丸で複数選択に入る。 */
+export const PhotoTile = memo(
+  ({
+    photo,
+    width,
+    height,
+    selectionOrder,
+    selectedCount,
+    isMultiSelectMode,
+    onOpen,
+    onToggleSelect,
+    onCopySelected,
+    dimmed = false,
+    children,
+  }: PhotoTileProps) => {
+    const { t } = useI18n();
+    const tileRef = useRef<HTMLDivElement>(null);
+    const isNear = useIntersectionObserver(tileRef, {
+      threshold: 0,
+      rootMargin: '200px',
+    });
+    const actions = usePhotoActions(photo);
+    const path = actions.path ?? '';
+    const cached = useThumbnail(path, isNear && path !== '');
+    const { data } = trpcReact.vrchatPhoto.getVRChatPhotoItemData.useQuery(
+      path,
+      {
+        enabled: isNear && path !== '' && !cached,
+        staleTime: 1000 * 60 * 5,
+      },
+    );
+    const { mutate: validatePath } =
+      trpcReact.vrchatPhoto.validateVRChatPhotoPath.useMutation();
+    const isMissing = data?.error === 'InputFileIsMissing';
+    useEffect(() => {
+      if (isMissing && path) {
+        validatePath(path);
+      }
+    }, [isMissing, path, validatePath]);
+
+    const src = cached ?? data?.data ?? null;
+    const [loaded, setLoaded] = useState(false);
+    const isSelected = selectionOrder > 0;
+    const name = isPhotoLoaded(photo) ? photo.fileNameWithExt.value : photo.id;
+
+    return (
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <div
+            ref={tileRef}
+            data-testid="photo-tile"
+            className={cn(
+              'group/tile relative shrink-0 overflow-hidden rounded-media bg-muted transition-opacity duration-200 motion-reduce:transition-none',
+              dimmed && 'opacity-25',
+            )}
+            style={{ width, height }}
+          >
+            <button
+              type="button"
+              aria-label={name}
+              aria-pressed={isMultiSelectMode ? isSelected : undefined}
+              className="absolute inset-0 focus-visible:z-10 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring"
+              onClick={() =>
+                isMultiSelectMode ? onToggleSelect(photo) : onOpen(photo)
+              }
+            >
+              {src && (
+                <img
+                  src={src}
+                  alt=""
+                  draggable={false}
+                  decoding="async"
+                  onLoad={() => setLoaded(true)}
+                  className={cn(
+                    'size-full object-cover transition-[opacity,scale,border-radius] duration-200 motion-reduce:transition-none',
+                    loaded ? 'opacity-100' : 'opacity-0',
+                    isSelected && 'scale-90 rounded-item',
+                  )}
+                />
+              )}
+            </button>
+            <button
+              type="button"
+              aria-label={t('common.contextMenu.selectPhoto')}
+              aria-pressed={isSelected}
+              className={cn(
+                'absolute top-2 left-2 grid size-6 place-items-center rounded-full text-xs font-semibold transition-opacity duration-150 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring',
+                isSelected
+                  ? 'bg-primary text-primary-foreground'
+                  : 'photo-overlay-control text-transparent hover:text-white',
+                isMultiSelectMode || isSelected
+                  ? 'opacity-100'
+                  : 'opacity-0 group-hover/tile:opacity-100',
+              )}
+              onClick={() => onToggleSelect(photo)}
+            >
+              {isSelected ? (
+                selectionOrder
+              ) : (
+                <Check aria-hidden className="size-3.5" strokeWidth={3} />
+              )}
+            </button>
+            {children}
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem
+            disabled={!path}
+            onClick={() =>
+              selectedCount > 1 && onCopySelected
+                ? onCopySelected()
+                : actions.copy()
+            }
+          >
+            {selectedCount > 1
+              ? t('gallery.copySelected').replace(
+                  '{count}',
+                  String(selectedCount),
+                )
+              : t('common.contextMenu.copyPhotoData')}
+          </ContextMenuItem>
+          <ContextMenuItem disabled={!path} onClick={actions.openInPhotoApp}>
+            {t('common.contextMenu.openInPhotoApp')}
+          </ContextMenuItem>
+          <ContextMenuItem disabled={!path} onClick={actions.showInFolder}>
+            {t('common.contextMenu.showInExplorer')}
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
+    );
+  },
+);
+
+PhotoTile.displayName = 'PhotoTile';

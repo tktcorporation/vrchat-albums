@@ -3,15 +3,11 @@ import { memo } from 'react';
 import { Switch } from '@/components/ui/switch';
 import { trpcReact } from '@/trpc';
 
-import { SPACING } from '../../constants/ui';
 import { useToast } from '../../hooks/use-toast';
 import { useI18n } from '../../i18n/store';
-import { SettingsItem, SettingsSection } from './common';
+import { SettingsGroup, SettingsItem } from './common';
 
-/**
- * 自動起動やバックグラウンド処理の設定を行う画面。
- * SettingsModal 内のシステムタブから利用される。
- */
+/** 自動起動と、閉じている間の動作の設定 */
 const SystemSettings = memo(() => {
   const { t } = useI18n();
   const { toast } = useToast();
@@ -77,44 +73,38 @@ const SystemSettings = memo(() => {
     );
 
   return (
-    <SettingsSection title={t('settings.system.title')}>
-      <div className={SPACING.stack.relaxed}>
-        <SettingsItem
-          label={t('settings.system.startupLaunch')}
-          description={t('settings.system.startupDescription')}
+    <SettingsGroup>
+      <SettingsItem
+        label={t('settings.system.startupLaunch')}
+        disabled={isStartupLoading || isStartupUpdating}
+      >
+        <Switch
+          checked={startupLaunch ?? false}
+          onCheckedChange={setStartupLaunch}
           disabled={isStartupLoading || isStartupUpdating}
-        >
-          <Switch
-            checked={startupLaunch ?? false}
-            onCheckedChange={setStartupLaunch}
-            disabled={isStartupLoading || isStartupUpdating}
-            aria-label={t('settings.system.startupLaunch')}
-          />
-        </SettingsItem>
+          aria-label={t('settings.system.startupLaunch')}
+        />
+      </SettingsItem>
 
-        <SettingsItem
-          label={t('settings.system.backgroundUpdate')}
-          description={t('settings.system.backgroundDescription')}
-        >
-          <Switch
-            checked={backgroundUpdate ?? false}
-            onCheckedChange={setBackgroundUpdate}
-            aria-label={t('settings.system.backgroundUpdate')}
-          />
-        </SettingsItem>
+      <SettingsItem label={t('settings.system.backgroundUpdate')}>
+        <Switch
+          checked={backgroundUpdate ?? false}
+          onCheckedChange={setBackgroundUpdate}
+          aria-label={t('settings.system.backgroundUpdate')}
+        />
+      </SettingsItem>
 
-        <SettingsItem
-          label={t('settings.system.worldJoinImageGeneration')}
-          description={t('settings.system.worldJoinImageGenerationDescription')}
-        >
-          <Switch
-            checked={worldJoinImageGeneration ?? false}
-            onCheckedChange={setWorldJoinImageGeneration}
-            aria-label={t('settings.system.worldJoinImageGeneration')}
-          />
-        </SettingsItem>
-      </div>
-    </SettingsSection>
+      <SettingsItem
+        label={t('settings.system.worldJoinImageGeneration')}
+        description={t('settings.system.worldJoinImageGenerationDescription')}
+      >
+        <Switch
+          checked={worldJoinImageGeneration ?? false}
+          onCheckedChange={setWorldJoinImageGeneration}
+          aria-label={t('settings.system.worldJoinImageGeneration')}
+        />
+      </SettingsItem>
+    </SettingsGroup>
   );
 });
 

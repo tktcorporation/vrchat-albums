@@ -28,7 +28,7 @@ VRChat 写真をログファイルと自動関連付けする Electron デスク
 - 自動生成ファイルの変更禁止: `src/assets/licenses.json`, `pnpm-lock.yaml`, `CHANGELOG.md`
 - ESLint 使用禁止（oxlint + oxfmt 移行済み）
 - ログ同期の個別関数呼び出し禁止 → `useLogSync` / `syncLogs()` のみ (ADR-001)
-- 色の直接指定禁止 → セマンティックトークン使用 (`src/v2/constants/ui.ts`)
+- 色・角丸・影の直接指定禁止 → トークン使用 (`src/index.css`。`rules/ast-grep/no-raw-surface-style.yml` が検出)
 - try-catch 禁止 → Effect TS 使用 (ADR-002)
 - テキストハードコード禁止 → `t()` 関数経由
 - Main プロセスでの同期 CPU バウンドなネイティブ処理（画像レンダリング等）の直接実行禁止 → worker_threads 必須 (ADR-005)

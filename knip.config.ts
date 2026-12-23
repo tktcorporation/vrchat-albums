@@ -46,7 +46,6 @@ const config: KnipConfig = {
         // shadcn/ui の生成コンポーネント。未使用の variant も上流のまま保持する
         'src/components/ui/**',
         // Design token types - kept for future type safety
-        'src/v2/constants/ui.ts',
         // ziku でテンプレートから同期されるファイル（.ziku/ziku.jsonc の include）。
         // このリポジトリでは使わない経路（pnpm exec vp 等）を含み、ローカルで直しても次の同期で戻る
         'scripts/docs-lifecycle/**',

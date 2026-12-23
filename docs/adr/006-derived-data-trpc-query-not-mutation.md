@@ -2,7 +2,7 @@
 
 - **ステータス**: accepted
 - **日付**: 2026-09-12
-- **関連コード**: `electron/module/imageGenerator/imageGeneratorController.ts`, `src/v2/components/LocationGroupHeader/ShareDialog.tsx`
+- **関連コード**: `electron/module/imageGenerator/imageGeneratorController.ts`, `src/v2/components/Visit/ShareDialog.tsx`
 - **関連ルール**: なし（レビューで強制。`.mutation()` の呼び出しがサーバー側の状態変更を伴わないケースを機械的に検出するのは困難なため）
 
 ## コンテキスト

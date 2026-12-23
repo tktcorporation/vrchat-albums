@@ -1,6 +1,4 @@
-import { FileText, Shield } from 'lucide-react';
 import type React from 'react';
-import { useState } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
@@ -23,14 +21,10 @@ import { useI18n } from '../i18n/store';
  */
 const markdownComponents = {
   h2: ({ children }: { children?: React.ReactNode }) => (
-    <h2 className="text-base font-semibold text-foreground mt-6 mb-2">
-      {children}
-    </h2>
+    <h2 className="mt-6 mb-2 text-sm font-semibold">{children}</h2>
   ),
   h3: ({ children }: { children?: React.ReactNode }) => (
-    <h3 className="text-sm font-semibold text-foreground/90 mt-4 mb-2">
-      {children}
-    </h3>
+    <h3 className="mt-4 mb-1.5 text-sm font-medium">{children}</h3>
   ),
   p: ({ children }: { children?: React.ReactNode }) => (
     <p className="text-sm leading-relaxed text-muted-foreground mb-3">
@@ -69,28 +63,17 @@ export const TermsModal = ({
   canClose = true,
 }: TermsModalProps) => {
   const { t } = useI18n();
-  const [_accepted, setAccepted] = useState(false);
-
   const terms = jaTerms;
-
-  /**
-   * 利用規約への同意を記録し、親コンポーネントへ通知する。
-   * TermsModal 内部でのみ使用されるクリックハンドラ。
-   */
-  const handleAccept = () => {
-    setAccepted(true);
-    onAccept();
-  };
 
   return (
     <Dialog open={open} onOpenChange={canClose ? () => {} : undefined}>
       <DialogContent
         closeLabel={t('common.close')}
-        className="max-w-[800px] w-[calc(100svw-2rem)] gap-4 h-[80vh] grid-rows-[auto_minmax(0,1fr)_auto]"
+        className="h-[min(44rem,84vh)] w-[min(42rem,100svw-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0"
         showCloseButton={canClose}
       >
-        <DialogHeader>
-          <DialogTitle className="text-xl font-bold text-foreground">
+        <DialogHeader className="px-8 pt-7 pb-4">
+          <DialogTitle className="text-xl font-bold">
             {isUpdate ? t('terms.updateTitle') : t('terms.title')}
           </DialogTitle>
           <DialogDescription className="sr-only">
@@ -98,11 +81,10 @@ export const TermsModal = ({
           </DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="h-full pr-4">
-          <div className="space-y-8">
+        <ScrollArea className="h-full px-8">
+          <div className="space-y-8 pb-6">
             <section>
-              <h3 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-                <FileText className="h-5 w-5" />
+              <h3 className="mb-3 text-base font-semibold">
                 {terms.sections.termsOfService.title}
               </h3>
               <div className="space-y-2">
@@ -116,8 +98,7 @@ export const TermsModal = ({
             </section>
 
             <section>
-              <h3 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-                <Shield className="h-5 w-5" />
+              <h3 className="mb-3 text-base font-semibold">
                 {terms.sections.privacyPolicy.title}
               </h3>
               <div className="space-y-2">
@@ -132,8 +113,8 @@ export const TermsModal = ({
           </div>
         </ScrollArea>
 
-        <DialogFooter>
-          <Button onClick={handleAccept}>{t('terms.accept')}</Button>
+        <DialogFooter className="px-8 border-t py-5">
+          <Button onClick={onAccept}>{t('terms.accept')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

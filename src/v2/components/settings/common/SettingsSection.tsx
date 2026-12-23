@@ -1,65 +1,51 @@
 import type { ReactNode } from 'react';
-import { memo } from 'react';
+import { useId } from 'react';
 
 import { cn } from '../../../../components/lib/utils';
-import { SPACING, TEXT_COLOR, TYPOGRAPHY } from '../../../constants/ui';
 
 interface SettingsSectionProps {
-  /** セクションタイトル */
   title: string;
-  /** セクションの補足説明 */
-  description?: string;
-  /** セクションコンテンツ */
+  /** 見出しの右に置く操作 */
+  action?: ReactNode;
   children: ReactNode;
-  /** 追加のクラス名 */
   className?: string;
 }
 
-/**
- * 設定セクションコンテナ
- *
- * タイポグラフィと余白だけで階層を表現する設計。
- * セクションヘッダーにはアイコンを置かず、タブナビゲーションのアイコンとの冗長を避ける。
- *
- * @example
- * <SettingsSection title="テーマ設定">
- *   <ThemeOptions />
- * </SettingsSection>
- *
- * @example
- * <SettingsSection
- *   title="システム設定"
- *   description="アプリの動作に関する設定"
- * >
- *   <SettingsItem label="自動起動">
- *     <Switch />
- *   </SettingsItem>
- * </SettingsSection>
- */
-const SettingsSection = memo<SettingsSectionProps>(
-  ({ title, description, children, className }) => {
-    return (
-      <section className={cn(SPACING.stack.loose, className)}>
-        {/* ヘッダー: アイコンに頼らず、タイポグラフィと余白だけで階層を表現する */}
-        <div className={SPACING.stack.tight}>
-          <h3 className={cn(TYPOGRAPHY.heading.primary, TEXT_COLOR.primary)}>
-            {title}
-          </h3>
-          {description && (
-            <p className={cn(TYPOGRAPHY.body.secondary, TEXT_COLOR.secondary)}>
-              {description}
-            </p>
-          )}
-        </div>
+/** 設定のまとまり。小さな見出しの下に中身を置く。 */
+export const SettingsSection = ({
+  title,
+  action,
+  children,
+  className,
+}: SettingsSectionProps) => {
+  const titleId = useId();
+  return (
+    <section aria-labelledby={titleId} className={cn('space-y-2.5', className)}>
+      <div className="flex min-h-5 items-center justify-between gap-4">
+        <h3 id={titleId} className="text-sm font-semibold">
+          {title}
+        </h3>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+};
 
-        {/* コンテンツ */}
-        <div className={SPACING.stack.relaxed}>{children}</div>
-      </section>
-    );
-  },
+/** 項目を細い線で区切って積む面 */
+export const SettingsGroup = ({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) => (
+  <div
+    className={cn(
+      'divide-y divide-foreground/6 rounded-panel bg-foreground/4 forced-colors:border',
+      className,
+    )}
+  >
+    {children}
+  </div>
 );
-
-SettingsSection.displayName = 'SettingsSection';
-
-export { SettingsSection };
-export type { SettingsSectionProps };

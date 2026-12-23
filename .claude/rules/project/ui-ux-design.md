@@ -31,32 +31,21 @@ paths:
 
 ## デザイントークン（直接指定禁止）
 
-**色・サイズの直接指定（`bg-blue-500`, `text-4xl` 等）は禁止。** セマンティックトークンを使用。
-
-| 用途           | トークン          | 参照先: `src/v2/constants/ui.ts`           |
-| -------------- | ----------------- | ------------------------------------------ |
-| テキスト       | `TEXT_COLOR.*`    | `text-foreground`, `text-muted-foreground` |
-| 背景           | `SURFACE_COLOR.*` | `bg-background`, `bg-card`, `bg-muted`     |
-| ステータス     | `STATUS_COLOR.*`  | `bg-success/10 text-success`               |
-| ボーダー       | `BORDER.*`        | `border border-border`                     |
-| タイポグラフィ | `TYPOGRAPHY.*`    | display/heading/body/caption               |
-| スペーシング   | `SPACING.*`       | 8px グリッドベース                         |
-| アイコンサイズ | `ICON_SIZE.*`     | xs(3)/sm(4)/md(5)/lg(8)                    |
+色・角丸・影は `src/index.css` のトークンだけで指定する。`bg-gray-100`・`rounded-lg`・`shadow-md` のような直接指定は `pnpm lint:ast-grep`（`rules/ast-grep/no-raw-surface-style.yml`）がエラーにする。寸法の一覧と使い分けは `DESIGN.md` にある。
 
 ---
 
 ## 禁止事項
 
-| パターン                                | 代替                              |
-| --------------------------------------- | --------------------------------- |
-| `bg-blue-500` 等の直接色指定            | セマンティックトークン            |
-| グラデーションテキスト                  | `text-foreground`                 |
-| `rounded-3xl`                           | `rounded-md`（`--radius` ベース） |
-| 常時アニメーション (`animate-pulse` 等) | 状態変化時のみ                    |
-| カードの入れ子構造                      | フラットな構造                    |
-| 大きなバナー/ヒーローセクション         | コンパクトなヘッダー              |
-| ハードコードテキスト                    | `t()` 関数経由                    |
-| 既存コンポーネントの再発明              | `src/components/ui/` の再利用     |
+| パターン                                | 代替                          |
+| --------------------------------------- | ----------------------------- |
+| グラデーションテキスト                  | `text-foreground`             |
+| 常時アニメーション (`animate-pulse` 等) | 状態変化時のみ                |
+| カードの入れ子構造                      | フラットな構造                |
+| 大きなバナー/ヒーローセクション         | コンパクトなヘッダー          |
+| 操作のしかたを説明する文                | 配置・アイコン・部品の形      |
+| ハードコードテキスト                    | `t()` 関数経由                |
+| 既存コンポーネントの再発明              | `src/components/ui/` の再利用 |
 
 ### アイコン使用基準
 
@@ -65,7 +54,7 @@ paths:
 
 ### アニメーション許可基準
 
-- ✅ ユーザー操作フィードバック (`hover:scale-105`)、ローディングスピナー
+- ✅ ユーザー操作フィードバック（押下時の `scale-[0.98]`）、ローディングスピナー
 - △ ダイアログの出現/消失（Radix UI 標準のみ）
 - ✗ 常時アニメーション、ページ遷移
 
@@ -81,11 +70,9 @@ No → CVA + Radix UI パターンで新規作成
 
 新規コンポーネントは CVA (class-variance-authority) パターン必須。`cn()` で結合。
 
-### Glass morphism
+### 半透明の面
 
-- ✅ ダイアログ/モーダル (`glass-panel`)、Primary ボタン (`glass-button`)
-- △ ヘッダー (`minimal-header`)、情報グルーピング用カード (`glass-card`)
-- ✗ メインコンテンツ領域、入力フィールド
+写真が下を流れる場所（`album-toolbar`）と、写真の上に浮かぶ小さな面（`album-glass`）だけに使う。ダイアログ、入力欄、設定の行は不透明にする。
 
 ---
 
@@ -102,8 +89,8 @@ No → CVA + Radix UI パターンで新規作成
 
 ## レイアウト
 
-ヘッダー高さ `h-11` 固定。コンテンツ領域 `calc(100vh - 44px)`。モーダルは Radix UI Dialog。
+操作バーの高さは `--album-toolbar-height`。写真はその下を流れる。モーダルは `src/components/ui/dialog.tsx`。空・エラーの画面は `src/v2/components/CenteredMessage.tsx`。
 
 ## 参照ファイル
 
-`src/v2/constants/ui.ts`, `src/v2/constants/layoutConstants.ts`, `src/components/ui/`, `src/components/lib/utils.ts`, `src/index.css`, `src/v2/i18n/`
+`DESIGN.md`, `src/index.css`, `src/components/ui/`, `src/components/lib/utils.ts`, `src/v2/i18n/`

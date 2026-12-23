@@ -169,7 +169,7 @@
 
 - **リリース PR**: `main` へのプッシュ時に、未消費の changeset からバージョンと CHANGELOG を更新するプルリクエスト（`changeset-release/main` ブランチ、タイトル `chore: release`）が作成・更新されます。
   - 参照: [.github/workflows/changeset-release.yml](.github/workflows/changeset-release.yml)
-- **リリース前の動作確認**: リリース PR に `preview` ラベルを付けると、その PR の内容を Windows・Linux・macOS 向けにビルドし、ダウンロードのリンクを PR にコメントします。ラベルを付けている間は、リリース PR が更新されるたびに作り直します。ラベルを外すと進行中のビルドは止まりますが、投稿済みのコメントは残ります。`preview` ラベルもビルドのコメントも無いリリース PR には、開いたときと更新されるたびに確かめて、この使い方を知らせるコメントを付けます。成果物は GitHub Releases には上がりません。版は次の版の beta（例: `0.30.0-beta.12`）になるので、本番の版が出れば更新の対象になります。preview は本番版と同じアプリとして入り、データ（設定とデータベース）も共有します。リリース候補のデータベースの変更は、入れた時点でそのデータに適用され、本番版に戻しても元に戻りません。
+- **リリース前・マージ前の動作確認**: PR に `preview` ラベルを付けると、その PR の内容を Windows・Linux・macOS 向けにビルドし、ダウンロードのリンクを PR にコメントします。ラベルを付けている間は、PR が更新されるたびに作り直します。リリース PR のほか、このリポジトリのブランチから出した PR ならどれでも使えます。ラベルを外すと進行中のビルドは止まりますが、投稿済みのコメントは残ります。`preview` ラベルもビルドのコメントも無いリリース PR には、開いたときと更新されるたびに確かめて、この使い方を知らせるコメントを付けます。成果物は GitHub Releases には上がりません。版は、リリース PR では次の版の beta（例: `0.30.0-beta.12`）、それ以外の PR では次の minor の beta になり、その版の本番が出れば更新の対象になります。preview は本番版と同じアプリとして入り、データ（設定とデータベース）も共有します。データベースの変更を含む PR では、その変更は入れた時点でそのデータに適用され、本番版に戻しても元に戻りません。
   - 参照: [.github/workflows/release-preview.yml](.github/workflows/release-preview.yml)
 - **自動タグ付け**: リリース PR のマージなどで `package.json` のバージョンが上がると、`main` の lint とテスト（Lint and Test Cross）が通ったコミットにそのバージョンのタグ（`v<version>`）が自動的に作成されます。
   - 参照: [.github/workflows/tag-on-push.yml](.github/workflows/tag-on-push.yml)

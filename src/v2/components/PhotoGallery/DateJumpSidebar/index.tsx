@@ -1,4 +1,4 @@
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { ja } from 'date-fns/locale';
 import {
   type FC,
@@ -13,25 +13,16 @@ import { match } from 'ts-pattern';
 
 import { cn } from '@/components/lib/utils';
 
-import type { GroupedPhoto } from '../useGroupPhotos';
+import { useI18n } from '../../../i18n/store';
+import type { GalleryDay } from '../dayGroups';
 
-export interface DateIndex {
-  dateToGroups: Map<string, number[]>;
-  sortedDates: string[];
-  groupToDates: Map<number, string>;
-}
-
-export interface DateSummary {
+interface DateSummary {
+  /** `yyyy-MM-dd` */
   date: string;
-  label: string;
   photoCount: number;
-  groupIndices: number[];
-  year?: string;
-  month?: string;
-  normalizedHeight: number;
 }
 
-export interface MonthSummary {
+interface MonthSummary {
   yearMonth: string; // 'YYYY-MM'
   year: string;
   month: string;
@@ -43,20 +34,30 @@ export interface MonthSummary {
 }
 
 interface DateJumpSidebarProps {
-  groups: GroupedPhoto[];
-  onJumpToDate: (groupIndex: number) => void;
-  currentGroupIndex?: number;
+  /** 一覧に並んでいる順の日 */
+  days: GalleryDay[];
+  onJumpToDate: (dayIndex: number) => void;
+  currentIndex?: number;
   className?: string;
   scrollContainer?: HTMLElement | null;
 }
 
 export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
-  groups,
+  days,
   onJumpToDate,
-  currentGroupIndex,
+  currentIndex,
   className,
   scrollContainer,
 }) => {
+  const { t, language } = useI18n();
+  const formatDay = (key: string, style: 'short' | 'long') => {
+    const date = parseISO(key);
+    return language === 'ja'
+      ? format(date, style === 'long' ? 'yyyy年M月d日' : 'M月d日（E）', {
+          locale: ja,
+        })
+      : format(date, style === 'long' ? 'MMMM d, yyyy' : 'EEE, MMM d');
+  };
   const sidebarRef = useRef<HTMLDivElement>(null);
   const [hoveredDate, setHoveredDate] = useState<string | null>(null);
   const [isHovering, setIsHovering] = useState(false);
@@ -90,78 +91,10 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
     };
   }, [scrollContainer]);
 
-  // 日付インデックスを生成
-  const dateIndex = useMemo<DateIndex>(() => {
-    const dateToGroups = new Map<string, number[]>();
-    const groupToDates = new Map<number, string>();
-
-    groups.forEach((group, index) => {
-      const date = format(group.joinDateTime, 'yyyy-MM-dd');
-      const existing = dateToGroups.get(date) ?? [];
-      existing.push(index);
-      dateToGroups.set(date, existing);
-      groupToDates.set(index, date);
-    });
-
-    const sortedDates = [...dateToGroups.keys()].toSorted().toReversed();
-
-    return { dateToGroups, sortedDates, groupToDates };
-  }, [groups]);
-
-  // 日付サマリーを生成
-  const dateSummaries = useMemo<DateSummary[]>(() => {
-    let lastYear: string | null = null;
-    let lastMonth: string | null = null;
-
-    // 最大写真枚数を計算
-    const maxPhotoCount = Math.max(
-      ...dateIndex.sortedDates.map((date) => {
-        const groupIndices = dateIndex.dateToGroups.get(date) ?? [];
-        return groupIndices.reduce(
-          (sum, idx) => sum + groups[idx].photos.length,
-          0,
-        );
-      }),
-    );
-
-    return dateIndex.sortedDates.map((date) => {
-      const [year, month, day] = date.split('-');
-      const groupIndices = dateIndex.dateToGroups.get(date) ?? [];
-      const photoCount = groupIndices.reduce(
-        (sum, idx) => sum + groups[idx].photos.length,
-        0,
-      );
-
-      const normalizedHeight = Math.max(0.2, photoCount / maxPhotoCount);
-
-      const summary: DateSummary = {
-        date,
-        label: `${Number.parseInt(day, 10)}日`,
-        photoCount,
-        groupIndices,
-        normalizedHeight,
-      };
-
-      // 年が変わった場合
-      match(year !== lastYear)
-        .with(true, () => {
-          summary.year = year;
-          lastYear = year;
-        })
-        .otherwise(() => {});
-
-      // 月が変わった場合
-      match(month !== lastMonth)
-        .with(true, () => {
-          summary.month = `${Number.parseInt(month, 10)}月`;
-          lastMonth = month;
-        })
-        .otherwise(() => {});
-
-      return summary;
-    });
-  }, [dateIndex, groups]);
-
+  const dateSummaries = useMemo<DateSummary[]>(
+    () => days.map(({ key, photoCount }) => ({ date: key, photoCount })),
+    [days],
+  );
   // 月サマリーを生成（月単位のセグメント表示用）
   const monthSummaries = useMemo<MonthSummary[]>(() => {
     const monthMap = new Map<
@@ -198,7 +131,10 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
           yearMonth,
           year,
           month,
-          label: `${Number.parseInt(month, 10)}月`,
+          label:
+            language === 'ja'
+              ? `${Number.parseInt(month, 10)}月`
+              : format(parseISO(`${yearMonth}-01`), 'MMM'),
           photoCount: data.photoCount,
           dateCount: data.dateIndices.length,
           firstDateIndex: Math.min(...data.dateIndices),
@@ -206,15 +142,10 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
         },
       ];
     });
-  }, [dateSummaries]);
-
+  }, [dateSummaries, language]);
   // 現在表示中の日付
-  const currentDate = useMemo(() => {
-    return match(currentGroupIndex)
-      .with(undefined, () => null)
-      .otherwise((idx) => dateIndex.groupToDates.get(idx) ?? null);
-  }, [currentGroupIndex, dateIndex]);
-
+  const currentDate =
+    currentIndex === undefined ? null : (days[currentIndex]?.key ?? null);
   // 水平ラインインジケーターの位置（currentDateと同期）
   const indicatorPosition = useMemo(() => {
     if (!currentDate) {
@@ -231,7 +162,6 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
     const usableRange = 100 - paddingPercent * 2;
     return paddingPercent + (index / (dateSummaries.length - 1)) * usableRange;
   }, [currentDate, dateSummaries]);
-
   // 日付の位置を計算（パディングを考慮した配置）
   const getDatePosition = useCallback(
     (index: number) => {
@@ -246,7 +176,6 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
     },
     [dateSummaries.length],
   );
-
   // Y座標から最も近い日付インデックスを取得
   const getClosestDateIndex = useCallback(
     (clientY: number) => {
@@ -274,20 +203,16 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
     },
     [dateSummaries, getDatePosition],
   );
-
   // スクラブ操作（ドラッグ中の位置更新）
   const handleScrub = useCallback(
     (clientY: number) => {
       const closestIndex = getClosestDateIndex(clientY);
-      const summary = dateSummaries[closestIndex];
-      if (summary) {
-        const firstGroupIndex = summary.groupIndices[0];
-        onJumpToDate(firstGroupIndex);
+      if (dateSummaries[closestIndex]) {
+        onJumpToDate(closestIndex);
       }
     },
     [dateSummaries, getClosestDateIndex, onJumpToDate],
   );
-
   // ドラッグ開始（マウス）
   const handleMouseDown = useCallback(
     (e: MouseEvent<HTMLDivElement>) => {
@@ -297,7 +222,6 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
     },
     [handleScrub],
   );
-
   // タッチ開始
   const handleTouchStart = useCallback(
     (e: React.TouchEvent<HTMLDivElement>) => {
@@ -330,7 +254,6 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
         setHoverY(e.clientY - rect.top);
       }
     };
-
     const handleTouchMove = (e: TouchEvent) => {
       if (e.touches.length !== 1) {
         return;
@@ -342,11 +265,9 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
         setHoverY(touch.clientY - rect.top);
       }
     };
-
     const handleMouseUp = () => {
       setIsDragging(false);
     };
-
     const handleTouchEnd = () => {
       setIsDragging(false);
       setIsHovering(false);
@@ -378,10 +299,8 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
       }
 
       const closestIndex = getClosestDateIndex(e.clientY);
-      const summary = dateSummaries[closestIndex];
-      if (summary) {
-        const firstGroupIndex = summary.groupIndices[0];
-        onJumpToDate(firstGroupIndex);
+      if (dateSummaries[closestIndex]) {
+        onJumpToDate(closestIndex);
       }
 
       // クリック後はスクロール状態をリセット（ホバー状態は維持）
@@ -392,10 +311,8 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
     },
     [dateSummaries, getClosestDateIndex, isDragging, onJumpToDate],
   );
-
   // 展開状態（ホバー、スクロール、ドラッグのいずれか）
   const isExpanded = isHovering || isScrolling || isDragging;
-
   // 現在のインデックス（キーボードナビゲーション用）
   const currentDateIndex = useMemo(() => {
     if (!currentDate) {
@@ -403,7 +320,6 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
     }
     return dateSummaries.findIndex((s) => s.date === currentDate);
   }, [currentDate, dateSummaries]);
-
   // キーボードナビゲーション
   const handleKeyNavigation = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -446,16 +362,13 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
         .otherwise(() => {});
 
       if (targetIndex !== null) {
-        const summary = dateSummaries[targetIndex];
-        if (summary) {
-          const firstGroupIndex = summary.groupIndices[0];
-          onJumpToDate(firstGroupIndex);
+        if (dateSummaries[targetIndex]) {
+          onJumpToDate(targetIndex);
         }
       }
     },
     [currentDateIndex, dateSummaries, handleSidebarClick, onJumpToDate],
   );
-
   // スクロールバーのARIA値（パーセント）
   const ariaValueNow = useMemo(() => {
     if (dateSummaries.length <= 1) {
@@ -468,8 +381,8 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
     <div
       ref={sidebarRef}
       className={cn(
-        'fixed right-0 top-12 bottom-0 transition-all duration-300 z-10',
-        'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
+        'fixed right-0 top-13 bottom-0 transition-all duration-300 z-10',
+        'focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
         isExpanded ? 'w-24' : 'w-6',
         isDragging ? 'cursor-row-resize' : 'cursor-pointer',
         className,
@@ -479,16 +392,12 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
       onTouchStart={handleTouchStart}
       onKeyDown={handleKeyNavigation}
       role="slider"
-      aria-label="日付ナビゲーション"
+      aria-label={t('gallery.jumpToDate')}
       aria-orientation="vertical"
       aria-valuenow={ariaValueNow}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuetext={
-        currentDate
-          ? format(new Date(currentDate), 'yyyy年M月d日', { locale: ja })
-          : undefined
-      }
+      aria-valuetext={currentDate ? formatDay(currentDate, 'long') : undefined}
       tabIndex={0}
       onMouseEnter={() => setIsHovering(true)}
       onMouseLeave={() => {
@@ -512,16 +421,6 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
         setHoveredDate(dateSummaries[closestIndex]?.date || null);
       }}
     >
-      {/* 背景 - 極めて薄いグラデーション */}
-      <div
-        className={cn(
-          'absolute inset-0 transition-all duration-300',
-          isExpanded
-            ? 'bg-gradient-to-l from-background/5 to-transparent opacity-100'
-            : 'opacity-0',
-        )}
-      />
-
       {/* スクロール位置インジケーター - 常時表示 */}
       <div
         className={cn(
@@ -559,12 +458,12 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
               >
                 {/* 年ラベル（年の最初の月のみ表示） */}
                 {monthSummary.isFirstOfYear && (
-                  <span className="text-xs font-medium text-foreground/70 bg-muted px-1.5 py-0.5 rounded">
+                  <span className="album-glass rounded-full px-2 py-0.5 text-xs font-medium text-foreground tabular-nums">
                     {monthSummary.year}
                   </span>
                 )}
                 {/* 月ラベル */}
-                <span className="text-[10px] text-foreground/50">
+                <span className="text-xs text-muted-foreground">
                   {monthSummary.label}
                 </span>
               </div>
@@ -612,10 +511,7 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
           <div
             className={cn(
               'absolute right-6 z-30 pointer-events-none',
-              'album-glass',
-              'rounded-md',
-              'px-2 py-1',
-              'text-[11px] font-medium text-foreground',
+              'album-glass rounded-full px-3 py-1.5 text-sm font-medium text-foreground tabular-nums',
               'whitespace-nowrap',
 
               'transition-opacity duration-100',
@@ -625,7 +521,7 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
               transform: 'translateY(-50%)',
             }}
           >
-            {format(new Date(hoveredDate), 'M月d日', { locale: ja })}
+            {formatDay(hoveredDate, 'short')}
           </div>
         )}
       </div>
