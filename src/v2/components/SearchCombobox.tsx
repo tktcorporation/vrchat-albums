@@ -36,7 +36,7 @@ const SearchCombobox = memo(
           <Dialog.Trigger asChild>
             <button
               type="button"
-              className="ui-control flex min-w-0 flex-1 items-center gap-2 h-8 px-3 rounded-control"
+              className="ui-control flex min-w-0 flex-1 items-center gap-2 h-tool px-3 rounded-control"
               aria-label={t('common.search.open')}
             >
               <Search
@@ -59,7 +59,7 @@ const SearchCombobox = memo(
               onClick={() => onSearch('')}
               aria-label={t('common.search.clear')}
               title={t('common.search.clear')}
-              className="ui-control grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:text-foreground"
+              className="ui-control grid size-tool shrink-0 place-items-center rounded-full text-muted-foreground hover:text-foreground"
             >
               <X aria-hidden className="size-4" />
             </button>

@@ -209,10 +209,12 @@ const DayList = memo(
         previous.layouts,
         virtualizer.scrollOffset ?? 0,
       );
-      virtualizer.measure();
       if (anchor) {
         element.scrollTop = offsetOfAnchor(days, layouts, anchor);
+        // 次の配置の変更が scroll イベントより先に来ても、いま直した位置を基準にできるようにする。
+        virtualizer.scrollOffset = element.scrollTop;
       }
+      virtualizer.measure();
     }, [days, layouts, virtualizer]);
 
     const resetKeyRef = useRef(resetKey);
@@ -382,6 +384,12 @@ const GalleryContent = memo(
       viewerPhotoId === null
         ? -1
         : viewerItems.findIndex(({ photo }) => photo.id === viewerPhotoId);
+    // 絞り込みなどで写真が一覧から消えたら閉じたことにし、写真が戻っても勝手に開かない。
+    useEffect(() => {
+      if (viewerPhotoId !== null && viewerIndex === -1) {
+        setViewerPhotoId(null);
+      }
+    }, [viewerPhotoId, viewerIndex]);
     const handleTopDayChange = useCallback((next: TopDay | null) => {
       setTopDay((previous) =>
         previous?.date.getTime() === next?.date.getTime() &&

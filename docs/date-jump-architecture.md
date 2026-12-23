@@ -6,12 +6,12 @@
 
 一覧は `groupVisitsByDay()` が作る日の配列（新しい順）を描く。この配列の添字が、仮想スクロールの添字と目盛りの位置を兼ねる。日付から添字への対応表は持たない。
 
-| 役割                                    | 場所                                                 |
-| --------------------------------------- | ---------------------------------------------------- |
-| 訪問を日にまとめる（1 日は朝 5 時から） | `src/v2/components/PhotoGallery/dayGroups.ts`        |
-| 日ごとの配置と高さを決める              | `src/v2/components/PhotoGallery/dayLayout.ts`        |
-| 一覧を描き、移動させる                  | `src/v2/components/PhotoGallery/GalleryContent.tsx`  |
-| 目盛りを描き、日を選ぶ                  | `src/v2/components/PhotoGallery/DateJumpSidebar.tsx` |
+| 役割                                    | 場所                                                       |
+| --------------------------------------- | ---------------------------------------------------------- |
+| 訪問を日にまとめる（1 日は朝 5 時から） | `src/v2/components/PhotoGallery/dayGroups.ts`              |
+| 日ごとの配置と高さを決める              | `src/v2/components/PhotoGallery/dayLayout.ts`              |
+| 一覧を描き、移動させる                  | `src/v2/components/PhotoGallery/GalleryContent.tsx`        |
+| 目盛りを描き、日を選ぶ                  | `src/v2/components/PhotoGallery/DateJumpSidebar/index.tsx` |
 
 ## 移動先がずれない理由
 

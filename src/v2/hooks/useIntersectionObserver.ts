@@ -23,8 +23,9 @@ export function useIntersectionObserver(
     }
 
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        setIsIntersecting(entry.isIntersecting);
+      (entries) => {
+        // まとめて届いたときは、最後のものが今の状態になる。
+        setIsIntersecting(entries.at(-1)?.isIntersecting ?? false);
       },
       {
         threshold: options.threshold,
