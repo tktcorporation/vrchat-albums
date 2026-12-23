@@ -7,6 +7,7 @@ import {
   DAY_HEADING_HEIGHT,
   layoutDay,
   PHOTO_GAP,
+  photoOffsetInDay,
   VISIT_ROW_HEIGHT,
 } from '../dayLayout';
 
@@ -62,6 +63,50 @@ describe('layoutDay', () => {
       }
     });
   });
+
+  it.each([
+    ['同じワールドに 15 回、写真なし', 1, 15, 0],
+    ['2 つのワールドに 20 回、写真なし', 2, 20, 0],
+    ['6 つのワールドに 20 回、写真 1 枚', 6, 20, 1],
+    ['1 つのワールドに 12 回、写真 2 枚', 1, 12, 2],
+  ])(
+    '訪問が多く左の一覧が長い日（%s）も、右の下に穴を空けない',
+    (_, worldCount, visitCount, photoCount) => {
+      const day = dayOf(
+        Array.from({ length: visitCount }, (_visit, index) =>
+          index === 0 ? photoCount : 0,
+        ),
+      );
+      day.visits = day.visits.map((visit, index) => ({
+        ...visit,
+        worldInfo: {
+          worldId: `wrld_${index % worldCount}`,
+          worldName: 'World',
+          worldInstanceId: '1',
+        },
+      }));
+      const { rows, listHeight } = layoutDay(day, 1232, 'split');
+      const bottom =
+        rows.reduce((sum, { height }) => sum + height + PHOTO_GAP, 0) -
+        PHOTO_GAP;
+      expect(listHeight - bottom).toBeLessThan(70);
+    },
+  );
+
+  it.each(['split', 'band'] as const)(
+    '%s の写真の位置は、それより上の行の高さの合計になる',
+    (mode) => {
+      const day = dayOf([12, 0, 7]);
+      const layout = layoutDay(day, 1280, mode);
+      const second = layout.rows[1].photos[0].photo.id;
+      const first = photoOffsetInDay(layout, layout.rows[0].photos[0].photo.id);
+      expect(first).not.toBeNull();
+      expect(photoOffsetInDay(layout, second)).toBeCloseTo(
+        (first ?? 0) + layout.rows[0].height + PHOTO_GAP,
+      );
+      expect(photoOffsetInDay(layout, 'none')).toBeNull();
+    },
+  );
 
   it('写真が 1 枚の日は、続きを同じ大きさの写真に見せない', () => {
     const [split] = layoutDay(dayOf([1]), 1280, 'split').rows;

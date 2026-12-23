@@ -13,6 +13,7 @@ import { type ReactNode, useEffect } from 'react';
 import { cn } from '@/components/lib/utils';
 import { trpcReact } from '@/trpc';
 
+import { useDebounce } from '../hooks/useDebounce';
 import { usePhotoActions } from '../hooks/usePhotoActions';
 import { useThumbnail } from '../hooks/useThumbnailCache';
 import { useI18n } from '../i18n/store';
@@ -33,8 +34,12 @@ interface PhotoViewerProps {
   index: number;
   onIndexChange: (index: number) => void;
   onClose: () => void;
+  /** 閉じた後にフォーカスを戻す。渡さなければ失われる。 */
+  onRestoreFocus: () => void;
 }
 
+/** 矢印キーを押し続けている間は元の写真を読まず、止まってから読む。 */
+const ORIGINAL_PHOTO_DELAY_MS = 120;
 /** 元の大きさの写真は 1 枚が数 MB あるため、見ている間と前後の 1 枚だけを保つ。 */
 const ORIGINAL_PHOTO_CACHE_MS = 20_000;
 const pathOf = (item: ViewerItem | undefined): string =>
@@ -70,26 +75,31 @@ export const PhotoViewer = ({
   index,
   onIndexChange,
   onClose,
+  onRestoreFocus,
 }: PhotoViewerProps) => {
   const { t } = useI18n();
   const item = items[index];
   const path = pathOf(item);
+  const isSettled = useDebounce(path, ORIGINAL_PHOTO_DELAY_MS) === path;
   const actions = usePhotoActions(item.photo);
   const visit = useVisit(item.visit);
   const preview = useThumbnail(path, path !== '');
   const { data: original, isError } =
     trpcReact.vrchatPhoto.getVRChatPhotoOriginal.useQuery(path, {
-      enabled: path !== '',
+      enabled: isSettled && path !== '',
       staleTime: Number.POSITIVE_INFINITY,
       gcTime: ORIGINAL_PHOTO_CACHE_MS,
     });
   const utils = trpcReact.useUtils();
   const hasPrevious = index > 0;
   const hasNext = index < items.length - 1;
-  const neighbors = [pathOf(items[index + 1]), pathOf(items[index - 1])];
-  const [nextPath, previousPath] = neighbors;
+  const nextPath = pathOf(items[index + 1]);
+  const previousPath = pathOf(items[index - 1]);
 
   useEffect(() => {
+    if (!isSettled) {
+      return;
+    }
     for (const neighbor of [nextPath, previousPath]) {
       if (neighbor) {
         void utils.vrchatPhoto.getVRChatPhotoOriginal.prefetch(neighbor, {
@@ -98,7 +108,7 @@ export const PhotoViewer = ({
         });
       }
     }
-  }, [nextPath, previousPath, utils]);
+  }, [isSettled, nextPath, previousPath, utils]);
 
   const src = original?.data ?? null;
   const isUnavailable = isError || Boolean(original?.error);
@@ -111,6 +121,10 @@ export const PhotoViewer = ({
           aria-describedby={undefined}
           data-testid="photo-viewer"
           className="fixed inset-0 z-50 flex flex-col bg-stage font-visit text-white outline-none animate-in fade-in-0 duration-150 motion-reduce:animate-none"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            onRestoreFocus();
+          }}
           onKeyDown={(event) => {
             if (event.key === 'ArrowLeft' && hasPrevious) {
               onIndexChange(index - 1);

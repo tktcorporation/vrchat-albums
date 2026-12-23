@@ -286,7 +286,14 @@ const SplitDay = ({ day, layout, interaction }: DaySectionProps) => {
   return (
     <div className="flex">
       <div className="shrink-0 pr-7" style={{ width: layout.listWidth }}>
-        <div className="gallery-sticky sticky">
+        <div
+          className="gallery-sticky sticky"
+          style={
+            {
+              '--sticky-height': `${layout.listHeight}px`,
+            } as React.CSSProperties
+          }
+        >
           <DayHeading date={day.date} />
           <ul>
             {day.visits.map((visit, index) => (

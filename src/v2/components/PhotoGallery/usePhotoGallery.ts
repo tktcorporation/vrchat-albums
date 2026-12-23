@@ -55,6 +55,8 @@ export function usePhotoGallery(
   groupedPhotos: GroupedPhotos;
   /** 写真データやグルーピング処理がロード中かどうか */
   isLoading: boolean;
+  /** 写真の一覧をまだ 1 度も読み終えていない */
+  isLoadingPhotos: boolean;
   /** 現在モーダルで表示されている写真オブジェクト (単一選択) */
   selectedPhoto: Photo | null;
   /** モーダル表示する写真オブジェクトを設定する関数 */
@@ -262,6 +264,7 @@ export function usePhotoGallery(
     () => ({
       groupedPhotos: filteredGroupedPhotos,
       isLoading,
+      isLoadingPhotos,
       selectedPhoto,
       setSelectedPhoto,
       selectedPhotos,
@@ -273,6 +276,7 @@ export function usePhotoGallery(
     [
       filteredGroupedPhotos,
       isLoading,
+      isLoadingPhotos,
       selectedPhoto,
       setSelectedPhoto,
       selectedPhotos,

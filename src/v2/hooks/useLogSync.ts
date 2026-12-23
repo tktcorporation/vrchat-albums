@@ -1,6 +1,7 @@
 import { invalidatePhotoGalleryQueries } from '@/queryClient';
 import { trpcReact } from '@/trpc';
 
+import { useI18n } from '../i18n/store';
 import { useToast } from './use-toast';
 
 /**
@@ -34,6 +35,7 @@ interface UseLogSyncOptions {
  */
 export const useLogSync = (options?: UseLogSyncOptions) => {
   const { toast: showToast } = useToast();
+  const { t } = useI18n();
   const utils = trpcReact.useUtils();
 
   const syncLogsMutation = trpcReact.logSync.syncLogs.useMutation({
@@ -45,7 +47,7 @@ export const useLogSync = (options?: UseLogSyncOptions) => {
     onError: (error) => {
       showToast({
         variant: 'destructive',
-        title: 'ログ同期に失敗しました',
+        title: t('common.syncFailed'),
         description: error.message,
       });
       options?.onError?.(error);

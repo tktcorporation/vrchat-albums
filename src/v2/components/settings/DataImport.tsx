@@ -94,9 +94,9 @@ const DataImport = memo(() => {
     setIsDragOver(false);
 
     const files = [...e.dataTransfer.files];
-    // Electron adds 'path' property to File objects for drag & drop
-    const filePaths = files.map(
-      (file) => (file as File & { path: string }).path,
+    // ディスク上に実体の無いもの（ブラウザから落とした画像など）は空文字になる。
+    const filePaths = files.flatMap(
+      (file) => window.Main?.getPathForFile(file) || [],
     );
 
     if (filePaths.length === 0) {

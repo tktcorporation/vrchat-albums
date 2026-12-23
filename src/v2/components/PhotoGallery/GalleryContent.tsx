@@ -2,7 +2,17 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { format } from 'date-fns';
 import { ja } from 'date-fns/locale';
 import { Images, SearchX } from 'lucide-react';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  memo,
+  type Ref,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { match } from 'ts-pattern';
 
 import { Button } from '@/components/ui/button';
@@ -23,7 +33,12 @@ import type { PhotoGalleryData } from '../PhotoGallery';
 import { PhotoViewer, type ViewerItem } from '../PhotoViewer';
 import { DateJumpSidebar } from './DateJumpSidebar';
 import { type GalleryDay, groupVisitsByDay } from './dayGroups';
-import { DAY_HEADING_HEIGHT, layoutDay } from './dayLayout';
+import {
+  DAY_HEADING_HEIGHT,
+  type DayLayout,
+  layoutDay,
+  photoOffsetInDay,
+} from './dayLayout';
 import { DaySection, type PhotoInteraction } from './DaySection';
 import { GalleryErrorBoundary } from './GalleryErrorBoundary';
 import { GallerySkeleton } from './GallerySkeleton';
@@ -42,6 +57,8 @@ interface GalleryContentProps extends Pick<
   'isLoadingGrouping'
 > {
   searchPending?: boolean;
+  /** 写真の一覧をまだ 1 度も読み終えていない */
+  isLoadingPhotos?: boolean;
   /** 訪問ごとにまとめた写真（検索で絞り込み済み） */
   groupedPhotos: GroupedPhotos;
   /** 選択した写真の ID（選択した順） */
@@ -54,7 +71,15 @@ interface GalleryContentProps extends Pick<
   galleryData?: PhotoGalleryData;
 }
 
+interface DayListHandle {
+  /** その写真が見える位置まで動かし、フォーカスを移す。 */
+  focusPhoto: (photoId: string) => void;
+}
+
 interface DayListProps {
+  ref: Ref<DayListHandle>;
+  /** 変わったら先頭へ戻る（検索の言葉など） */
+  resetKey: string;
   width: ValidWidth;
   days: GalleryDay[];
   layout: GalleryLayout;
@@ -69,9 +94,70 @@ interface TopDay {
   isHeadingHidden: boolean;
 }
 
+/** 移動した先の写真は次の描画まで無いため、現れるまで数フレーム待つ。 */
+const focusTile = (container: HTMLElement, photoId: string, tries = 20) => {
+  const tile = container.querySelector<HTMLElement>(
+    `[data-photo-id="${CSS.escape(photoId)}"] button`,
+  );
+  if (tile) {
+    tile.focus({ preventScroll: true });
+    return;
+  }
+  if (tries > 0) {
+    requestAnimationFrame(() => focusTile(container, photoId, tries - 1));
+  }
+};
+
+interface ScrollAnchor {
+  date: Date;
+  /** 日の区画の上端からの距離の割合 */
+  ratio: number;
+}
+
+/** いまの位置を「どの日の、どのあたりか」で表す。先頭にいるときは null。 */
+const anchorAt = (
+  days: GalleryDay[],
+  layouts: DayLayout[],
+  scrollTop: number,
+): ScrollAnchor | null => {
+  if (scrollTop <= 0) {
+    return null;
+  }
+  let start = 0;
+  for (const [index, { height }] of layouts.entries()) {
+    if (scrollTop < start + height) {
+      return { date: days[index].date, ratio: (scrollTop - start) / height };
+    }
+    start += height;
+  }
+  return null;
+};
+
+/** 覚えた位置を新しい配置での距離に直す。その日が無くなっていれば、次に古い日の先頭にする。 */
+const offsetOfAnchor = (
+  days: GalleryDay[],
+  layouts: DayLayout[],
+  { date, ratio }: ScrollAnchor,
+): number => {
+  let start = 0;
+  for (const [index, { height }] of layouts.entries()) {
+    const difference = days[index].date.getTime() - date.getTime();
+    if (difference <= 0) {
+      return difference === 0 ? start + height * ratio : start;
+    }
+    start += height;
+  }
+  return start;
+};
+
+/** フォーカスを移すとき、写真の上に残す余白 */
+const FOCUS_MARGIN = 72;
+
 /** 日ごとの一覧。画面の近くの日だけを描く。 */
 const DayList = memo(
   ({
+    ref,
+    resetKey,
     width,
     days,
     layout,
@@ -89,6 +175,11 @@ const DayList = memo(
       () => days.map((day) => layoutDay(day, width, layout)),
       [days, width, layout],
     );
+    // 位置を直すときに新しい高さが要るため、測り直しを待たずに自分で合計する。
+    const totalHeight = useMemo(
+      () => layouts.reduce((sum, { height }) => sum + height, 0),
+      [layouts],
+    );
     const layoutsRef = useRef(layouts);
     layoutsRef.current = layouts;
 
@@ -103,16 +194,75 @@ const DayList = memo(
       overscan: OVERSCAN_DAYS,
     });
 
-    useEffect(() => {
+    // 幅や並べ方が変わると上にある日の高さも変わる。見ていた日が動かないように位置を直す。
+    const previousRef = useRef({ days, layouts });
+    useLayoutEffect(() => {
+      const element = scrollRef.current;
+      const previous = previousRef.current;
+      previousRef.current = { days, layouts };
+      if (!element || previous.layouts === layouts) {
+        return;
+      }
+      const anchor = anchorAt(
+        previous.days,
+        previous.layouts,
+        element.scrollTop,
+      );
       virtualizer.measure();
-    }, [layouts, virtualizer]);
+      if (anchor) {
+        element.scrollTop = offsetOfAnchor(days, layouts, anchor);
+      }
+    }, [days, layouts, virtualizer]);
+
+    const resetKeyRef = useRef(resetKey);
+    useLayoutEffect(() => {
+      if (resetKeyRef.current !== resetKey && scrollRef.current) {
+        scrollRef.current.scrollTop = 0;
+      }
+      resetKeyRef.current = resetKey;
+    }, [resetKey]);
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        focusPhoto: (photoId) => {
+          const element = scrollRef.current;
+          if (!element) {
+            return;
+          }
+          let start = 0;
+          for (const dayLayout of layouts) {
+            const offset = photoOffsetInDay(dayLayout, photoId);
+            if (offset !== null) {
+              const top = start + offset;
+              const isVisible =
+                top >= element.scrollTop &&
+                top < element.scrollTop + element.clientHeight - FOCUS_MARGIN;
+              if (!isVisible) {
+                element.scrollTop = top - FOCUS_MARGIN;
+              }
+              focusTile(element, photoId);
+              return;
+            }
+            start += dayLayout.height;
+          }
+        },
+      }),
+      [layouts],
+    );
 
     const virtualDays = virtualizer.getVirtualItems();
-    const firstIndex = virtualDays[0]?.index ?? 0;
     const lastIndex = virtualDays.at(-1)?.index ?? -1;
+    // Chromium は scrollTop を物理ピクセルに丸めるため、境目では 1px 下の日を採る。
+    const topItem = virtualizer.getVirtualItemForOffset(
+      (virtualizer.scrollOffset ?? 0) + 1,
+    );
+    const topIndex = topItem?.index;
+    // 枚数の上限を、もう通り過ぎた日で使い切らないように、見えている日から数える。
+    const prefetchFrom = topIndex ?? 0;
     useEffect(() => {
       const paths = days
-        .slice(firstIndex, lastIndex + 1 + PREFETCH_DAYS)
+        .slice(prefetchFrom, lastIndex + 1 + PREFETCH_DAYS)
         .flatMap(({ visits }) => visits.flatMap(({ photos }) => photos))
         .slice(0, PREFETCH_MAX_PHOTOS)
         .flatMap((photo) =>
@@ -121,13 +271,8 @@ const DayList = memo(
       if (paths.length > 0) {
         prefetchThumbnails(paths);
       }
-    }, [days, firstIndex, lastIndex, prefetchThumbnails]);
+    }, [days, prefetchFrom, lastIndex, prefetchThumbnails]);
 
-    // Chromium は scrollTop を物理ピクセルに丸めるため、境目では 1px 下の日を採る。
-    const topItem = virtualizer.getVirtualItemForOffset(
-      (virtualizer.scrollOffset ?? 0) + 1,
-    );
-    const topIndex = topItem?.index;
     const isHeadingHidden =
       topItem !== undefined &&
       (virtualizer.scrollOffset ?? 0) > topItem.start + DAY_HEADING_HEIGHT / 2;
@@ -164,10 +309,7 @@ const DayList = memo(
             }
           }}
         >
-          <div
-            className="relative w-full"
-            style={{ height: virtualizer.getTotalSize() }}
-          >
+          <div className="relative w-full" style={{ height: totalHeight }}>
             {virtualDays.map(({ index, key, start }) => (
               // sticky の一覧が効くように、transform ではなく top で置く。
               <div
@@ -205,6 +347,7 @@ const GalleryContent = memo(
   ({
     isLoadingGrouping,
     searchPending,
+    isLoadingPhotos = false,
     groupedPhotos,
     selectedPhotos,
     setSelectedPhotos,
@@ -216,6 +359,7 @@ const GalleryContent = memo(
     const { layout } = useGalleryLayout();
     const { containerRef, widthState } = useContainerWidth(GALLERY_PADDING * 2);
     const [topDay, setTopDay] = useState<TopDay | null>(null);
+    const dayListRef = useRef<DayListHandle>(null);
     const [viewerPhotoId, setViewerPhotoId] = useState<string | null>(null);
     const days = useMemo(
       () => groupVisitsByDay(groupedPhotos),
@@ -272,28 +416,30 @@ const GalleryContent = memo(
       }),
       [selectedPhotos, isMultiSelectMode, handleToggleSelect],
     );
-    const title = topDay
-      ? match({
-          ja: language === 'ja',
-          // 帯の並べ方では日付の見出しが流れて消えるため、代わりに上の題名が日まで示す。
-          day: layout === 'band' && topDay.isHeadingHidden,
-        })
-          .with({ ja: true, day: false }, () =>
-            format(topDay.date, 'yyyy年M月', { locale: ja }),
-          )
-          .with({ ja: true, day: true }, () =>
-            format(topDay.date, 'yyyy年M月d日', { locale: ja }),
-          )
-          .with({ ja: false, day: false }, () =>
-            format(topDay.date, 'MMMM yyyy'),
-          )
-          .with({ ja: false, day: true }, () =>
-            format(topDay.date, 'MMMM d, yyyy'),
-          )
-          .exhaustive()
-      : undefined;
+    const title =
+      topDay && days.length > 0
+        ? match({
+            ja: language === 'ja',
+            // 帯の並べ方では日付の見出しが流れて消えるため、代わりに上の題名が日まで示す。
+            day: layout === 'band' && topDay.isHeadingHidden,
+          })
+            .with({ ja: true, day: false }, () =>
+              format(topDay.date, 'yyyy年M月', { locale: ja }),
+            )
+            .with({ ja: true, day: true }, () =>
+              format(topDay.date, 'yyyy年M月d日', { locale: ja }),
+            )
+            .with({ ja: false, day: false }, () =>
+              format(topDay.date, 'MMMM yyyy'),
+            )
+            .with({ ja: false, day: true }, () =>
+              format(topDay.date, 'MMMM d, yyyy'),
+            )
+            .exhaustive()
+        : undefined;
 
-    if (isLoadingGrouping) {
+    // 訪問の記録だけが先に届くと、写真のない日の配置が一瞬見えてしまう。
+    if (isLoadingGrouping || isLoadingPhotos) {
       return <GallerySkeleton />;
     }
 
@@ -329,7 +475,7 @@ const GalleryContent = memo(
                   >
                     <Button
                       variant="secondary"
-                      onClick={galleryData?.onOpenSettings}
+                      onClick={() => galleryData?.onOpenSettings('folders')}
                     >
                       {t('gallery.checkFolders')}
                     </Button>
@@ -339,6 +485,8 @@ const GalleryContent = memo(
                 .with({ status: 'measuring' }, () => <GallerySkeleton />)
                 .with({ status: 'ready' }, ({ width }) => (
                   <DayList
+                    ref={dayListRef}
+                    resetKey={galleryData?.searchQuery ?? ''}
                     width={width}
                     days={days}
                     layout={layout}
@@ -357,6 +505,9 @@ const GalleryContent = memo(
               setViewerPhotoId(viewerItems[index].photo.id)
             }
             onClose={() => setViewerPhotoId(null)}
+            onRestoreFocus={() =>
+              dayListRef.current?.focusPhoto(viewerItems[viewerIndex].photo.id)
+            }
           />
         )}
       </GalleryErrorBoundary>

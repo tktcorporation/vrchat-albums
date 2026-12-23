@@ -29,6 +29,8 @@ export function useIntersectionObserver(
       {
         threshold: options.threshold,
         rootMargin: options.rootMargin,
+        // rootMargin は画面の縁にしか効かない。一覧のスクロール枠の外も近いとみなすために要る。
+        scrollMargin: options.rootMargin,
       },
     );
 

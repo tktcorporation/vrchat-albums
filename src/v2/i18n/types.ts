@@ -33,6 +33,7 @@ export interface Translations {
     submit: string;
     loading: string;
     refresh: string;
+    syncFailed: string;
     search: {
       open: string;
       clear: string;
@@ -110,7 +111,6 @@ export interface Translations {
     downloadImage: string;
     showAllPlayers: string;
     copied: string;
-    noPlayerInfo: string;
     imageUnavailable: string;
     previewGenerationFailed: string;
   };

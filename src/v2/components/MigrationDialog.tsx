@@ -31,7 +31,7 @@ export const MigrationDialog: React.FC<MigrationDialogProps> = ({
   onMigrationComplete,
 }) => {
   const { toast } = useToast();
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [isProcessing, setIsProcessing] = useState(false);
 
   const performMigration = trpcReact.settings.performMigration.useMutation({
@@ -57,7 +57,7 @@ export const MigrationDialog: React.FC<MigrationDialogProps> = ({
           migratedItems.length > 0
             ? t('migration.toast.successDetail').replace(
                 '{items}',
-                migratedItems.join('、'),
+                new Intl.ListFormat(language).format(migratedItems),
               )
             : t('migration.toast.success'),
       });

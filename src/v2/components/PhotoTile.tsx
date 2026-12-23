@@ -12,6 +12,7 @@ import { trpcReact } from '@/trpc';
 
 import { useIntersectionObserver } from '../hooks/useIntersectionObserver';
 import { usePhotoActions } from '../hooks/usePhotoActions';
+import { useStalled } from '../hooks/useStalled';
 import { useThumbnail } from '../hooks/useThumbnailCache';
 import { useI18n } from '../i18n/store';
 import { isPhotoLoaded, type Photo } from '../types/photo';
@@ -55,10 +56,12 @@ export const PhotoTile = memo(
     const actions = usePhotoActions(photo);
     const path = actions.path ?? '';
     const cached = useThumbnail(path, isNear && path !== '');
+    // まとめて読む側が返さなかった写真だけを、1 枚ずつ読んで理由を確かめる。
+    const isOverdue = useStalled(0, { active: isNear && !cached });
     const { data } = trpcReact.vrchatPhoto.getVRChatPhotoItemData.useQuery(
       path,
       {
-        enabled: isNear && path !== '' && !cached,
+        enabled: isOverdue && path !== '',
         staleTime: 1000 * 60 * 5,
       },
     );
@@ -82,6 +85,7 @@ export const PhotoTile = memo(
           <div
             ref={tileRef}
             data-testid="photo-tile"
+            data-photo-id={photo.id}
             className={cn(
               'group/tile relative shrink-0 overflow-hidden rounded-media bg-muted transition-opacity duration-200 motion-reduce:transition-none',
               dimmed && 'opacity-25',

@@ -20,7 +20,7 @@ import PathSettings from './PathSettings';
 import SystemSettings from './SystemSettings';
 import ThemeSelector from './ThemeSelector';
 
-type SettingsTab = 'display' | 'folders' | 'startup' | 'data' | 'about';
+export type SettingsTab = 'display' | 'folders' | 'startup' | 'data' | 'about';
 
 const DisplayTab = () => (
   <>
@@ -60,9 +60,15 @@ const TABS: {
 ];
 
 /** 設定の画面。左で分類を選び、右で項目を変える。変更はその場で効く。 */
-const SettingsModal = ({ onClose }: { onClose: () => void }) => {
+const SettingsModal = ({
+  initialTab = 'display',
+  onClose,
+}: {
+  initialTab?: SettingsTab;
+  onClose: () => void;
+}) => {
   const { t } = useI18n();
-  const [activeTab, setActiveTab] = useState<SettingsTab>('display');
+  const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
   const { component: ActiveTab } =
     TABS.find(({ id }) => id === activeTab) ?? TABS[0];
 

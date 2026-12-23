@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { VRChatPhotoPathSchema } from '../../valueObjects';
@@ -56,16 +56,18 @@ const items = ['01', '02', '03'].map((second) => {
   };
 });
 
+const viewerAt = (index: number, onIndexChange = vi.fn()) => (
+  <PhotoViewer
+    items={items}
+    index={index}
+    onIndexChange={onIndexChange}
+    onClose={vi.fn()}
+    onRestoreFocus={vi.fn()}
+  />
+);
 const renderViewer = (index: number) => {
   const onIndexChange = vi.fn();
-  render(
-    <PhotoViewer
-      items={items}
-      index={index}
-      onIndexChange={onIndexChange}
-      onClose={vi.fn()}
-    />,
-  );
+  render(viewerAt(index, onIndexChange));
   return onIndexChange;
 };
 
@@ -106,5 +108,19 @@ describe('PhotoViewer', () => {
     fireEvent.keyDown(viewer, { key: 'ArrowRight' });
     expect(onIndexChange).toHaveBeenCalledWith(1);
     expect(screen.queryByRole('button', { name: '前の写真' })).toBeNull();
+  });
+
+  it('めくっている間は元の写真を読まず、止まってから読む', () => {
+    vi.useFakeTimers();
+    const isReading = () => original.mock.lastCall?.[1].enabled;
+    const { rerender } = render(viewerAt(0));
+    expect(isReading()).toBe(true);
+    rerender(viewerAt(1));
+    expect(isReading()).toBe(false);
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(isReading()).toBe(true);
+    vi.useRealTimers();
   });
 });

@@ -7,7 +7,7 @@
 /*
  * 角丸・影・寸法の唯一の定義。画面側はこの名前（rounded-control、shadow-float など）だけを使い、
  * 生の値や Tailwind の既定の段階を書かない（rules/ast-grep/no-raw-surface-style.yml が検査する）。
- * 写真の配置は layoutConstants.ts が管理する。
+ * 写真の配置は dayLayout.ts が決める。
  */
 @theme static {
   --spacing-control: 2.5rem;
@@ -67,16 +67,6 @@
   .ui-row {
     @apply flex items-center rounded-item px-2.5 py-2 text-sm outline-none transition-colors duration-100 motion-reduce:transition-none;
   }
-}
-
-/* For AppBar */
-.draggable {
-  -webkit-user-select: none;
-  -webkit-app-region: drag;
-}
-
-.undraggable {
-  -webkit-app-region: no-drag;
 }
 
 @layer base {
@@ -274,8 +264,12 @@
 }
 
 /* 写真が長い日も、左の訪問の一覧を操作バーのすぐ下に残す。基準はスクロール面の padding の内側になる。 */
+/* 一覧が画面より長い日は、下端が見えるところまで流れてから止まる。 */
 .gallery-sticky {
-  top: 0;
+  top: min(
+    0px,
+    calc(100vh - var(--album-toolbar-height) - var(--sticky-height, 0px))
+  );
 }
 
 /* 画像が届くまで、ワールドごとに決まった色の面を見せる。 */

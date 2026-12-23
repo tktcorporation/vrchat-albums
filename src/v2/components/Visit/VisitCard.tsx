@@ -42,6 +42,7 @@ export const VisitCardTrigger = ({
   onOpenChange,
 }: VisitCardTriggerProps) => {
   const id = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
@@ -49,6 +50,7 @@ export const VisitCardTrigger = ({
   return (
     <>
       <button
+        ref={triggerRef}
         type="button"
         popoverTarget={id}
         aria-expanded={isOpen}
@@ -62,6 +64,7 @@ export const VisitCardTrigger = ({
         id={id}
         popover="auto"
         data-placement={placement}
+        data-visit-card-open={isOpen || undefined}
         className="visit-card album-glass w-80 overflow-hidden rounded-panel p-0 font-visit text-foreground"
         onToggle={(event) => {
           const open = event.newState === 'open';
@@ -84,6 +87,7 @@ export const VisitCardTrigger = ({
         <ShareDialog
           isOpen
           onClose={() => setIsSharing(false)}
+          onRestoreFocus={() => triggerRef.current?.focus()}
           worldName={details.name}
           worldId={visit.worldInfo.worldId}
           joinDateTime={visit.joinDateTime}

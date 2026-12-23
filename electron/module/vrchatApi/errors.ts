@@ -13,6 +13,13 @@ export class VRChatApiWorldNotFound extends Data.TaggedError(
   worldId: string;
 }> {}
 
+/** 応答が無い（オフライン、名前解決の失敗など） */
+export class VRChatApiUnreachable extends Data.TaggedError(
+  'VRChatApiUnreachable',
+)<{
+  message: string;
+}> {}
+
 /** API リクエストに失敗 */
 export class VRChatApiRequestFailed extends Data.TaggedError(
   'VRChatApiRequestFailed',
@@ -30,5 +37,6 @@ export class VRChatApiParseError extends Data.TaggedError(
 /** VRChat API エラーの Union 型 */
 export type VRChatApiServiceError =
   | VRChatApiWorldNotFound
+  | VRChatApiUnreachable
   | VRChatApiRequestFailed
   | VRChatApiParseError;

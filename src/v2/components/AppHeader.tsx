@@ -190,7 +190,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             </ToolbarButton>
             <ToolbarButton
               label={t('common.settings')}
-              onClick={onOpenSettings}
+              onClick={() => onOpenSettings?.()}
             >
               <Settings />
             </ToolbarButton>

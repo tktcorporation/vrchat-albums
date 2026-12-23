@@ -19,6 +19,11 @@ const getVrcWorldInfoByWorldId = (
     vrchatApiService.getVrcWorldInfoByWorldId(worldId).pipe(
       // WORLD_NOT_FOUND は正常系 → null
       Effect.catchTag('VRChatApiWorldNotFound', () => Effect.succeed(null)),
+      // オフラインは利用者の環境の話で、不具合ではない → null
+      Effect.catchTag('VRChatApiUnreachable', (e) => {
+        logger.warn({ message: `VRChat API unreachable: ${e.message}` });
+        return Effect.succeed(null);
+      }),
       // API_REQUEST_FAILED は警告のみ → null
       Effect.catchTag('VRChatApiRequestFailed', (e) => {
         logger.warnWithSentry({

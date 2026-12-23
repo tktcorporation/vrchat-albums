@@ -7,6 +7,7 @@ const en: Translations = {
     submit: 'Submit',
     loading: 'Loading...',
     refresh: 'Refresh',
+    syncFailed: 'Could not read the logs',
     search: {
       open: 'Open search',
       clear: 'Clear search',
@@ -71,7 +72,6 @@ const en: Translations = {
     downloadImage: 'Download image',
     showAllPlayers: 'Show all player names',
     copied: 'Copied',
-    noPlayerInfo: 'No player info',
     imageUnavailable: 'Could not load the world image.',
     previewGenerationFailed: 'Failed to generate preview image',
   },

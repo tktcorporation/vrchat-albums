@@ -7,6 +7,7 @@ const ja: Translations = {
     submit: '送信',
     loading: '読み込み中...',
     refresh: '更新',
+    syncFailed: 'ログを読み込めませんでした',
     search: {
       open: '検索を開く',
       clear: '検索を解除',
@@ -71,7 +72,6 @@ const ja: Translations = {
     downloadImage: '画像を保存',
     showAllPlayers: '全員の名前を載せる',
     copied: 'コピーしました',
-    noPlayerInfo: 'プレイヤー情報なし',
     imageUnavailable: 'ワールド画像を取得できませんでした。',
     previewGenerationFailed: 'プレビュー画像の生成に失敗しました',
   },

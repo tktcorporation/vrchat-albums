@@ -31,6 +31,8 @@ interface Player {
 interface ShareDialogProps {
   isOpen: boolean;
   onClose: () => void;
+  /** 閉じた後にフォーカスを戻す。渡さなければ失われる。 */
+  onRestoreFocus?: () => void;
   worldName: string | null;
   worldId: string;
   joinDateTime: Date;
@@ -47,6 +49,7 @@ interface ShareDialogProps {
 export const ShareDialog = ({
   isOpen,
   onClose,
+  onRestoreFocus,
   worldName,
   worldId,
   joinDateTime,
@@ -142,6 +145,10 @@ export const ShareDialog = ({
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          onRestoreFocus?.();
+        }}
         closeLabel={t('common.close')}
         aria-describedby={undefined}
         className="flex h-[min(44rem,84vh)] w-[min(40rem,100svw-2rem)] flex-col gap-4"

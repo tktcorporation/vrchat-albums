@@ -1,4 +1,4 @@
-import { Effect } from 'effect';
+import { Effect, Semaphore } from 'effect';
 import { z } from 'zod';
 
 import { getData } from '../../lib/getData';
@@ -7,6 +7,7 @@ import {
   VRChatApiParseError,
   VRChatApiRequestFailed,
   type VRChatApiServiceError,
+  VRChatApiUnreachable,
   VRChatApiWorldNotFound,
 } from './errors';
 
@@ -99,6 +100,9 @@ const VRChatWorldInfoFromApiSchema = z.object({
   created_at: z.string(),
   updated_at: z.string(),
 });
+/** 一覧を開くと訪問の数だけ一度に問い合わせが来るため、VRChat へ同時に送る数を抑える。 */
+const requestLimit = Effect.runSync(Semaphore.make(4));
+
 /**
  * VRChat API からワールド情報を取得する
  * ワールドプレビュー生成などで使用される
@@ -109,14 +113,19 @@ export const getVrcWorldInfoByWorldId = (
   return Effect.gen(function* () {
     const reqUrl = `https://api.vrchat.cloud/api/1/worlds/${worldId}`;
     const responseResult = yield* Effect.result(
-      getData<unknown>(reqUrl).pipe(
-        Effect.mapError((fetchError): VRChatApiServiceError => {
-          if (fetchError.status === 404) {
-            return new VRChatApiWorldNotFound({ worldId });
-          }
-          return new VRChatApiRequestFailed({ message: fetchError.message });
-        }),
-      ),
+      requestLimit
+        .withPermits(1)(getData<unknown>(reqUrl))
+        .pipe(
+          Effect.mapError((fetchError): VRChatApiServiceError => {
+            if (fetchError.status === 404) {
+              return new VRChatApiWorldNotFound({ worldId });
+            }
+            if (fetchError.status === 0) {
+              return new VRChatApiUnreachable({ message: fetchError.message });
+            }
+            return new VRChatApiRequestFailed({ message: fetchError.message });
+          }),
+        ),
     );
     if (responseResult._tag === 'Failure') {
       return yield* Effect.fail(responseResult.failure);

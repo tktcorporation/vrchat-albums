@@ -23,8 +23,10 @@ const MAX_PHOTOS_PER_ROW = 26;
 /** 余りを埋めるワールドの絵の上限と、1 枚の最小の幅 */
 const FILLER_MAX_WORLDS = 5;
 const FILLER_MIN_WIDTH = 84;
-/** ワールドの絵だけの行の高さ */
-const WORLD_ROW_HEIGHT = { min: 132, target: 176, max: 230 } as const;
+/** ワールドの絵だけの行の高さ。左の一覧が長い日は、右に穴が空かないように目安より高くする。 */
+const WORLD_ROW_HEIGHT = { min: 132, target: 176 } as const;
+/** これより低い余りは、日と日の間の余白に見えるため埋めない。 */
+const TAIL_MIN_HEIGHT = 64;
 /** 左右に分ける並べ方が成り立つ最小の幅。狭い窓では帯の並べ方で見せる。 */
 const SPLIT_MIN_WIDTH = 620;
 
@@ -56,6 +58,8 @@ export interface DayLayout {
   /** 日の区画全体の高さ（下の余白を含む） */
   height: number;
   listWidth: number;
+  /** 左の一覧の高さ（日付の見出しを含む） */
+  listHeight: number;
   bandRows: number[][];
   rows: PhotoRow[];
 }
@@ -179,7 +183,7 @@ const worldRows = (
   if (worlds.length === 1) {
     return [
       {
-        height: clamp(space, WORLD_ROW_HEIGHT.min, WORLD_ROW_HEIGHT.max),
+        height: Math.max(space, WORLD_ROW_HEIGHT.min),
         photos: [],
         filler: { kind: 'fade', width, visitIndex: worlds[0] },
       },
@@ -190,10 +194,9 @@ const worldRows = (
     Math.ceil(worlds.length / FILLER_MAX_WORLDS),
     Math.max(1, Math.floor(worlds.length / 2)),
   );
-  const height = clamp(
+  const height = Math.max(
     (space - PHOTO_GAP * (count - 1)) / count,
     WORLD_ROW_HEIGHT.min,
-    WORLD_ROW_HEIGHT.max,
   );
   return splitEvenly(worlds, count).map((visitIndexes) => ({
     height,
@@ -292,9 +295,45 @@ const layoutSplitRows = (
   );
   const rest = worlds.filter((index) => !shown.has(index));
   const space = listHeight - rowsHeight(rows) - PHOTO_GAP;
-  return rest.length > 1 && space >= WORLD_ROW_HEIGHT.min
-    ? [...rows, ...worldRows(rest, width, space)]
-    : rows;
+  if (space < TAIL_MIN_HEIGHT) {
+    return rows;
+  }
+  if (rest.length > 1 && space >= WORLD_ROW_HEIGHT.min) {
+    return [...rows, ...worldRows(rest, width, space)];
+  }
+  const lastPhoto = rows.at(-1)?.photos.at(-1);
+  return [
+    ...rows,
+    {
+      height: space,
+      photos: [],
+      filler: {
+        kind: 'fade',
+        width,
+        visitIndex: rest[0] ?? lastPhoto?.visitIndex ?? 0,
+      },
+    },
+  ];
+};
+
+/** 日の区画の上端から、その写真の行の上端までの距離。その日に無い写真なら null。 */
+export const photoOffsetInDay = (
+  { height, mode, rows }: DayLayout,
+  photoId: string,
+): number | null => {
+  const rowIndex = rows.findIndex(({ photos }) =>
+    photos.some(({ photo }) => photo.id === photoId),
+  );
+  if (rowIndex === -1) {
+    return null;
+  }
+  const rowsTop = mode === 'band' ? height - DAY_GAP - rowsHeight(rows) : 0;
+  return (
+    rowsTop +
+    rows
+      .slice(0, rowIndex)
+      .reduce((sum, row) => sum + row.height + PHOTO_GAP, 0)
+  );
 };
 
 const splitBand = (count: number, width: number): number[][] => {
@@ -333,6 +372,7 @@ export const layoutDay = (
     return {
       mode,
       listWidth: 0,
+      listHeight: 0,
       bandRows,
       rows,
       height: DAY_HEADING_HEIGHT + bandHeight + rowsHeight(rows) + DAY_GAP,
@@ -346,6 +386,7 @@ export const layoutDay = (
   return {
     mode,
     listWidth,
+    listHeight,
     bandRows: [],
     rows,
     height: Math.max(listHeight, rowsHeight(rows)) + DAY_GAP,
