@@ -72,6 +72,7 @@
 @layer base {
   :root {
     --album-toolbar-height: 52px;
+    --gallery-top-gap: 12px;
     --background: 0 0% 100%;
     --foreground: 240 6% 10%;
     --muted: 240 5% 96%;
@@ -219,8 +220,10 @@
 /* スクロール面だけを操作バーの後ろまで伸ばす。先頭の写真とフォーカスはバーの下に置く。 */
 [data-under-toolbar] {
   margin-top: calc(-1 * var(--album-toolbar-height));
-  padding-top: calc(var(--album-toolbar-height) + 12px);
-  scroll-padding-top: calc(var(--album-toolbar-height) + 12px);
+  padding-top: calc(var(--album-toolbar-height) + var(--gallery-top-gap));
+  scroll-padding-top: calc(
+    var(--album-toolbar-height) + var(--gallery-top-gap)
+  );
 }
 
 .album-toolbar {
@@ -268,7 +271,10 @@
 .gallery-sticky {
   top: min(
     0px,
-    calc(100vh - var(--album-toolbar-height) - var(--sticky-height, 0px))
+    calc(
+      100vh - var(--album-toolbar-height) - var(--gallery-top-gap) -
+        var(--sticky-height, 0px)
+    )
   );
 }
 

@@ -104,10 +104,10 @@ export const useSessionPlayers = (
       return;
     }
     let isCurrent = true;
-    requestPlayers(new Date(time))
+    requestPlayers(joinDateTime)
       .then((players) => {
         if (isCurrent) {
-          setLoaded({ time, players });
+          setLoaded({ time: joinDateTime.getTime(), players });
         }
       })
       .catch((error: unknown) => {
@@ -116,7 +116,8 @@ export const useSessionPlayers = (
     return () => {
       isCurrent = false;
     };
-  }, [time, enabled]);
+    // 一覧を取り直すと同じ時刻でも別の Date になる。いる間に人が増えるため、そのたびに聞き直す。
+  }, [joinDateTime, enabled]);
 
   return loaded?.time === time ? loaded.players : null;
 };

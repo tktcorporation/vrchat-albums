@@ -203,10 +203,11 @@ const DayList = memo(
       if (!element || previous.layouts === layouts) {
         return;
       }
+      // 一覧が短くなったとき、element.scrollTop はもう新しい末尾に切り詰められている。
       const anchor = anchorAt(
         previous.days,
         previous.layouts,
-        element.scrollTop,
+        virtualizer.scrollOffset ?? 0,
       );
       virtualizer.measure();
       if (anchor) {
@@ -246,6 +247,8 @@ const DayList = memo(
             }
             start += dayLayout.height;
           }
+          // 写真が消えていても、キーボードの操作を一覧から続けられるようにする。
+          element.focus({ preventScroll: true });
         },
       }),
       [layouts],
@@ -299,8 +302,9 @@ const DayList = memo(
             setScrollElement(node);
           }}
           role="presentation"
+          tabIndex={-1}
           data-testid="gallery-scroll"
-          className="scrollbar-none min-h-0 flex-1 overflow-y-auto"
+          className="scrollbar-none outline-none min-h-0 flex-1 overflow-y-auto"
           data-under-toolbar=""
           style={{ paddingInline: GALLERY_PADDING }}
           onClick={(event) => {
@@ -438,8 +442,7 @@ const GalleryContent = memo(
             .exhaustive()
         : undefined;
 
-    // 訪問の記録だけが先に届くと、写真のない日の配置が一瞬見えてしまう。
-    if (isLoadingGrouping || isLoadingPhotos) {
+    if (isLoadingGrouping) {
       return <GallerySkeleton />;
     }
 
@@ -451,51 +454,56 @@ const GalleryContent = memo(
           <AppHeader {...galleryData} title={title} showGalleryControls />
         )}
         <div ref={containerRef} className="flex min-h-0 flex-1 flex-col">
-          {days.length === 0
-            ? match({ isSearching, searchPending: Boolean(searchPending) })
-                .with({ searchPending: true }, () => <GallerySkeleton />)
-                .with({ isSearching: true }, () => (
-                  <CenteredMessage
-                    icon={<SearchX aria-hidden />}
-                    title={t('common.search.empty')}
-                    hint={t('common.search.hint')}
+          {/* 訪問の記録だけが先に届いても、写真のない日の配置を一瞬見せない。 */}
+          {isLoadingPhotos ? (
+            <GallerySkeleton />
+          ) : days.length === 0 ? (
+            match({ isSearching, searchPending: Boolean(searchPending) })
+              .with({ searchPending: true }, () => <GallerySkeleton />)
+              .with({ isSearching: true }, () => (
+                <CenteredMessage
+                  icon={<SearchX aria-hidden />}
+                  title={t('common.search.empty')}
+                  hint={t('common.search.hint')}
+                >
+                  <Button
+                    variant="secondary"
+                    onClick={() => galleryData?.setSearchQuery('')}
                   >
-                    <Button
-                      variant="secondary"
-                      onClick={() => galleryData?.setSearchQuery('')}
-                    >
-                      {t('common.search.clear')}
-                    </Button>
-                  </CenteredMessage>
-                ))
-                .otherwise(() => (
-                  <CenteredMessage
-                    icon={<Images aria-hidden />}
-                    title={t('gallery.empty')}
+                    {t('common.search.clear')}
+                  </Button>
+                </CenteredMessage>
+              ))
+              .otherwise(() => (
+                <CenteredMessage
+                  icon={<Images aria-hidden />}
+                  title={t('gallery.empty')}
+                >
+                  <Button
+                    variant="secondary"
+                    onClick={() => galleryData?.onOpenSettings('folders')}
                   >
-                    <Button
-                      variant="secondary"
-                      onClick={() => galleryData?.onOpenSettings('folders')}
-                    >
-                      {t('gallery.checkFolders')}
-                    </Button>
-                  </CenteredMessage>
-                ))
-            : match(widthState)
-                .with({ status: 'measuring' }, () => <GallerySkeleton />)
-                .with({ status: 'ready' }, ({ width }) => (
-                  <DayList
-                    ref={dayListRef}
-                    resetKey={galleryData?.searchQuery ?? ''}
-                    width={width}
-                    days={days}
-                    layout={layout}
-                    interaction={interaction}
-                    onClearSelection={handleClearSelection}
-                    onTopDayChange={handleTopDayChange}
-                  />
-                ))
-                .exhaustive()}
+                    {t('gallery.checkFolders')}
+                  </Button>
+                </CenteredMessage>
+              ))
+          ) : (
+            match(widthState)
+              .with({ status: 'measuring' }, () => <GallerySkeleton />)
+              .with({ status: 'ready' }, ({ width }) => (
+                <DayList
+                  ref={dayListRef}
+                  resetKey={galleryData?.searchQuery ?? ''}
+                  width={width}
+                  days={days}
+                  layout={layout}
+                  interaction={interaction}
+                  onClearSelection={handleClearSelection}
+                  onTopDayChange={handleTopDayChange}
+                />
+              ))
+              .exhaustive()
+          )}
         </div>
         {viewerIndex !== -1 && (
           <PhotoViewer
