@@ -32,11 +32,12 @@ import { CenteredMessage } from '../CenteredMessage';
 import type { PhotoGalleryData } from '../PhotoGallery';
 import { PhotoViewer, type ViewerItem } from '../PhotoViewer';
 import {
+  type SharedVisit,
   ShareVisitProvider,
   VisitShareDialog,
 } from '../Visit/VisitShareDialog';
 import { DateJumpSidebar } from './DateJumpSidebar';
-import { type GalleryDay, groupVisitsByDay, type Visit } from './dayGroups';
+import { type GalleryDay, groupVisitsByDay } from './dayGroups';
 import {
   DAY_HEADING_HEIGHT,
   type DayLayout,
@@ -384,15 +385,18 @@ const GalleryContent = memo(
       () => groupVisitsByDay(groupedPhotos),
       [groupedPhotos],
     );
-    const [sharedVisit, setSharedVisit] = useState<Visit | null>(null);
+    const [sharedVisit, setSharedVisit] = useState<SharedVisit | null>(null);
     // 更新で届いた新しい記録があれば使い、絞り込みで一覧から消えても開いたままにする。
     const sharing = useMemo(
       () =>
-        sharedVisit &&
-        (days
-          .flatMap(({ visits }) => visits)
-          .find(({ key }) => key === sharedVisit.key) ??
-          sharedVisit),
+        sharedVisit && {
+          ...sharedVisit,
+          visit:
+            days
+              .flatMap(({ visits }) => visits)
+              .find(({ key }) => key === sharedVisit.visit.key) ??
+            sharedVisit.visit,
+        },
       [days, sharedVisit],
     );
     const viewerItems = useMemo<ViewerItem[]>(
@@ -552,12 +556,15 @@ const GalleryContent = memo(
             }
           />
         )}
-        {sharing?.worldInfo && (
+        {sharing?.visit.worldInfo && (
           <VisitShareDialog
-            visit={sharing}
-            worldId={sharing.worldInfo.worldId}
+            visit={sharing.visit}
+            players={sharing.players}
+            worldId={sharing.visit.worldInfo.worldId}
             onClose={() => setSharedVisit(null)}
-            onRestoreFocus={() => dayListRef.current?.focusVisit(sharing.key)}
+            onRestoreFocus={() =>
+              dayListRef.current?.focusVisit(sharing.visit.key)
+            }
           />
         )}
       </GalleryErrorBoundary>

@@ -4,7 +4,17 @@ import type { Visit } from '../PhotoGallery/dayGroups';
 import { ShareDialog } from './ShareDialog';
 import { useVisit } from './useVisit';
 
-const ShareVisitContext = createContext<(visit: Visit) => void>(() => {});
+type VisitPlayers = ReturnType<typeof useVisit>['players'];
+
+export interface SharedVisit {
+  visit: Visit;
+  /** 行が読み終えている名前。取り直す間も、名前の抜けた画像を作らないために渡す。 */
+  players: VisitPlayers;
+}
+
+const ShareVisitContext = createContext<(shared: SharedVisit) => void>(
+  () => {},
+);
 
 /** 訪問の共有を開く関数を、一覧の行へ渡す。 */
 export const ShareVisitProvider = ShareVisitContext.Provider;
@@ -17,11 +27,11 @@ export const useShareVisit = () => useContext(ShareVisitContext);
  */
 export const VisitShareDialog = ({
   visit,
+  players: knownPlayers,
   worldId,
   onClose,
   onRestoreFocus,
-}: {
-  visit: Visit;
+}: SharedVisit & {
   worldId: string;
   onClose: () => void;
   onRestoreFocus: () => void;
@@ -38,7 +48,7 @@ export const VisitShareDialog = ({
       imageUrl={world.data?.imageUrl ?? world.data?.thumbnailImageUrl ?? null}
       loadingWorld={world.isFetching}
       retryWorld={() => void world.refetch()}
-      players={players}
+      players={players ?? knownPlayers}
     />
   );
 };

@@ -82,7 +82,7 @@ export const VisitCardTrigger = ({
             details={details}
             onShare={() => {
               cardRef.current?.hidePopover();
-              shareVisit(visit);
+              shareVisit({ visit, players: details.players });
             }}
           />
         )}
