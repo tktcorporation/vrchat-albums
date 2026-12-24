@@ -300,7 +300,7 @@ const isPhotoDeleted = async (photoPath: string): Promise<boolean> =>
   (await readMtime(photoPath)) === 'missing' &&
   (await isPhotoRootVisible(photoPath));
 
-/** 秒への換算やファイルシステムの丸めで、同じ時刻がこの範囲でずれる */
+/** ミリ秒未満の切り捨てやファイルシステムの丸めで、同じ時刻がこの範囲でずれる */
 const MTIME_TOLERANCE_MS = 2;
 
 /**
@@ -353,7 +353,7 @@ const recordThumbnailUse = async (
   }
   await Effect.runPromise(
     Effect.tryPromise(() =>
-      fsPromises.utimes(cachePath, now / 1000, mtimeMs / 1000),
+      fsPromises.utimes(cachePath, new Date(now), new Date(mtimeMs)),
     ).pipe(
       Effect.catch((error) =>
         Effect.sync(() =>
@@ -494,11 +494,8 @@ const saveThumbnailToCache = async (
     yield* Effect.tryPromise({
       try: async () => {
         await fsPromises.writeFile(tempPath, buffer);
-        await fsPromises.utimes(
-          tempPath,
-          Date.now() / 1000,
-          photoMtimeMs / 1000,
-        );
+        // 数値で渡すと、1970 年より前の日時が現在の時刻に置き換わる
+        await fsPromises.utimes(tempPath, new Date(), new Date(photoMtimeMs));
         await fsPromises.rename(tempPath, cachePath);
       },
       catch: (error) => error,

@@ -125,6 +125,16 @@ describe('サムネイルのキャッシュ（実ファイルシステム）', (
     expect(await read()).toBe(saved);
   });
 
+  it('日付の情報を失って 1904 年になった写真も、読むたびに作り直さない', async () => {
+    const lostDate = new Date('1904-01-01T00:00:00Z');
+    fs.utimesSync(photoPath, lostDate, lostDate);
+    const { saved } = await placeSavedThumbnail(daysAgo(10));
+    expect(await read()).toBe(saved);
+    await vi.waitFor(() => expect(utimes).toHaveBeenCalled());
+    await utimes.mock.results[0].value;
+    expect(await read()).toBe(saved);
+  });
+
   it.each([
     ['新しい', 5],
     ['古い', 1200],
@@ -210,8 +220,8 @@ describe('サムネイルのキャッシュ（実ファイルシステム）', (
   it('昔の写真から作ったばかりのサムネイルも、使った時刻は今にする', async () => {
     await read();
     await vi.waitFor(() => expect(utimes).toHaveBeenCalled());
-    const [, usedAtSec] = utimes.mock.lastCall ?? [];
-    expect(usedAtSec).toBeGreaterThan(daysAgo(1).getTime() / 1000);
+    const [, usedAt] = utimes.mock.lastCall ?? [];
+    expect(usedAt.getTime()).toBeGreaterThan(daysAgo(1).getTime());
   });
 
   it('使った時刻を記録し、写真と比べる日時は変えない', async () => {
