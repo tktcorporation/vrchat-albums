@@ -61,14 +61,9 @@ jobs:
           H="$GITHUB_WORKSPACE/perf-tmp2"; export LIB="$PERF/lib"; N="$(cygpath -m "$GITHUB_WORKSPACE")"
           node "$H/close.mjs" "$N" "$PERF/n" new early off || true
           node "$H/close.mjs" "$N" "$PERF/n" new idle off || true
-          for r in 1 2; do node "$H/close.mjs" "$N" "$PERF/n" new scroll off || true; done
-          node "$H/close.mjs" "$N" "$PERF/n" new idle on || true
-          rm -rf "$PERF/n/data/thumbnails"
-          node "$H/close.mjs" "$N" "$PERF/n" new scroll on || true
+          for r in 1 2 3; do node "$H/close.mjs" "$N" "$PERF/n" new scroll off || true; done
           node "$H/close.mjs" "$BASE" "$PERF/o" old idle off || true
           node "$H/close.mjs" "$BASE" "$PERF/o" old scroll off || true
-          rm -rf "$PERF/o/tmp/vrchat-albums-thumbnails"
-          node "$H/close.mjs" "$BASE" "$PERF/o" old scroll on || true
-          for r in 1 2; do for v in base noblur; do node "$H/gpu.mjs" "$N" "$PERF/n" $v || true; done; done
-          sed -i -E 's/transparent:(true|!0)/transparent:false/g' main/index.cjs
-          for r in 1 2; do for v in opaque noblur; do node "$H/gpu.mjs" "$N" "$PERF/n" $v || true; done; done
+          rm -rf "$PERF/n/data/thumbnails"
+          node "$H/close.mjs" "$N" "$PERF/n" new2 scroll on || true
+          node "$H/gpu.mjs" "$N" "$PERF/n" base || true

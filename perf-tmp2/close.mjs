@@ -109,7 +109,7 @@ for (let i = 0; i < 60 && !page; i++) {
     .find((p) => p.url().includes(String(PORT)));
   await sleep(300);
 }
-const PS = `$n=@{};Get-CimInstance Win32_Process -Filter "Name='electron.exe'"|%{$n[[int]$_.ProcessId]=$_.CommandLine};Get-Process electron,dwm,MsMpEng -EA SilentlyContinue|%{"$($_.Name)|$($_.Id)|$($_.CPU)|$($n[[int]$_.Id])"}`;
+const PS = `$n=@{};Get-CimInstance Win32_Process -Filter "Name='electron.exe'"|%{$n[[int]$_.ProcessId]=$_.CommandLine};Get-Process electron,dwm,MsMpEng -EA SilentlyContinue|%{"$($_.Name)|$($_.Id)|$($_.CPU)|$($n[[int]$_.Id])"};exit 0`;
 const winProcs = () =>
   execFileSync('powershell', ['-NoProfile', '-Command', PS], {
     encoding: 'utf8',

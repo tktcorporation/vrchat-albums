@@ -90,7 +90,7 @@ const css = { noblur: '*,*::before,*::after{backdrop-filter:none!important}' }[
 ];
 if (css) await page.addStyleTag({ content: css });
 const bs = await b.newBrowserCDPSession();
-const PS = `$n=@{};Get-CimInstance Win32_Process -Filter "Name='electron.exe'"|%{$n[[int]$_.ProcessId]=$_.CommandLine};Get-Process electron,dwm,MsMpEng -EA SilentlyContinue|%{"$($_.Name)|$($_.Id)|$($_.CPU)|$($n[[int]$_.Id])"}`;
+const PS = `$n=@{};Get-CimInstance Win32_Process -Filter "Name='electron.exe'"|%{$n[[int]$_.ProcessId]=$_.CommandLine};Get-Process electron,dwm,MsMpEng -EA SilentlyContinue|%{"$($_.Name)|$($_.Id)|$($_.CPU)|$($n[[int]$_.Id])"};exit 0`;
 const winProcs = () =>
   execFileSync('powershell', ['-NoProfile', '-Command', PS], {
     encoding: 'utf8',
@@ -233,12 +233,35 @@ await page.keyboard.press('Escape');
 await sleep(800);
 await page
   .locator('[data-testid=photo-tile] button')
-  .nth(3)
+  .nth(0)
   .click()
   .catch(() => {});
 await sleep(5000);
 console.log('GPU', variant, 'pages', b.contexts()[0].pages().length);
+const vp = b
+  .contexts()[0]
+  .pages()
+  .find((p) => p !== page);
+if (vp) {
+  console.log(
+    'GPU',
+    variant,
+    'viewer',
+    vp.url().split('#')[1],
+    JSON.stringify(await vp.evaluate(() => document.getAnimations().length)),
+  );
+}
 await trace('viewer open idle', 8000);
+if (vp) {
+  await trace('viewer next x10', 8000, async () => {
+    for (let i = 0; i < 10; i++) {
+      await vp.keyboard.press('ArrowRight');
+      await sleep(700);
+    }
+  });
+  await sleep(3000);
+  await trace('viewer idle after next', 6000);
+}
 await b.close();
 child.kill();
 await sleep(1500);
