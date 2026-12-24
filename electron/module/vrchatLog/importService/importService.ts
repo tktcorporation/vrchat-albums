@@ -409,7 +409,7 @@ export class ImportService {
       }
 
       // 既存のlogStorageManagerを活用して統合
-      // 重複除外、月別振り分け、10MB分割は自動実行
+      // 重複除外と月別の振り分けは appendLoglinesToFile が行う
       // appendLoglinesToFile returns Effect<void, never>, so no error mapping needed
       yield* appendLoglinesToFile({
         logLines: allLogLines,

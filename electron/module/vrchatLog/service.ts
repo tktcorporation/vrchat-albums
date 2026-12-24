@@ -20,7 +20,6 @@ import {
   getLogLinesByLogFilePathList,
   getLogLinesByLogFilePathListStreaming,
   getLogLinesByLogFilePathListWithPartialSuccess,
-  getLogStoreFilePathForDate,
   getLogStoreFilePathsInRange,
   importLogLinesFromPhotoPaths,
 } from './fileHandlers';
@@ -174,7 +173,6 @@ export {
   createDedupCache,
   getLogLinesByLogFilePathList,
   getLogLinesByLogFilePathListStreaming,
-  getLogStoreFilePathForDate,
   getLegacyLogStoreFilePath,
   getLogStoreFilePathsInRange,
   importLogLinesFromPhotoPaths,

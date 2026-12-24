@@ -1,5 +1,3 @@
-import * as path from 'node:path';
-
 import * as datefns from 'date-fns';
 import { z } from 'zod';
 
@@ -80,21 +78,6 @@ class VRChatLogStoreFilePath extends BaseValueObject<
     return datefns.parse(match[1], 'yyyyMMddHHmmss', new Date());
   }
 }
-
-/**
- * タイムスタンプ付きのログファイルパスを作成する
- * @param yearMonth yyyy-MM形式の文字列
- * @param timestamp タイムスタンプ（省略時は現在時刻）
- * @returns ファイルパス文字列
- */
-export const createTimestampedLogFilePath = (
-  basePath: string,
-  yearMonth: string,
-  timestamp: Date = new Date(),
-): string => {
-  const timestampStr = datefns.format(timestamp, 'yyyyMMddHHmmss');
-  return path.join(basePath, `logStore-${yearMonth}-${timestampStr}.txt`);
-};
 
 /**
  * VRChatワールドインスタンスID

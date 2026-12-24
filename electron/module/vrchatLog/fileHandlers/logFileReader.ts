@@ -17,6 +17,8 @@ import { createPartialSuccessResult } from '../types/partialSuccess';
  * VRChatログファイルの読み込み機能
  */
 
+const LINE_FEED = 0x0a;
+
 /**
  * 共通のバッチ処理設定
  */
@@ -79,11 +81,15 @@ const createMemoryMonitor = (): MemoryMonitor => {
  * ログファイルから指定された文字列を含む行を抽出
  * @param props.logFilePath ログファイルのパス
  * @param props.includesList 抽出対象とする文字列のリスト
+ * @param props.skipUnterminatedLastLine 改行で終わっていない最後の行を読まない。VRChat が書き込んでいる
+ *   途中のログを読むときに使う。途中で切れた行を読むと、名前の一部だけの人や ID の無い人ができる。
+ *   飛ばした行は、書き終わった後の同期で読む
  * @returns 抽出されたログ行の配列
  */
 export const getLogLinesFromLogFile = (props: {
   logFilePath: VRChatLogFilePath | VRChatLogStoreFilePath;
   includesList: string[];
+  skipUnterminatedLastLine?: boolean;
 }): Effect.Effect<string[], VRChatLogFileError> => {
   // ファイルが存在するか確認
   return match(nodeFs.existsSync(props.logFilePath.value))
@@ -97,10 +103,22 @@ export const getLogLinesFromLogFile = (props: {
             crlfDelay: Number.POSITIVE_INFINITY,
           });
 
+          let endsWithNewline = true;
+          stream.on('data', (chunk) => {
+            endsWithNewline =
+              typeof chunk === 'string'
+                ? chunk.endsWith('\n')
+                : chunk.at(-1) === LINE_FEED;
+          });
+
           const lines: string[] = [];
+          let isLastLineIncluded = false;
           reader.on('line', (line) => {
             // includesList の配列の中のどれかと一致したら追加
-            if (props.includesList.some((include) => line.includes(include))) {
+            isLastLineIncluded = props.includesList.some((include) =>
+              line.includes(include),
+            );
+            if (isLastLineIncluded) {
               lines.push(line);
             }
           });
@@ -111,6 +129,13 @@ export const getLogLinesFromLogFile = (props: {
             reader.on('close', () => resolve());
           });
 
+          if (
+            props.skipUnterminatedLastLine === true &&
+            !endsWithNewline &&
+            isLastLineIncluded
+          ) {
+            lines.pop();
+          }
           return lines;
         },
         catch: (e): VRChatLogFileError =>
@@ -312,6 +337,7 @@ export const getLogLinesByLogFilePathListWithPartialSuccess = async (props: {
  * メモリ効率を考慮し、ジェネレータでバッチごとに結果を返す
  * @param props.logFilePathList ログファイルパスのリスト
  * @param props.includesList 抽出対象とする文字列のリスト
+ * @param props.skipUnterminatedLastLine getLogLinesFromLogFile を参照
  * @param props.concurrency 並列処理数（デフォルト: 5）
  * @param props.batchSize バッチサイズ（デフォルト: 1000行）
  * @param props.maxMemoryUsageMB メモリ使用量の上限（MB、デフォルト: 500）
@@ -320,6 +346,7 @@ export const getLogLinesByLogFilePathListWithPartialSuccess = async (props: {
 export async function* getLogLinesByLogFilePathListStreaming(props: {
   logFilePathList: (VRChatLogFilePath | VRChatLogStoreFilePath)[];
   includesList: string[];
+  skipUnterminatedLastLine?: boolean;
   concurrency?: number;
   batchSize?: number;
   maxMemoryUsageMB?: number;
@@ -351,6 +378,7 @@ export async function* getLogLinesByLogFilePathListStreaming(props: {
           getLogLinesFromLogFile({
             logFilePath,
             includesList: props.includesList,
+            skipUnterminatedLastLine: props.skipUnterminatedLastLine,
           }),
         );
         if (exit._tag === 'Failure') {
