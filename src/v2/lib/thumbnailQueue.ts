@@ -28,7 +28,10 @@ interface ThumbnailQueueOptions {
   onFailures: (failures: ThumbnailFailure[]) => void;
 }
 
-/** 見えている写真のために、同時に頼む枚数 */
+/**
+ * 見えている写真のために、同時に頼む枚数。
+ * 保存済みのサムネイルは縮小の順番を待たずに返るので、処理本体が同時に縮小する枚数より多くする。
+ */
 const MAX_REQUESTS = 6;
 /** 先読みのために、同時に頼む枚数。先読みの間も PC の余力を残す */
 const MAX_PREFETCH_REQUESTS = 2;
@@ -41,8 +44,10 @@ export const createThumbnailQueue = ({
 }: ThumbnailQueueOptions) => {
   /** 見えている写真のうち結果を待つもの → 待っている表示。頼まれた順に並ぶ */
   const visible = new Map<string, Set<symbol>>();
-  let prefetch: string[] = [];
+  let listPrefetch: () => readonly string[] = () => [];
   const requested = new Set<string>();
+  /** 読めなかった写真。先読みでは読み直さず、見えたときにだけもう一度頼む */
+  const unreadable = new Set<string>();
   /** まだ知らせていない失敗。同じ写真が何度失敗しても 1 枚と数える */
   const failures = new Map<string, unknown>();
 
@@ -55,13 +60,13 @@ export const createThumbnailQueue = ({
         return path;
       }
     }
-    while (requested.size < MAX_PREFETCH_REQUESTS && prefetch.length > 0) {
-      const path = prefetch.shift();
-      if (path !== undefined && !requested.has(path) && !isCached(path)) {
-        return path;
-      }
+    if (requested.size >= MAX_PREFETCH_REQUESTS) {
+      return undefined;
     }
-    return undefined;
+    return listPrefetch().find(
+      (path) =>
+        !requested.has(path) && !unreadable.has(path) && !isCached(path),
+    );
   };
 
   const request = async (path: string): Promise<void> => {
@@ -73,6 +78,9 @@ export const createThumbnailQueue = ({
     visible.delete(path);
     if (outcome.status === 'failed') {
       failures.set(path, outcome.error);
+      unreadable.add(path);
+    } else {
+      unreadable.delete(path);
     }
     onOutcome(path, outcome);
     pump();
@@ -106,9 +114,12 @@ export const createThumbnailQueue = ({
         }
       };
     },
-    /** 先読みする写真を、近い順に渡す。前に渡した分のうち、まだ頼んでいないものは捨てる。 */
-    setPrefetch: (paths: readonly string[]): void => {
-      prefetch = [...paths];
+    /**
+     * 先読みする写真を近い順に返す関数を渡す。前に渡したものとは入れ替わる。
+     * 1 枚頼むたびに呼ぶので、スクロール中もその時点の位置に近い写真を選べる。
+     */
+    setPrefetch: (list: () => readonly string[]): void => {
+      listPrefetch = list;
       pump();
     },
   };

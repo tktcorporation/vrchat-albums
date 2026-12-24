@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { openInPhotoApp, validatePath, readAgain, thumbnail, viewport } =
@@ -119,10 +119,12 @@ describe('一覧の写真を押したとき', () => {
 
 describe('サムネイルを読めなかったとき', () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     viewport.isNear = true;
     readAgain.mockReturnValue({ data: null, error: 'InputFileIsMissing' });
   });
   afterEach(() => {
+    vi.useRealTimers();
     viewport.isNear = false;
     thumbnail.hasFailed = false;
     vi.clearAllMocks();
@@ -131,11 +133,20 @@ describe('サムネイルを読めなかったとき', () => {
   it('読み直してもファイルが無ければ、記録を確かめ直す', () => {
     thumbnail.hasFailed = true;
     renderTile();
+    void act(() => vi.advanceTimersByTime(1500));
     expect(validatePath).toHaveBeenCalledWith(photoPath.value);
+  });
+
+  it('通り過ぎるだけなら読み直さない', () => {
+    thumbnail.hasFailed = true;
+    renderTile();
+    void act(() => vi.advanceTimersByTime(1000));
+    expect(readAgain).not.toHaveBeenCalled();
   });
 
   it('待っている間は読み直さない', () => {
     renderTile();
+    void act(() => vi.advanceTimersByTime(5000));
     expect(readAgain).not.toHaveBeenCalled();
     expect(validatePath).not.toHaveBeenCalled();
   });

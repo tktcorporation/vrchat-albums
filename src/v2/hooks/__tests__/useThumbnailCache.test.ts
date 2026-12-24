@@ -89,7 +89,7 @@ describe('useThumbnail', () => {
 describe('先読み', () => {
   it('先に読んだ写真は、見えたときに頼まず返す', async () => {
     const path = newPath();
-    prefetchThumbnails([path]);
+    prefetchThumbnails(() => [path]);
     await act(async () => {});
     const { result } = renderHook(() => useThumbnail(path));
     expect(result.current).toBe(`data:${path}`);
@@ -114,7 +114,8 @@ describe('読めなかった写真', () => {
 
   it('5 件以上なら 1 件のエラーにまとめて知らせる', async () => {
     query.mockImplementation(failWith('unexpected_error'));
-    prefetchThumbnails(Array.from({ length: 5 }, newPath));
+    const paths = Array.from({ length: 5 }, newPath);
+    prefetchThumbnails(() => paths);
     await waitFor(() => expect(logger.error).toHaveBeenCalledTimes(1));
     expect(logger.error).toHaveBeenCalledWith(
       expect.objectContaining({

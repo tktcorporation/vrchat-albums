@@ -10,12 +10,11 @@ import {
   type ThumbnailFailure,
   type ThumbnailOutcome,
 } from '../lib/thumbnailQueue';
-import { logTRPCFetchError } from '../lib/trpcErrorLogger';
 
 /** 手元に残すサムネイルの枚数 */
 const CACHE_MAX_SIZE = 500;
 
-/** 一度にこの数以上失敗したら、個別のファイルではなく環境の問題とみなしてエラーとして知らせる */
+/** 頼んだ分が片付くまでにこの枚数以上失敗したら、個別のファイルではなく環境の問題とみなしてエラーとして知らせる */
 const MULTIPLE_FAILURE_THRESHOLD = 5;
 
 /** 手元のサムネイル。表示する場所が違っても同じ写真を使い回せるように、ウィンドウで 1 つだけ持つ。 */
@@ -38,24 +37,18 @@ const subscribe = (path: string, listener: OutcomeListener): (() => void) => {
 };
 
 const loadThumbnail = async (path: string): Promise<ThumbnailOutcome> => {
-  // effect-lint-allow-try-catch: React フロントエンド境界
-  try {
-    const { success, failed } =
-      await trpcClient.vrchatPhoto.getBatchThumbnails.query({
-        photoPaths: [path],
-        width: THUMBNAIL_WIDTH,
-      });
-    const loaded = success[0];
-    return loaded
-      ? { status: 'loaded', data: loaded.data }
-      : {
-          status: 'failed',
-          error: new Error(failed[0]?.reason ?? 'no_response'),
-        };
-  } catch (error) {
-    logTRPCFetchError(error, { operation: 'fetch thumbnail' });
-    return { status: 'failed', error };
-  }
+  const { success, failed } =
+    await trpcClient.vrchatPhoto.getBatchThumbnails.query({
+      photoPaths: [path],
+      width: THUMBNAIL_WIDTH,
+    });
+  const loaded = success[0];
+  return loaded
+    ? { status: 'loaded', data: loaded.data }
+    : {
+        status: 'failed',
+        error: new Error(failed[0]?.reason ?? 'no_response'),
+      };
 };
 
 const reportFailures = (failures: ThumbnailFailure[]): void => {
@@ -94,7 +87,7 @@ const queue = createThumbnailQueue({
 });
 
 /**
- * この後で見えそうな写真のサムネイルを、近い順に先読みする。
+ * この後で見えそうな写真のサムネイルを先読みする。写真の場所を近い順に返す関数を渡す。
  * 呼ぶたびに前の指定と入れ替わり、もう近くない写真は読まない。
  */
 export const prefetchThumbnails = queue.setPrefetch;

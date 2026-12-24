@@ -38,24 +38,17 @@ import {
 } from '../Visit/VisitShareDialog';
 import { DateJumpSidebar } from './DateJumpSidebar';
 import { type GalleryDay, groupVisitsByDay } from './dayGroups';
-import {
-  countPhotosAbove,
-  DAY_HEADING_HEIGHT,
-  type DayLayout,
-  layoutDay,
-} from './dayLayout';
+import { DAY_HEADING_HEIGHT, type DayLayout, layoutDay } from './dayLayout';
 import { DaySection, type PhotoInteraction } from './DaySection';
 import { GalleryErrorBoundary } from './GalleryErrorBoundary';
 import { GallerySkeleton } from './GallerySkeleton';
+import { upcomingPhotos } from './upcomingPhotos';
 import type { GroupedPhotos } from './useGroupPhotos';
 
 /** 一覧の左右の余白 */
 const GALLERY_PADDING = 24;
 /** 画面の上下に先に描いておく日数 */
 const OVERSCAN_DAYS = 2;
-/** サムネイルを先に読む日数と枚数 */
-const PREFETCH_DAYS = 3;
-const PREFETCH_MAX_PHOTOS = 120;
 
 interface GalleryContentProps extends Pick<
   UseLoadingStateResult,
@@ -233,26 +226,24 @@ const DayList = memo(
       (virtualizer.scrollOffset ?? 0) + 1,
     );
     const topIndex = topItem?.index;
-    // 枚数の上限を、もう通り過ぎた写真で使い切らないように、見えている行から数える。
-    const prefetchFrom = topIndex ?? 0;
-    const photosAbove =
-      topItem && layouts[topItem.index]
-        ? countPhotosAbove(
-            layouts[topItem.index],
-            (virtualizer.scrollOffset ?? 0) - topItem.start,
-          )
-        : 0;
+    const { isScrolling } = virtualizer;
+    // スクロールが止まったときも指定し直し、止まった位置から先を読む。
     useEffect(() => {
-      const paths = days
-        .slice(prefetchFrom, lastIndex + 1 + PREFETCH_DAYS)
-        .flatMap(({ visits }) => visits.flatMap(({ photos }) => photos))
-        .slice(photosAbove, photosAbove + PREFETCH_MAX_PHOTOS)
-        .flatMap((photo) =>
+      prefetchThumbnails(() => {
+        const offset = virtualizer.scrollOffset ?? 0;
+        const top = virtualizer.getVirtualItemForOffset(offset + 1);
+        return upcomingPhotos({
+          days,
+          layouts,
+          topIndex: top?.index ?? 0,
+          offsetInTopDay: offset - (top?.start ?? 0),
+          lastIndex,
+        }).flatMap((photo) =>
           isPhotoLoaded(photo) ? photo.photoPath.value : [],
         );
-      prefetchThumbnails(paths);
-      return () => prefetchThumbnails([]);
-    }, [days, prefetchFrom, photosAbove, lastIndex]);
+      });
+      return () => prefetchThumbnails(() => []);
+    }, [days, layouts, virtualizer, topIndex, lastIndex, isScrolling]);
 
     const isHeadingHidden =
       topItem !== undefined &&

@@ -14,6 +14,7 @@ import { trpcReact } from '@/trpc';
 
 import { useIntersectionObserver } from '../hooks/useIntersectionObserver';
 import { usePhotoActions } from '../hooks/usePhotoActions';
+import { useStalled } from '../hooks/useStalled';
 import { useThumbnailState } from '../hooks/useThumbnailCache';
 import { useI18n } from '../i18n/store';
 import { usePhotoOpenMode } from '../stores/photoOpenMode';
@@ -61,10 +62,12 @@ export const PhotoTile = memo(
     const { openMode } = usePhotoOpenMode();
     const { data: thumbnail, hasFailed } = useThumbnailState(path, isNear);
     // 読めなかった写真だけを読み直して、理由を確かめる。
+    // 通り過ぎるだけの写真は読み直さないように、しばらく見えているときに限る。
+    const shouldReread = useStalled(0, { active: hasFailed && isNear });
     const { data } = trpcReact.vrchatPhoto.getVRChatPhotoItemData.useQuery(
       path,
       {
-        enabled: hasFailed && isNear && path !== '',
+        enabled: shouldReread && path !== '',
         staleTime: 1000 * 60 * 5,
       },
     );

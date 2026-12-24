@@ -48,42 +48,40 @@ describe('createThumbnailQueue', () => {
   it('通り過ぎた写真は、頼む前なら取り下げる', async () => {
     const { queue, requested, waiting, finishAll } = setup();
     const cancels = names('passed', 100).map((path) => queue.want(path));
-    const started = waiting.size;
+    expect(waiting.size).toBe(6);
     for (const cancel of cancels) {
       cancel();
     }
     queue.want('here');
     await finishAll();
-    expect(requested).toHaveLength(started + 1);
+    expect(requested).toHaveLength(7);
     expect(requested.at(-1)).toBe('here');
   });
 
   it('見えている写真を先読みより先に頼む', async () => {
     const { queue, requested, finishAll } = setup();
-    queue.setPrefetch(names('ahead', 10));
-    const prefetchedFirst = requested.length;
+    queue.setPrefetch(() => names('ahead', 10));
+    expect(requested).toStrictEqual(names('ahead', 2));
     for (const path of names('seen', 20)) {
       queue.want(path);
     }
     await finishAll();
-    expect(
-      requested.slice(prefetchedFirst, prefetchedFirst + 20),
-    ).toStrictEqual(names('seen', 20));
+    expect(requested.slice(2, 22)).toStrictEqual(names('seen', 20));
     expect(requested).toHaveLength(30);
   });
 
   it('先読みは新しい指定と入れ替わる', async () => {
     const { queue, requested, finishAll } = setup();
-    queue.setPrefetch(names('old', 50));
+    queue.setPrefetch(() => names('old', 50));
     const started = requested.length;
-    queue.setPrefetch(names('new', 3));
+    queue.setPrefetch(() => names('new', 3));
     await finishAll();
     expect(requested.slice(started)).toStrictEqual(names('new', 3));
   });
 
   it('同じ写真を同時に 2 度は頼まない', async () => {
     const { queue, requested, finishAll } = setup();
-    queue.setPrefetch(['a']);
+    queue.setPrefetch(() => ['a']);
     queue.want('a');
     queue.want('a');
     await finishAll();
@@ -131,12 +129,31 @@ describe('createThumbnailQueue', () => {
     const error = new Error('broken');
     queue.want('slow');
     for (let attempt = 0; attempt < 3; attempt++) {
-      queue.setPrefetch(['broken']);
+      queue.want('broken');
       await finish('broken', { status: 'failed', error });
     }
     await finish('slow');
     expect(onFailures).toHaveBeenCalledExactlyOnceWith([
       { path: 'broken', error },
     ]);
+  });
+
+  it('読めなかった写真は、先読みでは読み直さず、見えたときに読み直す', async () => {
+    const { queue, requested, finish } = setup();
+    queue.setPrefetch(() => ['broken']);
+    await finish('broken', { status: 'failed', error: new Error('broken') });
+    queue.setPrefetch(() => ['broken']);
+    expect(requested).toStrictEqual(['broken']);
+    queue.want('broken');
+    expect(requested).toStrictEqual(['broken', 'broken']);
+  });
+
+  it('先読みは、1 枚頼むたびにその時点の近い写真を選ぶ', async () => {
+    const { queue, requested, finish } = setup();
+    let nearby = names('before', 10);
+    queue.setPrefetch(() => nearby);
+    nearby = names('after', 10);
+    await finish('before0');
+    expect(requested).toStrictEqual(['before0', 'before1', 'after0']);
   });
 });
