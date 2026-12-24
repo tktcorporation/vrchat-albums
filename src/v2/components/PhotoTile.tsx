@@ -19,9 +19,12 @@ import { useThumbnail } from '../hooks/useThumbnailCache';
 import { useI18n } from '../i18n/store';
 import { usePhotoOpenMode } from '../stores/photoOpenMode';
 import { isPhotoLoaded, type Photo } from '../types/photo';
+import { showVisitCard } from './Visit/VisitCard';
 
 interface PhotoTileProps {
   photo: Photo;
+  /** 撮ったワールドの訪問。分からない写真は null。 */
+  visitKey: string | null;
   width: number;
   height: number;
   /** 選択した順番（1 から）。未選択は 0。 */
@@ -40,6 +43,7 @@ interface PhotoTileProps {
 export const PhotoTile = memo(
   ({
     photo,
+    visitKey,
     width,
     height,
     selectionOrder,
@@ -53,6 +57,7 @@ export const PhotoTile = memo(
   }: PhotoTileProps) => {
     const { t } = useI18n();
     const tileRef = useRef<HTMLDivElement>(null);
+    const wantsVisitCard = useRef(false);
     const isNear = useIntersectionObserver(tileRef, {
       threshold: 0,
       rootMargin: '200px',
@@ -151,7 +156,16 @@ export const PhotoTile = memo(
             {children}
           </div>
         </ContextMenuTrigger>
-        <ContextMenuContent>
+        <ContextMenuContent
+          onCloseAutoFocus={(event) => {
+            // メニューがフォーカスを戻し終えてから開く。先に開くと、カードからフォーカスが外れる。
+            if (wantsVisitCard.current && visitKey && tileRef.current) {
+              event.preventDefault();
+              showVisitCard(visitKey, tileRef.current);
+            }
+            wantsVisitCard.current = false;
+          }}
+        >
           <ContextMenuItem
             disabled={!path}
             onClick={() => onOpenInViewer(photo)}
@@ -160,6 +174,15 @@ export const PhotoTile = memo(
           </ContextMenuItem>
           <ContextMenuItem disabled={!path} onClick={actions.openInPhotoApp}>
             {t('common.contextMenu.openInPhotoApp')}
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem
+            disabled={visitKey === null}
+            onClick={() => {
+              wantsVisitCard.current = true;
+            }}
+          >
+            {t('common.contextMenu.worldInfo')}
           </ContextMenuItem>
           <ContextMenuSeparator />
           <ContextMenuItem

@@ -21,10 +21,6 @@ import { useContainerWidth } from '../../hooks/useContainerWidth';
 import type { UseLoadingStateResult } from '../../hooks/useLoadingState';
 import { useThumbnailCache } from '../../hooks/useThumbnailCache';
 import { useI18n } from '../../i18n/store';
-import {
-  type GalleryLayout,
-  useGalleryLayout,
-} from '../../stores/galleryLayout';
 import { isPhotoLoaded, type Photo } from '../../types/photo';
 import type { ValidWidth } from '../../types/validWidth';
 import { buildViewerSession } from '../../viewer/session';
@@ -38,7 +34,7 @@ import {
 } from '../Visit/VisitShareDialog';
 import { DateJumpSidebar } from './DateJumpSidebar';
 import { type GalleryDay, groupVisitsByDay } from './dayGroups';
-import { DAY_HEADING_HEIGHT, type DayLayout, layoutDay } from './dayLayout';
+import { type DayLayout, layoutDay } from './dayLayout';
 import { DaySection, type PhotoInteraction } from './DaySection';
 import { GalleryErrorBoundary } from './GalleryErrorBoundary';
 import { GallerySkeleton } from './GallerySkeleton';
@@ -82,16 +78,10 @@ interface DayListProps {
   resetKey: string;
   width: ValidWidth;
   days: GalleryDay[];
-  layout: GalleryLayout;
   interaction: PhotoInteraction;
   onClearSelection: () => void;
-  /** 画面の上端にある日が変わったとき。見出しが隠れているかも伝える。 */
-  onTopDayChange: (top: TopDay | null) => void;
-}
-
-interface TopDay {
-  date: Date;
-  isHeadingHidden: boolean;
+  /** 画面の上端にある日が変わったとき */
+  onTopDayChange: (date: Date | null) => void;
 }
 
 interface ScrollAnchor {
@@ -143,7 +133,6 @@ const DayList = memo(
     resetKey,
     width,
     days,
-    layout,
     interaction,
     onClearSelection,
     onTopDayChange,
@@ -155,8 +144,8 @@ const DayList = memo(
     const { prefetchThumbnails } = useThumbnailCache();
     // 見積もりと描画に同じ配置を使うため、全日分を 1 度だけ計算して持つ。
     const layouts = useMemo(
-      () => days.map((day) => layoutDay(day, width, layout)),
-      [days, width, layout],
+      () => days.map((day) => layoutDay(day, width)),
+      [days, width],
     );
     // 位置を直すときに新しい高さが要るため、測り直しを待たずに自分で合計する。
     const totalHeight = useMemo(
@@ -177,7 +166,7 @@ const DayList = memo(
       overscan: OVERSCAN_DAYS,
     });
 
-    // 幅や並べ方が変わると上にある日の高さも変わる。見ていた日が動かないように位置を直す。
+    // 幅が変わると上にある日の高さも変わる。見ていた日が動かないように位置を直す。
     const previousRef = useRef({ days, layouts });
     useLayoutEffect(() => {
       const element = scrollRef.current;
@@ -244,16 +233,11 @@ const DayList = memo(
       }
     }, [days, prefetchFrom, lastIndex, prefetchThumbnails]);
 
-    const isHeadingHidden =
-      topItem !== undefined &&
-      (virtualizer.scrollOffset ?? 0) > topItem.start + DAY_HEADING_HEIGHT / 2;
     useEffect(() => {
       onTopDayChange(
-        topIndex === undefined || !days[topIndex]
-          ? null
-          : { date: days[topIndex].date, isHeadingHidden },
+        topIndex === undefined ? null : (days[topIndex]?.date ?? null),
       );
-    }, [days, topIndex, isHeadingHidden, onTopDayChange]);
+    }, [days, topIndex, onTopDayChange]);
 
     const handleJump = useCallback(
       (index: number) => {
@@ -313,7 +297,7 @@ DayList.displayName = 'DayList';
 
 /**
  * 写真の一覧。
- * 訪問を日ごとにまとめ、設定で選んだ並べ方で見せる。
+ * 訪問を日ごとにまとめて見せる。
  */
 const GalleryContent = memo(
   ({
@@ -328,9 +312,8 @@ const GalleryContent = memo(
     galleryData,
   }: GalleryContentProps) => {
     const { t, language } = useI18n();
-    const { layout } = useGalleryLayout();
     const { containerRef, widthState } = useContainerWidth(GALLERY_PADDING * 2);
-    const [topDay, setTopDay] = useState<TopDay | null>(null);
+    const [topDay, setTopDay] = useState<Date | null>(null);
     const dayListRef = useRef<DayListHandle>(null);
     const days = useMemo(
       () => groupVisitsByDay(groupedPhotos),
@@ -352,12 +335,9 @@ const GalleryContent = memo(
     );
     const daysRef = useRef(days);
     daysRef.current = days;
-    const handleTopDayChange = useCallback((next: TopDay | null) => {
+    const handleTopDayChange = useCallback((next: Date | null) => {
       setTopDay((previous) =>
-        previous?.date.getTime() === next?.date.getTime() &&
-        previous?.isHeadingHidden === next?.isHeadingHidden
-          ? previous
-          : next,
+        previous?.getTime() === next?.getTime() ? previous : next,
       );
     }, []);
     const handleClearSelection = useCallback(() => {
@@ -400,24 +380,9 @@ const GalleryContent = memo(
     );
     const title =
       topDay && days.length > 0
-        ? match({
-            ja: language === 'ja',
-            // 帯の並べ方では日付の見出しが流れて消えるため、代わりに上の題名が日まで示す。
-            day: layout === 'band' && topDay.isHeadingHidden,
-          })
-            .with({ ja: true, day: false }, () =>
-              format(topDay.date, 'yyyy年M月', { locale: ja }),
-            )
-            .with({ ja: true, day: true }, () =>
-              format(topDay.date, 'yyyy年M月d日', { locale: ja }),
-            )
-            .with({ ja: false, day: false }, () =>
-              format(topDay.date, 'MMMM yyyy'),
-            )
-            .with({ ja: false, day: true }, () =>
-              format(topDay.date, 'MMMM d, yyyy'),
-            )
-            .exhaustive()
+        ? language === 'ja'
+          ? format(topDay, 'yyyy年M月', { locale: ja })
+          : format(topDay, 'MMMM yyyy')
         : undefined;
 
     if (isLoadingGrouping) {
@@ -475,7 +440,6 @@ const GalleryContent = memo(
                     resetKey={galleryData?.searchQuery ?? ''}
                     width={width}
                     days={days}
-                    layout={layout}
                     interaction={interaction}
                     onClearSelection={handleClearSelection}
                     onTopDayChange={handleTopDayChange}

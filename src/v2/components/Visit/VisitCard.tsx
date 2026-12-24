@@ -22,8 +22,6 @@ interface VisitCardTriggerProps {
   details: ReturnType<typeof useVisit>;
   className?: string;
   children: ReactNode;
-  /** 一覧の行からは右へ、帯からは下へ開く。 */
-  placement: 'side' | 'below';
   onOpenChange?: (open: boolean) => void;
   /** 押す場所にマウスが載ったか */
   onHoverChange?: (hovered: boolean) => void;
@@ -40,7 +38,6 @@ export const VisitCardTrigger = ({
   details,
   className,
   children,
-  placement,
   onOpenChange,
   onHoverChange,
 }: VisitCardTriggerProps) => {
@@ -67,7 +64,6 @@ export const VisitCardTrigger = ({
         ref={cardRef}
         id={id}
         popover="auto"
-        data-placement={placement}
         data-visit-card-open={isOpen || undefined}
         className="visit-card album-glass w-80 overflow-hidden rounded-panel p-0 font-visit text-foreground"
         onToggle={(event) => {
@@ -89,6 +85,33 @@ export const VisitCardTrigger = ({
       </div>
     </>
   );
+};
+
+/** 訪問の行が、操作バーに隠れず画面に見えているか */
+const isOnScreen = (element: HTMLElement): boolean => {
+  const { top, bottom } = element.getBoundingClientRect();
+  const toolbar = document.querySelector('.album-toolbar');
+  return (
+    top >= (toolbar?.getBoundingClientRect().bottom ?? 0) &&
+    bottom <= window.innerHeight
+  );
+};
+
+/**
+ * 一覧の別の場所（写真の右クリック）から、訪問のカードを開く。
+ * 訪問の行が画面の外にあるときは、押した場所の横に出す。
+ */
+export const showVisitCard = (visitKey: string, from: HTMLElement) => {
+  const trigger = document.querySelector<HTMLButtonElement>(
+    `[data-visit-key="${CSS.escape(visitKey)}"]`,
+  );
+  const card = trigger?.popoverTargetElement;
+  if (!trigger || !(card instanceof HTMLElement)) {
+    return;
+  }
+  // 続けて Tab でカードの中へ進めるようにする。
+  trigger.focus({ preventScroll: true });
+  card.showPopover({ source: isOnScreen(trigger) ? trigger : from });
 };
 
 const VisitCardBody = ({

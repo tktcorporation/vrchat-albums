@@ -14,7 +14,6 @@ import { SettingsGroup } from './common';
 import DataExport from './DataExport';
 import DataImport from './DataImport';
 import LanguageSelector from './LanguageSelector';
-import LayoutSelector from './LayoutSelector';
 import LicenseInfo from './LicenseInfo';
 import PathSettings from './PathSettings';
 import PhotoOpenSelector from './PhotoOpenSelector';
@@ -24,14 +23,11 @@ import ThemeSelector from './ThemeSelector';
 export type SettingsTab = 'display' | 'folders' | 'startup' | 'data' | 'about';
 
 const DisplayTab = () => (
-  <>
-    <LayoutSelector />
-    <SettingsGroup>
-      <PhotoOpenSelector />
-      <ThemeSelector />
-      <LanguageSelector />
-    </SettingsGroup>
-  </>
+  <SettingsGroup>
+    <PhotoOpenSelector />
+    <ThemeSelector />
+    <LanguageSelector />
+  </SettingsGroup>
 );
 
 const FoldersTab = () => <PathSettings showRefreshAll />;

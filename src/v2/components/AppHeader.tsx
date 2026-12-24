@@ -17,7 +17,7 @@ import {
 } from './ToolbarButton';
 
 interface AppHeaderProps {
-  /** 一覧の上端にある月（帯の並べ方では日まで） */
+  /** 一覧の上端にある月 */
   title?: string;
   searchQuery?: string;
   setSearchQuery?: (query: string, type?: 'world' | 'player') => void;

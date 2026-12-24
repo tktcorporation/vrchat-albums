@@ -1,7 +1,10 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { openInPhotoApp } = vi.hoisted(() => ({ openInPhotoApp: vi.fn() }));
+const { openInPhotoApp, showVisitCard } = vi.hoisted(() => ({
+  openInPhotoApp: vi.fn(),
+  showVisitCard: vi.fn(),
+}));
 
 vi.mock('@/trpc', () => ({
   trpcReact: {
@@ -18,6 +21,7 @@ vi.mock('../hooks/usePhotoActions', () => ({
     openInPhotoApp,
   }),
 }));
+vi.mock('./Visit/VisitCard', () => ({ showVisitCard }));
 vi.mock('../hooks/useIntersectionObserver', () => ({
   useIntersectionObserver: () => false,
 }));
@@ -43,11 +47,15 @@ const photo: Photo = {
   location: { joinedAt: takenAt },
 };
 
-const renderTile = (isMultiSelectMode = false) => {
+const renderTile = (
+  isMultiSelectMode = false,
+  visitKey: string | null = 'visit',
+) => {
   const handlers = { onOpenInViewer: vi.fn(), onToggleSelect: vi.fn() };
   render(
     <PhotoTile
       photo={photo}
+      visitKey={visitKey}
       width={160}
       height={90}
       selectionOrder={0}
@@ -99,5 +107,35 @@ describe('一覧の写真を押したとき', () => {
     fireEvent.contextMenu(tile());
     fireEvent.click(screen.getByRole('menuitem', { name: 'ビューアで開く' }));
     expect(onOpenInViewer).toHaveBeenCalledWith(photo);
+  });
+
+  it('右クリックの「ワールド情報」で、撮った訪問のカードを開く', async () => {
+    renderTile();
+    fireEvent.contextMenu(tile());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'ワールド情報' }));
+    await waitFor(() =>
+      expect(showVisitCard).toHaveBeenCalledWith(
+        'visit',
+        screen.getByTestId('photo-tile'),
+      ),
+    );
+  });
+
+  it('ほかの項目で閉じたときは、訪問のカードを開かない', async () => {
+    renderTile();
+    fireEvent.contextMenu(tile());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'コピー' }));
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(showVisitCard).not.toHaveBeenCalled();
+  });
+
+  it('ワールドが分からない写真では「ワールド情報」を選べない', () => {
+    renderTile(false, null);
+    fireEvent.contextMenu(tile());
+    expect(
+      screen
+        .getByRole('menuitem', { name: 'ワールド情報' })
+        .getAttribute('aria-disabled'),
+    ).toBe('true');
   });
 });
