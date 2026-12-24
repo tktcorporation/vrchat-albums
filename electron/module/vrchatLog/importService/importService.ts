@@ -9,6 +9,7 @@ import { match, P } from 'ts-pattern';
 
 import { logger } from '../../../lib/logger';
 import { pathExistsAsync } from '../../../lib/pathExists';
+import { pushAll } from '../../../lib/pushAll';
 import { LOG_SYNC_MODE, syncLogs } from '../../logSync/service';
 import {
   backupService,
@@ -380,7 +381,7 @@ export class ImportService {
           }
         }
 
-        allLogLines.push(...validLogLines);
+        pushAll(allLogLines, validLogLines);
         processedFiles.push(filePath);
 
         logger.info(

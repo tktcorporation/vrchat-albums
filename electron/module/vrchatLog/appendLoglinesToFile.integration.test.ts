@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { registerHost } from '../../lib/host';
 import { createTestHost } from '../../lib/host/testHost';
+import { getLogLinesByLogFilePathListWithPartialSuccess } from './fileHandlers';
 import { type VRChatLogLine, VRChatLogLineSchema } from './model';
 import {
   appendLoglinesToFile,
@@ -157,12 +158,48 @@ describe('logStore のファイルの読み書き', () => {
     ]);
   });
 
-  it('保存済みの行を読めないときは、書かずに失敗する', async () => {
+  it('分けて書かれた古いファイルが 1 つ読めなくても、新しい行を保存する', async () => {
+    seed(monthFile('2024-05'), '2024.05.01 12:00:00 A\n');
     // ファイルの場所にフォルダを置き、読み込みを失敗させる
-    nodeFs.mkdirSync(monthFile('2024-01'), { recursive: true });
-    await expect(append(['2024.01.15 12:00:00 A'])).rejects.toThrow();
-    expect(nodeFs.readdirSync(path.join(logStoreDir, '2024-01'))).toEqual([
-      'logStore-2024-01.txt',
-    ]);
+    nodeFs.mkdirSync(monthFile('2024-05', '-20240515154530'));
+    await append(['2024.05.01 12:00:00 A', '2024.05.03 12:00:00 B']);
+    expect(read(monthFile('2024-05'))).toBe(
+      '2024.05.01 12:00:00 A\n2024.05.03 12:00:00 B\n',
+    );
+  });
+
+  it('大量の追記と小さな追記が同時に走っても、互いの行を壊さない', async () => {
+    const bulk = Array.from(
+      { length: 40_000 },
+      (_, i) => `2024.05.15 12:00:00 Imported player with a long name ${i}`,
+    );
+    const small = Array.from(
+      { length: 20 },
+      (_, i) => `2024.05.16 12:00:00 Synced${i}`,
+    );
+    await Promise.all([append(bulk), ...small.map((line) => append([line]))]);
+    expect(read(monthFile('2024-05')).split('\n').toSorted()).toEqual(
+      ['', ...bulk, ...small].toSorted(),
+    );
+  });
+
+  it('1 か月に 20 万行あるファイルを読める', async () => {
+    const lineCount = 200_000;
+    seed(
+      monthFile('2024-05'),
+      '2024.05.15 12:00:00 Log        -  [Behaviour] OnPlayerJoined A\n'.repeat(
+        lineCount,
+      ),
+    );
+    const paths = await getLogStoreFilePathsInRange(
+      new Date('2024-05-01T00:00:00'),
+      new Date('2024-05-31T00:00:00'),
+    );
+    const result = await getLogLinesByLogFilePathListWithPartialSuccess({
+      logFilePathList: paths,
+      includesList: ['OnPlayerJoined'],
+    });
+    expect(result.errors).toEqual([]);
+    expect(result.data).toHaveLength(lineCount);
   });
 });

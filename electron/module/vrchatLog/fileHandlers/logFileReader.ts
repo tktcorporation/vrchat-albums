@@ -5,6 +5,7 @@ import { Cause, Effect, Option } from 'effect';
 import { match, P } from 'ts-pattern';
 
 import { logger } from '../../../lib/logger';
+import { pushAll } from '../../../lib/pushAll';
 import * as fs from '../../../lib/wrappedFs';
 import type { VRChatLogFilePath } from '../../vrchatLogFileDir/model';
 import { VRChatLogFileError } from '../error';
@@ -83,7 +84,7 @@ const createMemoryMonitor = (): MemoryMonitor => {
  * @param props.includesList 抽出対象とする文字列のリスト
  * @param props.skipUnterminatedLastLine 改行で終わっていない最後の行を読まない。VRChat が書き込んでいる
  *   途中のログを読むときに使う。途中で切れた行を読むと、名前の一部だけの人や ID の無い人ができる。
- *   飛ばした行は、書き終わった後の同期で読む
+ *   行が書き終われば次の同期で読む。VRChat が行の途中で落ちたログでは、その最後の行は読まれないままになる
  * @returns 抽出されたログ行の配列
  */
 export const getLogLinesFromLogFile = (props: {
@@ -204,7 +205,7 @@ export const getLogLinesByLogFilePathList = (props: {
 
         // バッチの結果を統合
         for (const lines of batchResults) {
-          logLineList.push(...lines);
+          pushAll(logLineList, lines);
 
           // メモリ使用量をチェックし、上限に近づいたら警告
           if (logLineList.length > config.maxLinesInMemory) {
@@ -292,7 +293,7 @@ export const getLogLinesByLogFilePathListWithPartialSuccess = async (props: {
 
     // バッチの結果を統合
     for (const lines of batchResults) {
-      logLineList.push(...lines);
+      pushAll(logLineList, lines);
 
       // メモリ使用量をチェックし、上限に近づいたら警告
       if (logLineList.length > config.maxLinesInMemory) {
@@ -398,7 +399,7 @@ export async function* getLogLinesByLogFilePathListStreaming(props: {
 
     // 各ファイルの結果を処理
     for (const lines of batchResults) {
-      accumulatedLines.push(...lines);
+      pushAll(accumulatedLines, lines);
 
       // バッチサイズに達したかメモリ使用量をチェック
       while (accumulatedLines.length >= batchSize) {
