@@ -9,26 +9,38 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, windows-2022, macos-15, macos-26]
+        os: [windows-2025, windows-2022, macos-26]
+        tag: [before, after]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 8
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: 24
-      - run: npm install --no-save --prefix "$RUNNER_TEMP/e" electron@45.8.2
+          ref: ${{ matrix.tag == 'before' && 'a858418838addb137192e18ab4f871f336ef0e1a' || github.sha }}
+      - uses: actions/checkout@v4
+        with:
+          path: tool
+      - uses: ./.github/actions/setup-node-and-install
+      - name: Build
         shell: bash
-      - run: |
-          cd "$RUNNER_TEMP/e"
-          npx install-electron || true
-          npx electron "$GITHUB_WORKSPACE/.probe/probe.cjs" "$GITHUB_WORKSPACE/out"
+        env:
+          SENTRY_DSN: ''
+        run: pnpm build:vite && pnpm build:electron
+      - name: Desktop defaults
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint b, IntPtr c, uint d);'
+          [W.U]::SystemParametersInfo(0x1025, 0, [IntPtr]1, 3)
+          Set-DisplayResolution -Width 1280 -Height 800 -Force
+      - name: Shoot
         shell: bash
-        timeout-minutes: 4
+        timeout-minutes: 5
+        run: node tool/.probe/app.mjs . out ${{ matrix.tag }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: probe-${{ matrix.os }}
+          name: shots-${{ matrix.os }}-${{ matrix.tag }}
           path: out
   # 画像をこのブランチに置く（PR の前に消す）
   collect:
