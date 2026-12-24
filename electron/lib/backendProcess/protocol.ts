@@ -11,7 +11,7 @@
  */
 import { z } from 'zod';
 
-import type { HostInfo, HostUpdateStatus } from '../host/types';
+import type { HostInfo } from '../host/types';
 import { ViewerWindowStateSchema } from '../settingsFile';
 
 const HostInfoSchema = z.object({
@@ -27,6 +27,7 @@ const HostInfoSchema = z.object({
   resourcesPath: z.string(),
 }) satisfies z.ZodType<HostInfo>;
 
+/** `HostUpdateStatus`（`../host/types`）の形。main が送る値の型をこの形で確かめるので、状態を足すと送る側で型エラーになる */
 const HostUpdateStatusSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('none') }),
   z.object({ status: z.literal('available'), version: z.string() }),
@@ -37,7 +38,7 @@ const HostUpdateStatusSchema = z.discriminatedUnion('status', [
   }),
   z.object({ status: z.literal('downloaded'), version: z.string() }),
   z.object({ status: z.literal('failed'), version: z.string() }),
-]) satisfies z.ZodType<HostUpdateStatus>;
+]);
 
 /** main から処理本体へ送るメッセージ */
 export const MainToBackendSchema = z.discriminatedUnion('kind', [

@@ -16,11 +16,14 @@ import type { MessagePortMain } from 'electron';
 import { match } from 'ts-pattern';
 
 import type { MainToBackendMessage } from '../lib/backendProcess/protocol';
-import type { HostUpdateStatus } from '../lib/host/types';
 import type { ViewerWindowState } from '../lib/settingsFile';
 
 export type InitMessage = Extract<MainToBackendMessage, { kind: 'init' }>;
 type Command = Exclude<MainToBackendMessage, { kind: 'init' }>;
+type UpdateStatus = Extract<
+  MainToBackendMessage,
+  { kind: 'updateStatus' }
+>['status'];
 
 /** 準備が済んだ処理本体。指示はこれを受け取ってから実行する */
 export interface BackendRuntime {
@@ -29,7 +32,7 @@ export interface BackendRuntime {
     port: MessagePortMain,
   ) => void;
   readonly closeConnection: (connectionId: string) => void;
-  readonly publishUpdateStatus: (status: HostUpdateStatus) => void;
+  readonly publishUpdateStatus: (status: UpdateStatus) => void;
   readonly setBackgroundSync: (enabled: boolean) => void;
   readonly setWindowBounds: (bounds: {
     x: number;
