@@ -457,3 +457,21 @@ export const layoutDay = (day: GalleryDay, width: number): DayLayout => {
     height: Math.max(listHeight, rowsHeight(rows)) + DAY_GAP,
   };
 };
+
+/** その日の上端から `offset` px 進んだ位置で、もう上へ流れた行にある写真の枚数 */
+export const countPhotosAbove = (
+  { rows }: DayLayout,
+  offset: number,
+): number => {
+  let rowEnd = 0;
+  let count = 0;
+  for (const { height, photos } of rows) {
+    rowEnd += height;
+    if (rowEnd > offset) {
+      break;
+    }
+    count += photos.length;
+    rowEnd += PHOTO_GAP;
+  }
+  return count;
+};

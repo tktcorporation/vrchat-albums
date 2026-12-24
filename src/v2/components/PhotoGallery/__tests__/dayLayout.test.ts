@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Photo } from '../../../types/photo';
 import type { GalleryDay } from '../dayGroups';
 import {
+  countPhotosAbove,
   DAY_GAP,
   DAY_HEADING_HEIGHT,
   headingGroups,
@@ -246,5 +247,26 @@ describe('ワールドの見出し', () => {
         expect(needed).toBeLessThanOrEqual(width);
       }
     }
+  });
+});
+
+describe('countPhotosAbove', () => {
+  const layout = layoutDay(dayOf([200, 300]), 1280);
+
+  it('上へ流れきった行の写真だけを数える', () => {
+    const [first, second, third] = layout.rows;
+    const thirdTop = first.height + second.height + PHOTO_GAP * 2;
+    const inFirstTwoRows = first.photos.length + second.photos.length;
+
+    expect(countPhotosAbove(layout, 0)).toBe(0);
+    expect(countPhotosAbove(layout, first.height - 1)).toBe(0);
+    expect(countPhotosAbove(layout, thirdTop + 1)).toBe(inFirstTwoRows);
+    expect(countPhotosAbove(layout, thirdTop + third.height - 1)).toBe(
+      inFirstTwoRows,
+    );
+  });
+
+  it('日の下端では、その日の写真をすべて数える', () => {
+    expect(countPhotosAbove(layout, layout.height)).toBe(500);
   });
 });
