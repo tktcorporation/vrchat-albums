@@ -12,13 +12,7 @@ import {
   test,
 } from '@playwright/test';
 
-import {
-  type Album,
-  worldApiResponses,
-  worldImagePath,
-  worldImages,
-  writeAlbum,
-} from './landing/album';
+import { type Album, worldImages, writeAlbum } from './landing/album';
 
 /**
  * LP に載せる画面写真を、見本のアルバムを開いた実際のアプリから撮る。
@@ -135,12 +129,6 @@ const moveAway = async (page: Page) => {
 };
 
 const capture = async (app: ElectronApplication, album: Album) => {
-  await app.context().route('https://api.vrchat.cloud/**', (route) =>
-    route.fulfill({
-      path: worldImagePath(route.request().url()),
-      contentType: 'image/jpeg',
-    }),
-  );
   const resize = async (target: Page, size: typeof WINDOW) => {
     const window = await app.browserWindow(target);
     await window.evaluate((browserWindow, { width, height }) => {
@@ -161,10 +149,10 @@ const capture = async (app: ElectronApplication, album: Album) => {
   await expect(page.getByTestId('gallery-day').first()).toBeVisible({
     timeout: 60_000,
   });
-  // 保存の知らせが消えるまで待つ
-  await expect(page.getByText('VRChatの写真の保存先を設定しました')).toBeHidden(
-    { timeout: 20_000 },
-  );
+  // 保存の知らせが消えるまで待つ。読み上げ用の文字も同時に出るので、数で確かめる
+  await expect(
+    page.getByText('VRChatの写真の保存先を設定しました'),
+  ).toHaveCount(0, { timeout: 20_000 });
   // 絵を読めなかったワールドは色の面になり、img が無くなる
   await expect(page.locator('.world-image img').first()).toBeVisible();
   await settled(page);
@@ -232,7 +220,7 @@ test('LP の画面写真', async () => {
         PORT: '3000',
         TZ: 'Asia/Tokyo',
         LANG: 'ja_JP.UTF-8',
-        LANDING_WORLDS: JSON.stringify(worldApiResponses()),
+        LANDING_WORLDS_FILE: album.worlds,
       },
     });
     try {

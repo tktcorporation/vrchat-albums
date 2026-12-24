@@ -196,21 +196,18 @@ const wallClock = (at: string, addSeconds: number) => {
 const worldIdOf = (world: WorldKey) =>
   `wrld_00000000-0000-4000-8000-${pad(Object.keys(WORLDS).indexOf(world) + 1, 12)}`;
 
-const imageUrlOf = (world: WorldKey) =>
-  `https://api.vrchat.cloud/api/1/image/${world}`;
-
 /** 人の写っていない 0 番の写真を、ワールドの絵に使う。 */
 export const worldImages = Object.keys(WORLDS).map((world) => ({
   world,
   file: path.join(PHOTO_DIR, `${world}-0.jpg`),
 }));
 
-/** ワールドの絵の URL から、代わりに返す見本の写真を求める。 */
-export const worldImagePath = (url: string) =>
-  path.join(PHOTO_DIR, `${url.slice(url.lastIndexOf('/') + 1)}-0.jpg`);
+/** 画面に出すときに外へ取りに行かないよう、絵は URL の中に入れて渡す。 */
+const imageUrlOf = (world: WorldKey) =>
+  `data:image/jpeg;base64,${fs.readFileSync(path.join(PHOTO_DIR, `${world}-0.jpg`)).toString('base64')}`;
 
 /** VRChat API が返す形の、見本のワールドの情報。ID から引く。 */
-export const worldApiResponses = () =>
+const worldApiResponses = () =>
   Object.fromEntries(
     (Object.keys(WORLDS) as WorldKey[]).map((world) => [
       worldIdOf(world),
@@ -267,10 +264,11 @@ const logLinesOf = ({ world, at, access, people }: SampleVisit) => {
   ];
 };
 
-/** 見本のログと写真を置いたフォルダ */
 export interface Album {
   logs: string;
   photos: string;
+  /** worldApi.cjs が返す、ワールドの情報のファイル */
+  worlds: string;
 }
 
 /** 見本のログと写真を、VRChat が書き出す形で `root` に置く。 */
@@ -302,5 +300,7 @@ export const writeAlbum = async (root: string): Promise<Album> => {
       }),
     ),
   );
-  return { logs, photos };
+  const worlds = path.join(root, 'worlds.json');
+  fs.writeFileSync(worlds, JSON.stringify(worldApiResponses()));
+  return { logs, photos, worlds };
 };
