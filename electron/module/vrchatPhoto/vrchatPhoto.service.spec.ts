@@ -426,29 +426,43 @@ describe('vrchatPhoto.service', () => {
       expect(result.failed.length).toBe(2);
     });
 
-    it('別々の頼みが重なっても、同時に作る枚数を抑えて全部返す', async () => {
-      const { getBatchThumbnails } = await import('./vrchatPhoto.service');
-      let running = 0;
-      let mostRunning = 0;
-      mockWebp.mockImplementation(async () => {
-        running++;
-        mostRunning = Math.max(mostRunning, running);
-        await new Promise<void>((resolve) => {
-          setTimeout(resolve, 1);
+    it.each([
+      { memoryMB: 400, limit: 3 },
+      { memoryMB: 1100, limit: 1 },
+    ])(
+      '別々の頼みが重なっても、メモリ $memoryMB MB では $limit 枚ずつ作って全部返す',
+      async ({ memoryMB, limit }) => {
+        const { getBatchThumbnails } = await import('./vrchatPhoto.service');
+        const memoryUsage = vi.spyOn(process, 'memoryUsage').mockReturnValue({
+          rss: memoryMB * 1024 * 1024,
+          heapTotal: 0,
+          heapUsed: 0,
+          external: 0,
+          arrayBuffers: 0,
         });
-        running--;
-        return Buffer.from('thumbnail');
-      });
+        let running = 0;
+        let mostRunning = 0;
+        mockWebp.mockImplementation(async () => {
+          running++;
+          mostRunning = Math.max(mostRunning, running);
+          await new Promise<void>((resolve) => {
+            setTimeout(resolve, 1);
+          });
+          running--;
+          return Buffer.from('thumbnail');
+        });
 
-      const results = await Promise.all(
-        Array.from({ length: 16 }, (_, i) =>
-          getBatchThumbnails([`/path/to/photo-${i}.png`], 256),
-        ),
-      );
+        const results = await Promise.all(
+          Array.from({ length: 16 }, (_, i) =>
+            getBatchThumbnails([`/path/to/photo-${i}.png`], 256),
+          ),
+        );
 
-      expect(results.every(({ success }) => success.size === 1)).toBe(true);
-      expect(mostRunning).toBe(3);
-    });
+        memoryUsage.mockRestore();
+        expect(results.every(({ success }) => success.size === 1)).toBe(true);
+        expect(mostRunning).toBe(limit);
+      },
+    );
 
     it('同じ写真を同時に頼まれても 1 回だけ作る', async () => {
       const { getBatchThumbnails } = await import('./vrchatPhoto.service');
