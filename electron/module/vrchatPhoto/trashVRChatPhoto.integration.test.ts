@@ -114,13 +114,17 @@ describe('trashVRChatPhoto', () => {
   });
 
   it('取り込んでいないファイルは消さない', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'photo-unindexed-'));
+    const unindexed = path.join(dir, 'unindexed.png');
+    fs.writeFileSync(unindexed, 'x');
     const trashItem = vi.fn(async () => {});
     withTrash(trashItem);
     const error = await Effect.runPromise(
-      Effect.flip(trashVRChatPhoto({ id: 'x', photoPath: '/etc/hosts' })),
+      Effect.flip(trashVRChatPhoto({ id: 'x', photoPath: unindexed })),
     );
     expect(error._tag).toBe('PhotoNotIndexed');
     expect(trashItem).not.toHaveBeenCalled();
+    fs.rmSync(dir, { recursive: true });
   });
 });
 
