@@ -27,7 +27,7 @@ import {
   getBackupErrorMessage,
   type ImportBackupMetadata,
 } from '../backupService/backupService';
-import { PARTIAL_EXPORT_SUFFIX } from '../exportService/exportService';
+import { isInPartialExport } from '../exportService/exportService';
 import {
   appendLinesByMonth,
   findUnstoredLines,
@@ -203,6 +203,14 @@ export class ImportService {
           ),
         );
         const addedLines = new Set([...unstoredLines.values()].flat());
+        const { logInfos } =
+          convertLogLinesToWorldAndPlayerJoinLogInfos(logLines);
+        // 足した行を取り除いた後も、残る行だけから読める出来事。元に戻しても DB に残す
+        const remainingRecords = new Set(
+          convertLogLinesToWorldAndPlayerJoinLogInfos(
+            logLines.filter((line) => !addedLines.has(line)),
+          ).logInfos.map((logInfo) => JSON.stringify(toLogRecordKey(logInfo))),
+        );
         const backup = yield* backupService
           .createBackup({
             sourceFiles,
@@ -216,10 +224,9 @@ export class ImportService {
               ),
               // 既に保存してある行から登録する出来事は含めない。行が残るので、元に戻しても DB に残す
               addedRecords: findUnregistered(
-                // 取り込み元の順のまま読む。月ごとに並べ直すと、月をまたぐワールド参加の 2 行が離れる
-                convertLogLinesToWorldAndPlayerJoinLogInfos(
-                  logLines.filter((line) => addedLines.has(line)),
-                ).logInfos.map(toLogRecordKey),
+                logInfos
+                  .map(toLogRecordKey)
+                  .filter((key) => !remainingRecords.has(JSON.stringify(key))),
               ),
               rawLogsRead,
             },
@@ -233,8 +240,6 @@ export class ImportService {
             ),
           );
 
-        const { logInfos } =
-          convertLogLinesToWorldAndPlayerJoinLogInfos(logLines);
         yield* appendLinesByMonth(unstoredLines).pipe(
           Effect.andThen(
             getDBQueue()
@@ -263,7 +268,7 @@ export class ImportService {
     const allFiles: string[] = [];
 
     for (const targetPath of paths) {
-      if (targetPath.endsWith(PARTIAL_EXPORT_SUFFIX)) {
+      if (isInPartialExport(targetPath)) {
         throw new ImportFileAccessFailed({
           path: targetPath,
           message: '書き出しの途中で止まったフォルダです',
@@ -314,8 +319,10 @@ export class ImportService {
       .catch(failAccess(dirPath));
 
     const files: string[] = [];
+    // 10MB を超えた月を分けて書いた版の続きのファイル（`logStore-YYYY-MM-<日時>.txt`）を、標準の名前の後に読む
+    const baseName = ({ name }: NodeDirent) => path.parse(name).name;
     for (const entry of entries.toSorted((a, b) =>
-      a.name.localeCompare(b.name),
+      baseName(a).localeCompare(baseName(b)),
     )) {
       const fullPath = path.join(dirPath, entry.name);
 
@@ -326,7 +333,7 @@ export class ImportService {
       } else if (
         entry.isDirectory() &&
         // 途中で落ちた書き出し。欠けているので、並んでいる完成した書き出しに混ぜない
-        !entry.name.endsWith(PARTIAL_EXPORT_SUFFIX)
+        !isInPartialExport(fullPath)
       ) {
         const subDirFiles = await this.findLogStoreFilesInDirectory(fullPath);
         pushAll(files, subDirFiles);

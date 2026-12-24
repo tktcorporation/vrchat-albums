@@ -341,6 +341,53 @@ describe('書き出しと、書き出したものの取り込み', () => {
       await expectRestorable(expected);
     });
 
+    it('同じ秒に同じ名前のワールドへ入った 2 つの参加の片方の行を失っていても、両方が残る', async () => {
+      const first = logLine.worldJoin('2025.05.10 10:00:00', 1, 'Home');
+      const second = logLine.worldJoin('2025.05.10 10:00:00', 2, 'Home');
+      env.writeRawLog(first, {
+        fileName: 'output_log_2025-05-10_09-00-00.txt',
+      });
+      await record(second);
+      overwriteMonth('2025-05', first);
+      const expected = readRecords();
+      expect(expected.worlds).toHaveLength(2);
+
+      const { exportedFiles } = await exportLogs();
+      env.reset();
+      await caller.importLogStoreFiles({ filePaths: exportedFiles });
+
+      expect(readRecords()).toEqual(expected);
+    });
+
+    it('ID の行だけが保存済みの参加に、取り込みで名前が付いたときも、元に戻すと残らない', async () => {
+      const source = path.join(outputPath, 'logStore-2025-04.txt');
+      nodeFs.writeFileSync(source, [idLine, addedNameLine].join('\n'));
+      await record([idLine]);
+
+      await caller.importLogStoreFiles({ filePaths: [source] });
+      expect(readRecords().worlds).toHaveLength(1);
+      const [imported] = await caller.getImportBackupHistory();
+      await caller.rollbackToBackup({ backupId: imported.id });
+
+      expect(env.readLogStoreLines()).toEqual([idLine]);
+      expect(readRecords().worlds).toEqual([]);
+    });
+
+    it('古い版が 2 行の間で分けたファイルも、続きとして取り込む', async () => {
+      const source = path.join(outputPath, '2025-04');
+      nodeFs.mkdirSync(source);
+      nodeFs.writeFileSync(path.join(source, 'logStore-2025-04.txt'), idLine);
+      nodeFs.writeFileSync(
+        path.join(source, 'logStore-2025-04-20250430235959.txt'),
+        addedNameLine,
+      );
+      env.writeRawLog([]);
+
+      await caller.importLogStoreFiles({ filePaths: [outputPath] });
+
+      expect(readRecords().worlds).toHaveLength(1);
+    });
+
     it('名前の行が出なかった参加に、DB にだけ残っているワールドの名前を付けない', async () => {
       const [failedJoin] = logLine.worldJoin('2025.04.30 22:00:00', 9);
       await record([failedJoin, idLine, addedNameLine]);
@@ -421,7 +468,7 @@ describe('書き出しと、書き出したものの取り込み', () => {
   it.each([
     [
       '途中で落ちた書き出し',
-      'export.tmp',
+      'vrchat-albums-export_2025-06-01_00-00-00.tmp/2019-05',
       '書き出しの途中で止まったフォルダです',
     ],
     ['無くなったファイル', 'logStore-2019-05.txt', 'ENOENT'],

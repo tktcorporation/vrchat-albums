@@ -58,8 +58,20 @@ export interface ExportResult {
   totalLogLines: number;
 }
 
+const EXPORT_DIR_PREFIX = 'vrchat-albums-export_';
 /** 書き出しの途中のフォルダに付ける。付いたまま残ったものは、途中で落ちた書き出し */
-export const PARTIAL_EXPORT_SUFFIX = '.tmp';
+const PARTIAL_EXPORT_SUFFIX = '.tmp';
+
+/** 途中で落ちた書き出しのフォルダか、その中を指すパスかを調べる */
+export const isInPartialExport = (targetPath: string): boolean =>
+  path
+    .resolve(targetPath)
+    .split(path.sep)
+    .some(
+      (name) =>
+        name.startsWith(EXPORT_DIR_PREFIX) &&
+        name.endsWith(PARTIAL_EXPORT_SUFFIX),
+    );
 
 const LOG_DATE_TIME = 'yyyy.MM.dd HH:mm:ss';
 
@@ -116,9 +128,6 @@ const mergeLines = (
   const unstoredRecords = [...recordsByEvent]
     .filter(([event]) => !storedEvents.has(event))
     .map(([, record]) => record);
-  // 名前の行だけが残っていると、同じ行の重複を除く取り込み側で、ID の行より前に残ってしまう
-  const unstoredLines = new Set(unstoredRecords.flat());
-
   const linesByMonth = new Map<string, string[]>();
   const addLines = (yearMonth: string, lines: readonly string[]) => {
     const monthLines = linesByMonth.get(yearMonth) ?? [];
@@ -127,15 +136,24 @@ const mergeLines = (
   };
 
   const lines = storedLines.map(({ line }) => line);
+  const nameIndexes = new Map(
+    selected
+      .filter(({ line }) => isWorldIdLine(line))
+      .map(({ index }) => [index, findWorldNameIndex(lines, index)]),
+  );
+  // 組になる ID の行を失った名前の行。残すと、同じ行の重複を除く取り込み側で、足した ID の行より前に残ってしまう
+  const pairedIndexes = new Set(nameIndexes.values());
+  const unstoredLines = new Set(unstoredRecords.flat());
+
   for (const { yearMonth, line, index } of selected) {
-    if (unstoredLines.has(line)) {
+    if (unstoredLines.has(line) && !pairedIndexes.has(index)) {
       continue;
     }
     addLines(yearMonth, [line]);
-    if (!isWorldIdLine(line)) {
+    const nameIndex = nameIndexes.get(index);
+    if (nameIndex === undefined) {
       continue;
     }
-    const nameIndex = findWorldNameIndex(lines, index);
     const storedName =
       nameIndex === null ? null : extractWorldName(lines[nameIndex]);
     const [, recordNameLine] = recordsByEvent.get(identifyEvent(line)) ?? [];
@@ -186,7 +204,7 @@ const findUnusedExportDir = (
   baseDir: string,
 ): Effect.Effect<string, ExportFileWriteFailed> =>
   Effect.gen(function* () {
-    const name = `vrchat-albums-export_${datefns.format(new Date(), 'yyyy-MM-dd_HH-mm-ss')}`;
+    const name = `${EXPORT_DIR_PREFIX}${datefns.format(new Date(), 'yyyy-MM-dd_HH-mm-ss')}`;
     let exportDir = path.join(baseDir, name);
     for (
       let n = 2;

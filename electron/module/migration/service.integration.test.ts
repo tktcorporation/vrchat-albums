@@ -305,6 +305,12 @@ describe('migration service integration', () => {
         'LogStore import failed: ImportBackupFailed',
       );
       expect(migrationResult.details.logStore).toBe(false);
+      // 次の起動で、もう一度ログを移そうとする
+      expect(
+        nodeFs.existsSync(
+          path.join(mockCurrentAppPath, '.migration-completed'),
+        ),
+      ).toBe(false);
     });
 
     it('should use importService for logStore migration', async () => {
