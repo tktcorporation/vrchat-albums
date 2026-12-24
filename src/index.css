@@ -93,6 +93,7 @@
     --secondary-foreground: var(--foreground);
     --accent-foreground: var(--foreground);
     --edge: 240 6% 10% / 7%;
+    --glass-tint: 45%;
     --rim: 0 0% 100% / 80%;
     --sheen: 0 0% 100% / 0%;
     --scrim: 240 6% 10% / 32%;
@@ -161,7 +162,7 @@
     font-feature-settings:
       'rlig' 1,
       'calt' 1;
-    @apply bg-background;
+    background: hsl(var(--background) / var(--glass-tint));
   }
   #root {
     height: 100vh;

@@ -47,6 +47,15 @@ export const surfaceColor = (surface: WindowSurface): string => {
 export const surfaceEdge = (surface: WindowSurface): string | null =>
   isDark(surface) && !nativeTheme.inForcedColorsMode ? DARK_EDGE : null;
 
+/**
+ * 一覧の地に、ウィンドウの後ろをぼかして透かすか。ぼかすのは macOS で、画面は薄い色だけを重ねる。
+ * 素材の明るさは OS の外観に合うので、アプリのテーマと食い違うときは透かさない。
+ */
+const isGlass = (surface: WindowSurface): boolean =>
+  process.platform === 'darwin' &&
+  surface === 'page' &&
+  isDark(surface) === nativeTheme.shouldUseDarkColors;
+
 /** 開いているウィンドウの塗り直し */
 const painters = new Set<() => void>();
 const repaint = (): void => {
@@ -61,7 +70,11 @@ export const followTheme = (
   surface: WindowSurface,
 ): void => {
   const paint = (): void => {
-    window.setBackgroundColor(surfaceColor(surface));
+    const glass = isGlass(surface);
+    window.setBackgroundColor(glass ? '#00000000' : surfaceColor(surface));
+    if (process.platform === 'darwin') {
+      window.setVibrancy(glass ? 'under-window' : null);
+    }
     if (process.platform === 'win32') {
       window.setAccentColor(surfaceEdge(surface));
     }

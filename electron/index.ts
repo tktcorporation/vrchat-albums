@@ -5,7 +5,7 @@
  * main は読み込まない。main と処理本体の分担とつなぎ方は `electron/lib/trpcTransport/index.ts` の JSDoc にある。
  */
 import { captureException, captureMessage } from '@sentry/electron/main';
-import { app, BrowserWindow, dialog } from 'electron';
+import { app, BrowserWindow, dialog, systemPreferences } from 'electron';
 import { autoUpdater } from 'electron-updater';
 
 import { registerWindowControls, revealWindow } from './appWindow';
@@ -106,6 +106,8 @@ electronUtil.initializeWindowBoundsStore({
   save: (bounds) => backend.send({ kind: 'setWindowBounds', bounds }),
 });
 
+if (process.platform === 'darwin')
+  systemPreferences.registerDefaults({ NSConvolutionOverride1: 26 });
 registerWindowControls();
 registerThemeSource();
 registerViewerWindow({
