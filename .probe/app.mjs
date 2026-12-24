@@ -1,5 +1,5 @@
 // 使い方: node .probe/app.mjs <アプリのリポジトリ> <画像の出力先> <名前の頭>
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import { createRequire } from 'node:module';
@@ -349,9 +349,9 @@ for (const t of ['dark', 'light']) {
 await theme('dark');
 await back(backs.photo);
 await wait(3000);
-if (process.platform === 'win32') await measure('after');
+if (process.env.LOAD) await measure('after');
 const win11 = process.platform === 'win32' && !ver.includes('20348');
-if (win11) {
+if (win11 && process.env.LOAD) {
   await main((w) => {
     w.setBackgroundMaterial('none');
     w.setBackgroundColor('#141415');
@@ -369,7 +369,7 @@ if (tag === 'after') {
     shot(`${tag}-${name}`);
   };
   if (process.platform === 'win32') {
-    execFileSync('cmd', ['/c', 'start', 'notepad']);
+    spawn('notepad.exe', { detached: true, stdio: 'ignore' }).unref();
     await wait(2500);
     await step('inactive', async () => {});
     await main((w) => {

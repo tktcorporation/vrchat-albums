@@ -11,9 +11,7 @@ jobs:
       matrix:
         include:
           - { os: windows-2025, effects: true }
-          - { os: windows-2025, effects: false }
           - { os: windows-2022, effects: true }
-          - { os: macos-26, effects: true }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
