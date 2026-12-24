@@ -2,6 +2,7 @@ import * as nodeFs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
+import * as datefns from 'date-fns';
 import { Effect } from 'effect';
 import {
   afterAll,
@@ -14,7 +15,7 @@ import {
   vi,
 } from 'vitest';
 
-import { getDB } from '../../lib/db/client';
+import { __resetTestRDBClient, getDB } from '../../lib/db/client';
 import {
   vrchatPlayerJoinLogs,
   vrchatPlayerLeaveLogs,
@@ -22,6 +23,7 @@ import {
 } from '../../lib/db/schema';
 import { eventEmitter } from '../../trpc';
 import * as logRecords from '../logInfo/logRecords';
+import { loadLogInfoIndexFromVRChatLog } from '../logInfo/service';
 import {
   createLogSyncTestEnv,
   logLine,
@@ -397,6 +399,100 @@ describe('書き出しと、書き出したものの取り込み', () => {
 
       await expectRestorable(expected);
     });
+  });
+
+  describe('無作為に作ったログ', () => {
+    /** 種から決まる乱数。失敗したときに、同じ種で同じログを作り直せる */
+    const createRandom = (seed: number) => {
+      let state = seed;
+      return (max: number): number => {
+        state = (Math.imul(state, 1_103_515_245) + 12_345) >>> 0;
+        return Math.floor((state / 2 ** 32) * max);
+      };
+    };
+    /** 月の境目をまたぐ、同じ秒の行や、2 行の間に別の行が入るワールド参加を含むログ */
+    const createLines = (
+      random: (max: number) => number,
+      withFailedJoins: boolean,
+    ): string[] => {
+      const lines: string[] = [];
+      let at = new Date(2025, 3, 30, 23, 58, 0).getTime();
+      const tick = () => {
+        at += random(3) * 1000;
+        return datefns.format(at, 'yyyy.MM.dd HH:mm:ss');
+      };
+      for (let n = 1; n <= 40; n++) {
+        const kind = random(6);
+        if (kind === 0) {
+          lines.push(
+            `${tick()} Log        -  VRCApplication: HandleApplicationQuit`,
+          );
+        } else if (kind <= 2) {
+          lines.push(logLine.playerJoin(tick(), n));
+        } else if (kind === 3) {
+          lines.push(logLine.playerLeave(tick(), n));
+        } else {
+          at += 1000;
+          lines.push(logLine.worldJoin(tick(), n)[0]);
+          for (let i = random(4); i > 0; i--) {
+            lines.push(logLine.playerJoin(tick(), 100 * n + i));
+          }
+          if (!withFailedJoins || random(4) > 0) {
+            lines.push(logLine.worldJoin(tick(), n)[1]);
+          }
+        }
+      }
+      return lines;
+    };
+    const readRestored = () => ({
+      records: readRecords(),
+      lines: env.readLogStoreLines(),
+    });
+
+    it.each(Array.from({ length: 24 }, (_, seed) => seed))(
+      '書き出して取り込むと元に戻り、取り込みを元に戻すと何も残らない（種 %i）',
+      async (seed) => {
+        const random = createRandom(seed + 1);
+        const isDamaged = seed % 2 === 0;
+        await record(createLines(random, !isDamaged));
+        // 行の一部を失い、DB にだけ残っている出来事を作る
+        for (const yearMonth of isDamaged ? ['2025-04', '2025-05'] : []) {
+          const filePath = path.join(
+            env.logStoreDir,
+            yearMonth,
+            `logStore-${yearMonth}.txt`,
+          );
+          if (nodeFs.existsSync(filePath)) {
+            const lines = nodeFs.readFileSync(filePath, 'utf8').split('\n');
+            nodeFs.writeFileSync(
+              filePath,
+              lines.filter((line) => line === '' || random(4) > 0).join('\n'),
+            );
+          }
+        }
+        const before = readRestored();
+
+        const { exportedFiles } = await exportLogs();
+        env.reset();
+        await caller.importLogStoreFiles({ filePaths: exportedFiles });
+
+        const after = readRestored();
+        expect(after.records).toEqual(before.records);
+        expect(after.lines).toEqual(expect.arrayContaining(before.lines));
+
+        // 保存したログだけから DB を作り直しても同じになる
+        __resetTestRDBClient();
+        await Effect.runPromise(loadLogInfoIndexFromVRChatLog({}));
+        expect(readRecords()).toEqual(before.records);
+
+        const [imported] = await caller.getImportBackupHistory();
+        await caller.rollbackToBackup({ backupId: imported.id });
+        expect(readRestored()).toEqual({
+          records: { worlds: [], joined: [], left: [] },
+          lines: [],
+        });
+      },
+    );
   });
 
   it('日時の無い行は、直前の行が期間に入るときだけ入る', async () => {

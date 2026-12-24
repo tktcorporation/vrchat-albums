@@ -136,38 +136,40 @@ const mergeLines = (
   };
 
   const lines = storedLines.map(({ line }) => line);
-  const nameIndexes = new Map(
-    selected
-      .filter(({ line }) => isWorldIdLine(line))
-      .map(({ index }) => [index, findWorldNameIndex(lines, index)]),
-  );
-  // 組になる ID の行を失った名前の行。残すと、同じ行の重複を除く取り込み側で、足した ID の行より前に残ってしまう
-  const pairedIndexes = new Set(nameIndexes.values());
-  const unstoredLines = new Set(unstoredRecords.flat());
-
+  /** 保存済みの正しい組を作る、名前の行の位置 */
+  const pairedIndexes = new Set<number>();
+  /** 正しい組が無い ID の行の位置から、直後に足す名前の行を引く */
+  const addedNameLines = new Map<number, string>();
   for (const { yearMonth, line, index } of selected) {
-    if (unstoredLines.has(line) && !pairedIndexes.has(index)) {
+    if (!isWorldIdLine(line)) {
       continue;
     }
-    addLines(yearMonth, [line]);
-    const nameIndex = nameIndexes.get(index);
-    if (nameIndex === undefined) {
-      continue;
-    }
+    const nameIndex = findWorldNameIndex(lines, index);
     const storedName =
       nameIndex === null ? null : extractWorldName(lines[nameIndex]);
     const [, recordNameLine] = recordsByEvent.get(identifyEvent(line)) ?? [];
     const name = recordNameLine ? extractWorldName(recordNameLine) : storedName;
-    const isPaired =
+    if (
       nameIndex !== null &&
       storedName === name &&
       storedLines[nameIndex].yearMonth === yearMonth &&
-      isWithin(lines[nameIndex]) !== false;
-    if (name !== null && !isPaired) {
-      addLines(yearMonth, [toWorldNameLine(line, name)]);
+      isWithin(lines[nameIndex]) !== false
+    ) {
+      pairedIndexes.add(nameIndex);
+    } else if (name !== null) {
+      addedNameLines.set(index, toWorldNameLine(line, name));
     }
   }
 
+  const unstoredLines = new Set(unstoredRecords.flat());
+  for (const { yearMonth, line, index } of selected) {
+    // ID の行を失った名前の行。残すと、同じ行の重複を除く取り込み側で、足した ID の行より前に残ってしまう
+    if (unstoredLines.has(line) && !pairedIndexes.has(index)) {
+      continue;
+    }
+    const addedNameLine = addedNameLines.get(index);
+    addLines(yearMonth, addedNameLine ? [line, addedNameLine] : [line]);
+  }
   for (const record of unstoredRecords) {
     addLines(yearMonthOf(record[0]), record);
   }
