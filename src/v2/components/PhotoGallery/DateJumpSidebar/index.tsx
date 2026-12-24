@@ -309,7 +309,7 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
       ref={sidebarRef}
       className={cn(
         'fixed right-0 top-13 bottom-0 transition-all duration-300 z-10',
-        'focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+        'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
         isExpanded ? 'w-18' : 'w-6',
         isDragging ? 'cursor-row-resize' : 'cursor-pointer',
         className,
