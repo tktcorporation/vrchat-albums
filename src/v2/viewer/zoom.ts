@@ -41,7 +41,7 @@ export interface Frame {
 }
 
 /** 回転した後の縦横 */
-export const rotatedSize = (photo: Size, rotation: number): Size =>
+const rotatedSize = (photo: Size, rotation: number): Size =>
   rotation % 180 === 0 ? photo : { width: photo.height, height: photo.width };
 
 const clamp = (value: number, min: number, max: number): number =>

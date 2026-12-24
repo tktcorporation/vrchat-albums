@@ -440,6 +440,7 @@ export const Viewer = ({
                 {hasPrevious && (
                   <StepButton
                     label={t('viewer.previous')}
+                    shortcut="←"
                     onClick={() => goTo(index - 1)}
                     className={cn('left-4', isIdle && IDLE_STEP)}
                   >
@@ -449,6 +450,7 @@ export const Viewer = ({
                 {hasNext && (
                   <StepButton
                     label={t('viewer.next')}
+                    shortcut="→"
                     onClick={() => goTo(index + 1)}
                     className={cn('right-4', isIdle && IDLE_STEP)}
                   >
@@ -578,11 +580,13 @@ const IDLE_STEP = 'group-hover/stage:opacity-0';
 /** 写真の左右に重ねる、前後へ送るボタン */
 const StepButton = ({
   label,
+  shortcut,
   className,
   children,
   onClick,
 }: {
   label: string;
+  shortcut: string;
   className: string;
   children: React.ReactNode;
   onClick: () => void;
@@ -591,7 +595,7 @@ const StepButton = ({
     type="button"
     data-viewer-bar=""
     aria-label={label}
-    title={label}
+    title={`${label} (${shortcut})`}
     onMouseDown={keepFocus}
     // 写真の面の上にあるので、つかむ操作を始めさせない。
     onPointerDown={(event) => event.stopPropagation()}

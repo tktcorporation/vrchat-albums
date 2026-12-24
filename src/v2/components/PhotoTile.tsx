@@ -1,5 +1,6 @@
 import { Check } from 'lucide-react';
 import { memo, type ReactNode, useEffect, useRef, useState } from 'react';
+import { match } from 'ts-pattern';
 
 import { cn } from '@/components/lib/utils';
 import {
@@ -103,11 +104,12 @@ export const PhotoTile = memo(
               onClick={() => {
                 if (isMultiSelectMode) {
                   onToggleSelect(photo);
-                } else if (openMode === 'system') {
-                  actions.openInPhotoApp();
-                } else {
-                  onOpenInViewer(photo);
+                  return;
                 }
+                match(openMode)
+                  .with('system', () => actions.openInPhotoApp())
+                  .with('viewer', () => onOpenInViewer(photo))
+                  .exhaustive();
               }}
             >
               {src && (

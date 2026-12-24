@@ -30,7 +30,7 @@ const WINDOW_SHOW_FALLBACK_MS = 5000;
 
 /**
  * 最初の表示（ready-to-show、または待ち時間切れによる表示）を済ませたウィンドウ。
- * まだ入っていないウィンドウは描画前なので、トレイ・Dock・二重起動からの表示要求では見せず、
+ * まだ入っていないウィンドウは描画前なので、前面に出す要求（`revealWindow`）では見せず、
  * createAppWindow の最初の表示に任せる。
  */
 const initiallyShownWindows = new WeakSet<BrowserWindow>();
@@ -196,7 +196,7 @@ export const createAppWindow = (
 };
 
 /**
- * ユーザー操作（トレイ・Dock・二重起動）に応えてウィンドウを前面に出す。
+ * ユーザー操作（トレイ・Dock・二重起動・一覧で押した写真）に応えてウィンドウを前面に出す。
  * 最初の表示を済ませていないウィンドウは描画前で中身が透けて見えるため、何もしない
  * （描画が済めば createAppWindow の ready-to-show で表示される）。
  */

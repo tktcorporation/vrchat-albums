@@ -37,7 +37,7 @@ const Thumb = ({
       className={cn(
         'block overflow-hidden rounded-media bg-foreground/8 transition-opacity duration-150 motion-reduce:transition-none',
         isCurrent
-          ? 'outline-2 outline-offset-2 outline-white'
+          ? 'outline-2 outline-offset-2 outline-foreground'
           : 'opacity-55 hover:opacity-100',
       )}
       style={{ width: thumbWidth(photo), height: THUMB_HEIGHT }}
