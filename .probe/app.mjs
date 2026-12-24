@@ -274,31 +274,49 @@ if (tag === 'opaque') {
     w.setBackgroundColor('#141415');
   });
 }
-const both = async (name) => {
-  shot(`${name}-os`);
-  await page.screenshot({ path: path.join(out, `${name}-page.png`) });
+
+const gpu = () => {
+  const text = execFileSync('ioreg', ['-r', '-d', '1', '-c', 'IOAccelerator'], {
+    encoding: 'utf8',
+  });
+  return [...text.matchAll(/"[^"]*(?:Utilization|busy)[^"]*"=\d+/g)]
+    .map((m) => m[0])
+    .join(' ');
 };
-const run = async (k) => {
-  const button = page.locator('[aria-label="設定"], [aria-label="Settings"]');
-  await button.first().click();
-  for (const ms of [300, 1200, 2500]) {
-    await wait(ms);
-    shot(`${k}-open-${ms}`);
+await wait(5000);
+shot(`${tag}-measured`);
+console.log('gpu', gpu());
+for (let round = 0; round < 3; round++) {
+  const p = cpu();
+  const g = [];
+  for (let k = 0; k < 5; k++) {
+    await wait(2000);
+    g.push(/Device Utilization %"=(\d+)/.exec(gpu())?.[1]);
   }
-  await both(`${k}-open`);
-  await page.keyboard.press('Escape');
-  for (const ms of [300, 1200, 2500]) {
-    await wait(ms);
-    shot(`${k}-closed-${ms}`);
-  }
-  await both(`${k}-closed`);
-  await page.mouse.move(300, 300);
-  await wait(500);
-  await page.mouse.move(500, 400);
-  await wait(800);
-  shot(`${k}-moved`);
-};
-await run(tag);
+  const q = cpu();
+  console.log(
+    tag,
+    'idle10s',
+    (q.ws - p.ws).toFixed(2),
+    (q.app - p.app).toFixed(2),
+    g.join(','),
+  );
+}
+for (let round = 0; round < 5; round++) {
+  const p = cpu();
+  const done = scroll();
+  await wait(3000);
+  const g = /Device Utilization %"=(\d+)/.exec(gpu())?.[1];
+  await done;
+  const q = cpu();
+  console.log(
+    tag,
+    'scroll',
+    (q.ws - p.ws).toFixed(2),
+    (q.app - p.app).toFixed(2),
+    g,
+  );
+}
 await app.close().catch(() => {});
 server.close();
 process.exit(0);
