@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.34.0
+
+### Minor Changes
+
+- [#923](https://github.com/tktcorporation/vrchat-albums/pull/923) [`28b4e03`](https://github.com/tktcorporation/vrchat-albums/commit/28b4e039bdcf1d323c3fb25656238c2aa5cb236d) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 一覧の右端の日付バーを見やすくしました。年・月・日の目盛りが重ならず、写真の上でも文字が読め、指している日付に年も出ます。画面全体の角丸を小さくそろえ、選択した写真や設定の切り替えの見た目も整えました。
+
+- [#928](https://github.com/tktcorporation/vrchat-albums/pull/928) [`d6ff25b`](https://github.com/tktcorporation/vrchat-albums/commit/d6ff25bea1ae53df7fc96b98ec76149652790908) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 一覧の写真の上に、ワールドの絵と名前の見出しを出しました。写真にカーソルを載せると、左の一覧でそのワールドの行が光ります。
+
+- [#924](https://github.com/tktcorporation/vrchat-albums/pull/924) [`6d5c74a`](https://github.com/tktcorporation/vrchat-albums/commit/6d5c74a435dc760b9ea9d64c960e04bcee5338ab) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 写真の右クリックに「ワールド情報」を足しました。押すと左の一覧でその写真のワールドが選ばれ、時刻やいた人などの情報が開きます。
+  
+  一覧の見せ方は「左右に分ける」に統一し、設定から並べ方の選択をなくしました。
+
+### Patch Changes
+
+- [#930](https://github.com/tktcorporation/vrchat-albums/pull/930) [`c902ed8`](https://github.com/tktcorporation/vrchat-albums/commit/c902ed85d2f3bc9746cb2c0b4453dd0f5ae2e396) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 写真一覧を速くスクロールした後に、パソコンが長い間重くなる問題を直しました。通り過ぎた写真のサムネイルは作らず、見えている写真を先に作ります。
+
+- [#931](https://github.com/tktcorporation/vrchat-albums/pull/931) [`039f3c5`](https://github.com/tktcorporation/vrchat-albums/commit/039f3c5ad9253aa82ed08c04bbd0c973ffda7601) Thanks [@tktcorporation](https://github.com/tktcorporation)! - しばらくぶりに起動したときに、写真一覧のサムネイルを作り直して重くなる問題を直しました。保存したサムネイルを、7 日を過ぎても使い続けます。
+  外付けドライブを外している間に、その写真が一覧から消えることがある問題も直しました。
+
+- [#932](https://github.com/tktcorporation/vrchat-albums/pull/932) [`05ad758`](https://github.com/tktcorporation/vrchat-albums/commit/05ad7584ca0f5169229ff0c351173d36f424c73f) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 写真一覧のサムネイルを作る処理を軽くしました。初めて見る写真が続くときの、パソコンの負荷が下がります。
+
 ## 0.33.0
 
 ### Minor Changes

@@ -27,7 +27,7 @@ vi.mock('hash-wasm');
 vi.mock('@napi-rs/image', () => {
   class MockTransformer {
     metadata = vi.fn().mockResolvedValue({ width: 1920, height: 1080 });
-    resize = vi.fn().mockReturnThis();
+    fastResize = vi.fn().mockReturnThis();
     webp = vi.fn().mockResolvedValue(Buffer.from('mockImageData'));
     png = vi.fn().mockResolvedValue(Buffer.from('mockImageData'));
   }
