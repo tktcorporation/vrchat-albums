@@ -144,21 +144,29 @@ interface StoredLine {
 }
 
 /**
- * まだ DB に読み込んでいない参加の、名前の行の位置を返す。
+ * DB の最後の出来事より後にある参加の、名前の行の位置を返す。
  *
- * DB は logStore の行を日時の順に読むので、DB の最後の出来事より後の参加は、失敗したのではなく、まだ読んでいない。
+ * DB に無くても、失敗した参加とは限らず、まだ読み込んでいないだけのことがある。その名前の行は、ほかの参加に渡さない。
  */
 const findUnreadNameIndexes = (
   lines: readonly string[],
   lastRecordedAt: number,
-): ReadonlySet<number> =>
-  new Set(
-    [...lines.entries()].flatMap(([index, line]) =>
+): ReadonlySet<number> => {
+  const nameIndexes = new Set<number>();
+  for (const [idIndex, line] of lines.entries()) {
+    const nameIndex =
       isWorldIdLine(line) && timeOf(line) > lastRecordedAt
-        ? (findWorldNameIndex(lines, index) ?? [])
-        : [],
-    ),
-  );
+        ? findWorldNameIndex(lines, idIndex)
+        : null;
+    if (
+      nameIndex !== null &&
+      isNameDelay(timeOf(lines[nameIndex]) - timeOf(line))
+    ) {
+      nameIndexes.add(nameIndex);
+    }
+  }
+  return nameIndexes;
+};
 
 /**
  * DB にあるワールド参加ごとに、その名前の行がどれかを決める。
