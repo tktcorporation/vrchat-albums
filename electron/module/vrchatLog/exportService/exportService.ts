@@ -8,6 +8,7 @@ import { match } from 'ts-pattern';
 import { toError } from '../../../lib/errorMapping';
 import { getHost } from '../../../lib/host';
 import { pathExistsAsync } from '../../../lib/pathExists';
+import { pushAll } from '../../../lib/pushAll';
 import { renameWithRetry, replaceFile } from '../../../lib/replaceFile';
 import { type LogPeriod, listLogRecords } from '../../logInfo/logRecords';
 import { withLogSyncLock } from '../../logSync/service';
@@ -19,6 +20,7 @@ import {
   readAllStoredLines,
   yearMonthOf,
 } from '../fileHandlers/logStorageManager';
+import { findWorldNameIndex, isWorldIdLine } from '../parsers/worldJoinParser';
 import {
   ExportFileWriteFailed,
   ExportLogReadFailed,
@@ -51,57 +53,88 @@ export interface ExportResult {
   totalLogLines: number;
 }
 
+/** 書き出しの途中のフォルダに付ける。付いたまま残ったものは、途中で落ちた書き出し */
+export const PARTIAL_EXPORT_SUFFIX = '.tmp';
+
 const LOG_DATE_TIME = 'yyyy.MM.dd HH:mm:ss';
 
-/**
- * 期間に入る行だけを、順番を変えずに返す。
- *
- * ワールド参加は「ID の行」と「名前の行」の 2 行で 1 つの出来事なので、間で期間が切れるときは ID の行に合わせる。
- * 日時の無い行は、期間に入るかを決められないので残す。
- */
-const selectWithin = (
-  lines: readonly string[],
-  { from, to }: LogPeriod,
-): readonly string[] => {
+const LOG_DATE_TIME_PATTERN = /^\d{4}\.\d{2}\.\d{2} \d{2}:\d{2}:\d{2}/;
+
+/** 行の日時が期間に入るかを調べる。日時の無い行では null を返す */
+const createPeriodTest = ({ from, to }: LogPeriod) => {
   // 行の日時は桁がそろっているので、文字の順がそのまま日時の順になる
   const first = from ? datefns.format(from, LOG_DATE_TIME) : '';
   const last = to ? datefns.format(to, LOG_DATE_TIME) : '9999';
-  const isWithin = (line: string) => {
-    const at = line.slice(0, LOG_DATE_TIME.length);
-    return !/^\d{4}\.\d{2}\.\d{2} /.test(at) || (at >= first && at <= last);
+  return (line: string): boolean | null => {
+    const [at] = LOG_DATE_TIME_PATTERN.exec(line) ?? [];
+    return at === undefined ? null : at >= first && at <= last;
   };
-
-  let isWorldWithin: boolean | null = null;
-  return lines.filter((line) => {
-    if (line.includes('[Behaviour] Joining or Creating Room: ')) {
-      return isWorldWithin ?? isWithin(line);
-    }
-    if (line.includes('[Behaviour] Joining wrld_')) {
-      isWorldWithin = isWithin(line);
-      return isWorldWithin;
-    }
-    return isWithin(line);
-  });
 };
 
 /** 同じ出来事の行なら同じになる値。ログの種別の欄と、古い版の DB に無いことがあるプレイヤー ID は除く */
 const identifyEvent = (line: string): string =>
   line
     .replace(/^(.{19}).*?\[Behaviour\] /, '$1 ')
-    .replace(/ \(usr_[^)]+\)$/, '');
+    .replace(/\s+\(usr_[^)]+\)$/, '')
+    .trimEnd();
 
-/** 保存済みの行に、DB にだけ残っている出来事の行を足す */
+/**
+ * 保存済みの行と DB の出来事を合わせて、書き出す行を月ごとに返す。
+ *
+ * ワールド参加は「ID の行」と「名前の行」の 2 行で 1 つの出来事で、取り込む側は、ID の行の近くにある名前の行と
+ * 組にする。2 行が離れると訪問ごと失うので、名前の行は ID の行と同じ期間・同じ月として扱い、名前の行が保存されて
+ * いなければ DB の名前を ID の行の直後に足す。
+ *
+ * @param storedLines 保存済みのすべての行。月の順に並べる
+ * @param records 期間に入る、DB の出来事
+ */
 const mergeLines = (
-  storedLines: readonly string[],
+  storedLines: readonly { yearMonth: string; line: string }[],
   records: readonly RecordLines[],
-): readonly string[] => {
-  const storedEvents = new Set(storedLines.map(identifyEvent));
-  return [
-    ...storedLines,
-    ...records
-      .filter(([line]) => !storedEvents.has(identifyEvent(line)))
-      .flat(),
-  ];
+  period: LogPeriod,
+): ReadonlyMap<string, readonly string[]> => {
+  const isWithin = createPeriodTest(period);
+  const recordsByEvent = new Map(
+    records.map((record) => [identifyEvent(record[0]), record]),
+  );
+  const linesByMonth = new Map<string, string[]>();
+  const addLines = (yearMonth: string, lines: readonly string[]) => {
+    const monthLines = linesByMonth.get(yearMonth) ?? [];
+    pushAll(monthLines, lines);
+    linesByMonth.set(yearMonth, monthLines);
+  };
+
+  const lines = storedLines.map(({ line }) => line);
+  /** 名前の行の位置から、組になる ID の行の位置を引く */
+  const idIndexes = new Map<number, number>();
+  // 日時の無い行は、直前の行の続きとみなす
+  let isPreviousWithin = period.from === undefined;
+  for (const [index, line] of lines.entries()) {
+    const nameIndex = isWorldIdLine(line)
+      ? findWorldNameIndex(lines, index)
+      : null;
+    if (nameIndex !== null) {
+      idIndexes.set(nameIndex, index);
+    }
+    const ownerIndex = idIndexes.get(index) ?? index;
+    const isIncluded = isWithin(lines[ownerIndex]) ?? isPreviousWithin;
+    isPreviousWithin = isIncluded;
+    if (!isIncluded) {
+      continue;
+    }
+    const event = identifyEvent(line);
+    const [, ...restLines] = recordsByEvent.get(event) ?? [];
+    addLines(
+      storedLines[ownerIndex].yearMonth,
+      nameIndex === null ? [line, ...restLines] : [line],
+    );
+    recordsByEvent.delete(event);
+  }
+
+  for (const record of recordsByEvent.values()) {
+    addLines(yearMonthOf(record[0]), record);
+  }
+  return linesByMonth;
 };
 
 /** 書き出す行を月ごとに集める */
@@ -109,33 +142,12 @@ const collectLines = (
   period: LogPeriod,
 ): Effect.Effect<ReadonlyMap<string, readonly string[]>, ExportLogReadFailed> =>
   Effect.gen(function* () {
-    const storedByMonth = yield* readAllStoredLines();
-    const recordsByMonth = new Map<string, RecordLines[]>();
-    for (const record of logRecordsToLines(
-      yield* Effect.try({
-        try: () => listLogRecords(period),
-        catch: toError,
-      }),
-    )) {
-      const yearMonth = yearMonthOf(record[0]);
-      const monthRecords = recordsByMonth.get(yearMonth) ?? [];
-      monthRecords.push(record);
-      recordsByMonth.set(yearMonth, monthRecords);
-    }
-
-    const months = new Set([...storedByMonth.keys(), ...recordsByMonth.keys()]);
-    return new Map(
-      [...months]
-        .toSorted()
-        .map((yearMonth): [string, readonly string[]] => [
-          yearMonth,
-          mergeLines(
-            selectWithin(storedByMonth.get(yearMonth) ?? [], period),
-            recordsByMonth.get(yearMonth) ?? [],
-          ),
-        ])
-        .filter(([, lines]) => lines.length > 0),
-    );
+    const storedLines = yield* readAllStoredLines();
+    const records = yield* Effect.try({
+      try: () => listLogRecords(period),
+      catch: toError,
+    });
+    return mergeLines(storedLines, logRecordsToLines(records), period);
   }).pipe(
     Effect.mapError(
       (error) => new ExportLogReadFailed({ message: error.message }),
@@ -215,7 +227,7 @@ export const exportLogStore = (
         options.outputBasePath ??
           path.join(getHost().info.paths.downloads, 'logStore'),
       );
-      const partialDir = `${exportDir}.tmp`;
+      const partialDir = `${exportDir}${PARTIAL_EXPORT_SUFFIX}`;
       const relativePaths = yield* writeMonths(partialDir, linesByMonth).pipe(
         Effect.tap(() =>
           renameWithRetry(partialDir, exportDir).pipe(

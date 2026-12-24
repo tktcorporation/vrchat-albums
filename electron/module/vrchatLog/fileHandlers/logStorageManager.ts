@@ -274,16 +274,31 @@ const readStoredLines = (
     return storedLines;
   });
 
+/** 月に分ける前の版が書いた `logStore.txt` の行。ファイルが無ければ空を返す */
+const readLegacyLines = (): Effect.Effect<string[], LogStoreAccessFailed> =>
+  accessLogStore(() =>
+    nodeFs.promises
+      .readFile(path.join(getLogStoreDir(), LEGACY_FILE_NAME), 'utf8')
+      .catch((error: unknown) =>
+        match(error)
+          .with({ code: 'ENOENT' }, () => '')
+          .otherwise(() => {
+            throw error;
+          }),
+      ),
+  ).pipe(Effect.map(splitLines));
+
 /**
- * 保存済みの行を、月ごとにすべて返す。月に分ける前の版が書いた `logStore.txt` の行も、それぞれの月に入れる。
+ * 保存済みの行をすべて、月の順に返す。`logStore.txt` の行も、それぞれの月に入れる。
  *
  * 書き出しに使う。一部が欠けたまま「書き出せた」と伝えないよう、読めないファイルが 1 つでもあれば失敗する。
  */
 export const readAllStoredLines = (): Effect.Effect<
-  ReadonlyMap<string, readonly string[]>,
+  { yearMonth: string; line: string }[],
   LogStoreAccessFailed
 > =>
   Effect.gen(function* () {
+    const legacyLines = groupByMonth(yield* readLegacyLines());
     const names = yield* accessLogStore(() =>
       nodeFs.promises.readdir(getLogStoreDir()).catch((error: unknown) =>
         match(error)
@@ -293,26 +308,21 @@ export const readAllStoredLines = (): Effect.Effect<
           }),
       ),
     );
-    const linesByMonth = new Map<string, string[]>();
-    if (names.includes(LEGACY_FILE_NAME)) {
-      const legacyPath = path.join(getLogStoreDir(), LEGACY_FILE_NAME);
-      for (const [yearMonth, lines] of groupByMonth(
-        yield* readLines(legacyPath),
-      )) {
-        linesByMonth.set(yearMonth, [...lines]);
+    const months = new Set([
+      ...legacyLines.keys(),
+      ...names.filter((name) => /^\d{4}-\d{2}$/.test(name)),
+    ]);
+    const storedLines: { yearMonth: string; line: string }[] = [];
+    for (const yearMonth of [...months].toSorted()) {
+      const lines = new Set([
+        ...(legacyLines.get(yearMonth) ?? []),
+        ...(yield* readStoredLines(yearMonth)),
+      ]);
+      for (const line of lines) {
+        storedLines.push({ yearMonth, line });
       }
     }
-    for (const yearMonth of names.filter((name) =>
-      /^\d{4}-\d{2}$/.test(name),
-    )) {
-      linesByMonth.set(yearMonth, [
-        ...new Set([
-          ...(linesByMonth.get(yearMonth) ?? []),
-          ...(yield* readStoredLines(yearMonth)),
-        ]),
-      ]);
-    }
-    return linesByMonth;
+    return storedLines;
   });
 
 /**
@@ -326,8 +336,12 @@ export const findUnstoredLines = (
 ): Effect.Effect<LogLinesByMonth, LogStoreAccessFailed> =>
   Effect.gen(function* () {
     const unstored = new Map<string, readonly VRChatLogLine[]>();
+    const legacyLines = yield* readLegacyLines();
     for (const [yearMonth, lines] of groupByMonth(logLines)) {
-      const storedLines = new Set(yield* readStoredLines(yearMonth));
+      const storedLines = new Set([
+        ...legacyLines,
+        ...(yield* readStoredLines(yearMonth)),
+      ]);
       const newLines = excludeStored(lines, storedLines);
       if (newLines.length > 0) {
         unstored.set(yearMonth, newLines);

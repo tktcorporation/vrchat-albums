@@ -25,6 +25,22 @@ describe('worldJoinParser', () => {
       expect(value.joinDate).toEqual(new Date('2023-10-08T15:30:45'));
     });
 
+    it('名前の行が無い参加に、次に入ったワールドの名前を付けない', () => {
+      const logLines = [
+        '2023.10.08 15:30:45 Log        -  [Behaviour] Joining wrld_12345678-1234-1234-1234-123456789abc:12345',
+        '2023.10.08 15:31:45 Log        -  [Behaviour] Joining wrld_12345678-1234-1234-1234-123456789abd:23456',
+        '2023.10.08 15:31:46 Log        -  [Behaviour] Joining or Creating Room: Next World',
+      ].map((line) => VRChatLogLineSchema.parse(line));
+
+      const failed = Effect.runSync(
+        Effect.flip(extractWorldJoinInfoFromLogs(logLines, 0)),
+      );
+      const next = Effect.runSync(extractWorldJoinInfoFromLogs(logLines, 1));
+
+      expect(failed.type).toBe('WORLD_NAME_NOT_FOUND');
+      expect(next.worldName).toBe('Next World');
+    });
+
     it('ワールド名が見つからない場合はエラーを返す', () => {
       const logLines = [
         VRChatLogLineSchema.parse(

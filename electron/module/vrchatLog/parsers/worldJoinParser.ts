@@ -38,6 +38,33 @@ export type WorldJoinParseError =
  * ワールド参加ログのパース機能
  */
 
+// 実測値: 通常は 2-5行以内に出現。20行は安全マージンを含んだ上限値。
+// VRChat のログ形式が変わり、20行以上離れるケースが発生した場合は上限を引き上げること。
+const WORLD_NAME_SEARCH_LIMIT = 20;
+const WORLD_NAME_REGEX = /\[Behaviour\] Joining or Creating Room: (.+)/;
+
+export const isWorldIdLine = (line: string): boolean =>
+  line.includes('Joining wrld_');
+
+/**
+ * ワールド ID の行（`Joining wrld_`）と組になる、ワールド名の行の位置を返す。
+ *
+ * 次の ID の行より先は探さない。参加に失敗して名前の行が出なかったときに、次に入ったワールドの名前を
+ * 付けないため。全残り行をスキャンすると O(n²) になるため、探す行数にも上限を置く。
+ */
+export const findWorldNameIndex = (
+  lines: readonly string[],
+  idIndex: number,
+): number | null => {
+  const end = Math.min(idIndex + 1 + WORLD_NAME_SEARCH_LIMIT, lines.length);
+  for (let i = idIndex + 1; i < end && !isWorldIdLine(lines[i]); i++) {
+    if (WORLD_NAME_REGEX.test(lines[i])) {
+      return i;
+    }
+  }
+  return null;
+};
+
 /**
  * ログエントリーからワールド参加情報を抽出
  *
@@ -99,26 +126,11 @@ export const extractWorldJoinInfoFromLogs = (
   }
   const validatedInstanceId = instanceIdResult.data;
 
-  let foundWorldName: string | null = null;
-
-  // 後続のログ行からワールド名を抽出
-  // VRChat のログでは "Joining or Creating Room:" は "Joining wrld_" の直後数行以内に出現する。
-  // 全残り行をスキャンすると O(n²) になるため、最大20行に限定して前方検索する。
-  // 実測値: 通常は 2-5行以内に出現。20行は安全マージンを含んだ上限値。
-  // VRChat のログ形式が変わり、20行以上離れるケースが発生した場合は上限を引き上げること。
-  const WORLD_NAME_SEARCH_LIMIT = 20;
-  const worldNameRegex = /\[Behaviour\] Joining or Creating Room: (.+)/;
-  const searchEnd = Math.min(
-    index + 1 + WORLD_NAME_SEARCH_LIMIT,
-    logLines.length,
-  );
-  for (let i = index + 1; i < searchEnd; i++) {
-    const [, worldName] = logLines[i].match(worldNameRegex) ?? [];
-    if (worldName) {
-      foundWorldName = worldName;
-      break;
-    }
-  }
+  const nameIndex = findWorldNameIndex(logLines, index);
+  const [, foundWorldName] =
+    nameIndex === null
+      ? []
+      : (WORLD_NAME_REGEX.exec(logLines[nameIndex]) ?? []);
 
   if (!foundWorldName) {
     return Effect.fail({ type: 'WORLD_NAME_NOT_FOUND' });

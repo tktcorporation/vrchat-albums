@@ -28,6 +28,7 @@ import {
   getBackupErrorMessage,
   type ImportBackupMetadata,
 } from '../backupService/backupService';
+import { PARTIAL_EXPORT_SUFFIX } from '../exportService/exportService';
 import {
   appendLinesByMonth,
   findUnstoredLines,
@@ -311,36 +312,36 @@ export class ImportService {
 
   /**
    * ディレクトリ内のlogStoreファイルを再帰的に検索
-   * 読み取りエラーは警告ログを出力し、読めたファイルのみを返す（部分的成功パターン）
+   * 読めないディレクトリがあれば、一部だけを取り込んで成功と伝えないよう、ImportFileAccessFailed を throw する
    */
   private async findLogStoreFilesInDirectory(
     dirPath: string,
   ): Promise<string[]> {
-    let entries: NodeDirent[];
-    // effect-lint-allow-try-catch: 非Effectプレーン関数、部分的成功パターンで読み取りエラーをスキップ
-    try {
-      entries = (await fs.readdir(dirPath, {
-        withFileTypes: true,
-      })) as NodeDirent[];
-    } catch (error) {
-      // ディレクトリ読み取り失敗は警告のみ（部分的成功を許容）
-      logger.warnWithSentry({
-        message: `Failed to read directory ${dirPath}: ${String(error)}`,
-        details: { dirPath },
+    const entries: NodeDirent[] = await fs
+      .readdir(dirPath, { withFileTypes: true })
+      .catch((cause: unknown) => {
+        throw new ImportFileAccessFailed({
+          path: dirPath,
+          message: toError(cause).message,
+          cause,
+        });
       });
-      return [];
-    }
 
     const files: string[] = [];
-    for (const entry of entries) {
+    for (const entry of entries.toSorted((a, b) =>
+      a.name.localeCompare(b.name),
+    )) {
       const fullPath = path.join(dirPath, entry.name);
 
       if (entry.isFile()) {
         if (this.isLogStoreFile(fullPath)) {
           files.push(fullPath);
         }
-      } else if (entry.isDirectory()) {
-        // 再帰検索
+      } else if (
+        entry.isDirectory() &&
+        // 途中で落ちた書き出し。欠けているので、並んでいる完成した書き出しに混ぜない
+        !entry.name.endsWith(PARTIAL_EXPORT_SUFFIX)
+      ) {
         const subDirFiles = await this.findLogStoreFilesInDirectory(fullPath);
         pushAll(files, subDirFiles);
       }

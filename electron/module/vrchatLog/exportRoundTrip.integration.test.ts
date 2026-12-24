@@ -21,11 +21,16 @@ import {
   vrchatWorldJoinLogs,
 } from '../../lib/db/schema';
 import { eventEmitter } from '../../trpc';
+import * as logRecords from '../logInfo/logRecords';
 import {
   createLogSyncTestEnv,
   logLine,
 } from '../logSync/__tests__/logSyncTestEnv';
-import { LOG_SYNC_MODE, syncLogs } from '../logSync/service';
+import {
+  LOG_SYNC_MODE,
+  runWithLogSyncLock,
+  syncLogs,
+} from '../logSync/service';
 import { vrchatLogRouter } from './vrchatLogController';
 
 const LINES = [
@@ -130,13 +135,16 @@ describe('書き出しと、書き出したものの取り込み', () => {
 
   it('書き出したものを同じアプリに取り込んでも、何も増えない', async () => {
     await record(LINES);
-    const recordsBefore = readRecords();
+    const legacyLine = logLine.playerJoin('2019.05.01 20:00:01', 51);
+    nodeFs.writeFileSync(
+      path.join(env.logStoreDir, 'logStore.txt'),
+      legacyLine,
+    );
 
     const { exportedFiles } = await exportLogs();
     await caller.importLogStoreFiles({ filePaths: exportedFiles });
 
-    expect(env.readLogStoreLines()).toEqual(LINES);
-    expect(readRecords()).toEqual(recordsBefore);
+    expect(env.readLogStoreLines()).toEqual([...LINES, legacyLine]);
   });
 
   it('古い版が分けて書いたファイルの行も、書き出しに入る', async () => {
@@ -219,6 +227,180 @@ describe('書き出しと、書き出したものの取り込み', () => {
     expect(readExported(first.exportedFiles)).toEqual([idLine, nameLine]);
     expect(second).toEqual({ exportedFiles: [], totalLogLines: 0 });
     expect(nodeFs.readdirSync(outputPath)).toHaveLength(1);
+  });
+
+  describe('ワールド参加の 2 行がそろっていないとき', () => {
+    const [idLine] = logLine.worldJoin('2025.04.30 23:59:59', 5);
+    const [, nameLine] = logLine.worldJoin('2025.05.01 00:00:00', 5);
+    /** 名前の行が出なかった参加 */
+    const [failedJoin] = logLine.worldJoin('2025.04.30 22:00:00', 9);
+    const exportAndRestore = async (
+      period: Parameters<typeof exportLogs>[0] = {},
+    ) => {
+      const { exportedFiles } = await exportLogs(period);
+      env.reset();
+      await caller.importLogStoreFiles({
+        filePaths: [path.dirname(path.dirname(exportedFiles[0]))],
+      });
+    };
+
+    it('月をまたぐ 2 行は、期間が月末で切れても失わない', async () => {
+      await record([idLine, nameLine]);
+      const recordsBefore = readRecords();
+
+      await exportAndRestore({
+        startDate: new Date(2025, 3, 1),
+        endDate: new Date(2025, 3, 30, 23, 59, 59, 999),
+      });
+
+      expect(recordsBefore.worlds).toHaveLength(1);
+      expect(readRecords()).toEqual(recordsBefore);
+      expect(env.readLogStoreLines()).toEqual([idLine, nameLine]);
+    });
+
+    it('月をまたぐ 2 行の間に、DB にだけ残っている出来事を挟まない', async () => {
+      await record([
+        ...Array.from({ length: 25 }, (_, i) =>
+          logLine.playerJoin('2025.04.20 10:00:00', 100 + i),
+        ),
+        idLine,
+        nameLine,
+      ]);
+      const recordsBefore = readRecords();
+      nodeFs.writeFileSync(
+        path.join(env.logStoreDir, '2025-04', 'logStore-2025-04.txt'),
+        `${idLine}\n`,
+      );
+
+      await exportAndRestore();
+
+      expect(readRecords()).toEqual(recordsBefore);
+    });
+
+    it('名前の行だけを失っていれば、DB にある名前で補う', async () => {
+      const lines = [
+        idLine,
+        nameLine,
+        ...logLine.worldJoin('2025.05.02 10:00:00', 6),
+      ];
+      await record(lines);
+      const recordsBefore = readRecords();
+      nodeFs.writeFileSync(
+        path.join(env.logStoreDir, '2025-05', 'logStore-2025-05.txt'),
+        lines.slice(2).join('\n'),
+      );
+
+      await exportAndRestore();
+
+      expect(readRecords()).toEqual(recordsBefore);
+    });
+
+    it('名前の行が出なかった参加に、DB にだけ残っているワールドの名前を付けない', async () => {
+      await record([failedJoin, idLine, nameLine]);
+      const recordsBefore = readRecords();
+      deleteLogStore();
+      nodeFs.mkdirSync(path.join(env.logStoreDir, '2025-04'), {
+        recursive: true,
+      });
+      nodeFs.writeFileSync(
+        path.join(env.logStoreDir, '2025-04', 'logStore-2025-04.txt'),
+        `${failedJoin}\n`,
+      );
+
+      await exportAndRestore();
+
+      expect(recordsBefore.worlds).toHaveLength(1);
+      expect(readRecords()).toEqual(recordsBefore);
+    });
+  });
+
+  it('日時の無い行は、直前の行が期間に入るときだけ入る', async () => {
+    await record(LINES);
+    const filePath = path.join(
+      env.logStoreDir,
+      '2025-05',
+      'logStore-2025-05.txt',
+    );
+    nodeFs.appendFileSync(filePath, '日時の無い行\n');
+
+    const inside = await exportLogs({ startDate: new Date(2025, 4, 1) });
+    const outside = await exportLogs({ endDate: new Date(2020, 0, 1) });
+
+    expect(readExported(inside.exportedFiles).at(-1)).toBe('日時の無い行');
+    expect(outside.totalLogLines).toBe(0);
+  });
+
+  it('DB を読めなければ、欠けたまま書き出さずに失敗する', async () => {
+    await record(LINES);
+    vi.spyOn(logRecords, 'listLogRecords').mockImplementation(() => {
+      throw new Error('SQLITE_IOERR');
+    });
+
+    await expect(exportLogs()).rejects.toThrow('SQLITE_IOERR');
+    expect(nodeFs.readdirSync(outputPath)).toEqual([]);
+  });
+
+  it('フォルダの名前を付け替えられなければ、書きかけを残さずに失敗する', async () => {
+    await record(LINES);
+    const rename = nodeFs.promises.rename;
+    vi.spyOn(nodeFs.promises, 'rename').mockImplementation(async (from, to) => {
+      if (String(from).endsWith('.tmp') && !path.extname(String(to))) {
+        throw new Error('EXDEV');
+      }
+      await rename(from, to);
+    });
+
+    await expect(exportLogs()).rejects.toThrow('EXDEV');
+    expect(nodeFs.readdirSync(outputPath)).toEqual([]);
+  });
+
+  it('同期の途中では書き出さず、終わるのを待つ', async () => {
+    let finishSync = () => {};
+    const syncing = runWithLogSyncLock(
+      () =>
+        new Promise<void>((resolve) => {
+          finishSync = resolve;
+        }),
+    );
+    env.writeRawLog(LINES);
+    const exporting = exportLogs();
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+    expect(nodeFs.readdirSync(outputPath)).toEqual([]);
+
+    nodeFs.mkdirSync(env.logStoreDir, { recursive: true });
+    nodeFs.writeFileSync(
+      path.join(env.logStoreDir, 'logStore.txt'),
+      LINES.join('\n'),
+    );
+    finishSync();
+    await syncing;
+
+    expect((await exporting).totalLogLines).toBe(LINES.length);
+  });
+
+  it('途中で落ちた書き出しは、フォルダごと取り込んでも混ざらない', async () => {
+    await record(LINES);
+    const { exportedFiles } = await exportLogs();
+    const partialMonth = path.join(
+      outputPath,
+      'vrchat-albums-export_2025-06-01_00-00-00.tmp',
+      '2019-05',
+    );
+    nodeFs.mkdirSync(partialMonth, { recursive: true });
+    nodeFs.writeFileSync(
+      path.join(partialMonth, 'logStore-2019-05.txt'),
+      logLine.playerJoin('2019.05.01 20:00:01', 51),
+    );
+
+    const { importedData } = await caller.importLogStoreFiles({
+      filePaths: [outputPath],
+    });
+
+    expect(importedData.processedFiles.toSorted()).toEqual(
+      exportedFiles.toSorted(),
+    );
   });
 
   it.each(['America/Los_Angeles', 'Asia/Tokyo', 'Europe/London'])(
