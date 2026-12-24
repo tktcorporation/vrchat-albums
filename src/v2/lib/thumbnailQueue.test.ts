@@ -38,7 +38,15 @@ const setup = () => {
       await finish([...waiting.keys()][0]);
     }
   };
-  return { queue, requested, waiting, onFailures, finish, finishAll };
+  return {
+    queue,
+    requested,
+    waiting,
+    cached,
+    onFailures,
+    finish,
+    finishAll,
+  };
 };
 
 const names = (prefix: string, count: number) =>
@@ -146,6 +154,17 @@ describe('createThumbnailQueue', () => {
     expect(requested).toStrictEqual(['broken']);
     queue.want('broken');
     expect(requested).toStrictEqual(['broken', 'broken']);
+  });
+
+  it('一度読めた写真は、また先読みの対象に戻る', async () => {
+    const { queue, requested, cached, finish } = setup();
+    queue.want('a');
+    await finish('a', { status: 'failed', error: new Error('writing') });
+    queue.want('a');
+    await finish('a');
+    cached.delete('a');
+    queue.setPrefetch(() => ['a']);
+    expect(requested).toStrictEqual(['a', 'a', 'a']);
   });
 
   it('先読みは、1 枚頼むたびにその時点の近い写真を選ぶ', async () => {

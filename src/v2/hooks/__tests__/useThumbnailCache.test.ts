@@ -144,6 +144,28 @@ describe('読めなかった写真', () => {
     );
   });
 
+  it('前の写真が後から届いても、今の写真の結果を上書きしない', async () => {
+    const [before, after] = [newPath(), newPath()];
+    let releaseBefore: (() => void) | undefined;
+    query.mockImplementation(async (input: { photoPaths: string[] }) => {
+      if (input.photoPaths[0] === after) {
+        return failWith('unexpected_error')(input);
+      }
+      await new Promise<void>((resolve) => {
+        releaseBefore = resolve;
+      });
+      return succeed(input);
+    });
+    const { result, rerender } = renderHook(
+      ({ path }) => useThumbnailState(path),
+      { initialProps: { path: before } },
+    );
+    rerender({ path: after });
+    await waitFor(() => expect(result.current.hasFailed).toBe(true));
+    await act(async () => releaseBefore?.());
+    expect(result.current.hasFailed).toBe(true);
+  });
+
   it('呼び出しごと失敗しても、次の写真は読める', async () => {
     query.mockRejectedValueOnce(new Error('connection lost'));
     const [lost, path] = [newPath(), newPath()];
