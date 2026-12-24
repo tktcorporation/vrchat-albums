@@ -42,6 +42,13 @@ const createWindow = () => {
       state.maximized = true;
       state.bounds = workArea;
       window.emit('resize');
+      window.emit('maximize');
+    },
+    unmaximize: () => {
+      state.maximized = false;
+      state.bounds = normal;
+      window.emit('resize');
+      window.emit('unmaximize');
     },
     show: () => {
       state.visible = true;
@@ -103,6 +110,32 @@ describe('rememberPlacement', () => {
       expect(read()).toEqual({ ...moved, maximized: true });
     },
   );
+
+  it('最大化や、その解除の直後に最小化して閉じても、最後の状態を覚える', () => {
+    const { state, window, asWindow } = createWindow();
+    const read = rememberPlacement(asWindow, { maximized: false, min });
+    window.show();
+    window.maximize();
+    state.minimized = true;
+    vi.advanceTimersByTime(1000);
+    expect(read()).toEqual({ ...normal, maximized: true });
+
+    state.minimized = false;
+    window.unmaximize();
+    state.minimized = true;
+    vi.advanceTimersByTime(1000);
+    expect(read()).toEqual({ ...normal, maximized: false });
+  });
+
+  it('最大化から全画面や最小化へ移るときの解除の知らせでは、最大化を忘れない', () => {
+    const { state, window, asWindow } = createWindow();
+    const read = rememberPlacement(asWindow, { maximized: true, min });
+    window.show();
+    vi.advanceTimersByTime(1000);
+    state.fullScreen = true;
+    window.emit('unmaximize');
+    expect(read()).toEqual({ ...normal, maximized: true });
+  });
 
   it('最大化へ変わる途中の大きさを覚えない', () => {
     const { state, window, asWindow } = createWindow();

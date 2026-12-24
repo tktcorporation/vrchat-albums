@@ -57,6 +57,15 @@ export const rememberPlacement = (
   };
   window.on('move', observeWhenSettled);
   window.on('resize', observeWhenSettled);
+  // 動きが止まる前に最小化されることもあるので、最大化したかどうかは待たずに覚える
+  window.on('maximize', () => {
+    state = { ...state, maximized: true };
+  });
+  window.on('unmaximize', () => {
+    if (!isCovered()) {
+      state = { ...state, maximized: false };
+    }
+  });
 
   if (maximized) {
     window.once('show', () => {
