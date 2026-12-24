@@ -1,0 +1,5 @@
+[failed] http://localhost:3000/assets/index-DcPyfJqa.js
+after after min/restore {"max":true,"full":false,"b":{"x":0,"y":31,"width":1024,"height":677},"n":{"x":0,"y":31,"width":1024,"height":677}}
+after full {"max":false,"full":true,"b":{"x":0,"y":0,"width":1024,"height":768},"n":{"x":0,"y":31,"width":1024,"height":677}}
+after left full {"max":true,"full":false,"b":{"x":0,"y":31,"width":1024,"height":677},"n":{"x":0,"y":31,"width":1024,"height":677}}
+after saved {"x":120,"y":90,"width":850,"height":610,"maximized":true}
