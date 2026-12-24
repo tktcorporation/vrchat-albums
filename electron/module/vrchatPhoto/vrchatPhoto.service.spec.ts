@@ -479,58 +479,8 @@ describe('vrchatPhoto.service', () => {
     });
   });
 
-  describe('Cache Expiry (getCachedThumbnail)', () => {
-    // CACHE_EXPIRY_DAYS = 7
+  describe('サムネイルのキャッシュ', () => {
     const mockStat = vi.mocked(fsPromises.stat);
-    const mockReadFile = vi.mocked(fsPromises.readFile);
-
-    it('有効期限内のキャッシュは使用される', async () => {
-      const mockPhotoPath =
-        '/path/to/VRChat_2023-10-26_10-30-00.123_1920x1080.png';
-      const cachedData = Buffer.from('cached_thumbnail_data');
-
-      // キャッシュファイルが存在し、6日前（有効期限内）
-      const sixDaysAgo = Date.now() - 6 * 24 * 60 * 60 * 1000;
-      mockStat.mockResolvedValue({
-        size: cachedData.length,
-        mtimeMs: sixDaysAgo,
-      } as unknown as Awaited<ReturnType<typeof fsPromises.stat>>);
-      mockReadFile.mockResolvedValue(cachedData);
-
-      await Effect.runPromise(
-        getVRChatPhotoItemData({
-          photoPath: mockPhotoPath,
-          width: 256,
-        }),
-      );
-      // readFileが呼ばれる（キャッシュからデータを取得したため）
-      expect(mockReadFile).toHaveBeenCalled();
-    });
-
-    it('有効期限切れのキャッシュは無視され再生成される', async () => {
-      const mockPhotoPath =
-        '/path/to/VRChat_2023-10-26_10-30-00.123_1920x1080.png';
-      const newThumbnailData = Buffer.from('new_thumbnail_data');
-
-      // キャッシュファイルが存在するが、8日前（有効期限切れ）
-      const eightDaysAgo = Date.now() - 8 * 24 * 60 * 60 * 1000;
-      mockStat.mockResolvedValue({
-        size: 1000,
-        mtimeMs: eightDaysAgo,
-      } as unknown as Awaited<ReturnType<typeof fsPromises.stat>>);
-
-      // Transformerで新しいサムネイルを生成
-      mockWebp.mockResolvedValue(newThumbnailData);
-
-      await Effect.runPromise(
-        getVRChatPhotoItemData({
-          photoPath: mockPhotoPath,
-          width: 256,
-        }),
-      );
-      // Transformerが呼ばれる（キャッシュが期限切れなので再生成）
-      expect(Transformer).toHaveBeenCalled();
-    });
 
     it('キャッシュファイルが存在しない場合は新規生成', async () => {
       const mockPhotoPath =

@@ -44,11 +44,12 @@ const limits = {
 const entry = (
   name: string,
   sizeMb: number,
-  ageMs: number,
+  unusedMs: number,
 ): ThumbnailCacheEntry => ({
   filePath: `/cache/${name}`,
   size: sizeMb * MB,
-  mtimeMs: NOW - ageMs,
+  mtimeMs: NOW - unusedMs,
+  lastUsedMs: NOW - unusedMs,
 });
 
 const selectPaths = (entries: readonly ThumbnailCacheEntry[]) =>
@@ -57,17 +58,9 @@ const selectPaths = (entries: readonly ThumbnailCacheEntry[]) =>
   );
 
 describe('selectThumbnailCacheFilesToDelete', () => {
-  it('閾値未満で期限内のファイルだけなら何も消さない', () => {
-    const entries = [entry('a.webp', 40, HOUR), entry('b.webp', 49, 2 * HOUR)];
+  it('閾値未満なら、長く使っていないサムネイルも消さない', () => {
+    const entries = [entry('a.webp', 40, HOUR), entry('b.webp', 49, 365 * DAY)];
     expect(selectPaths(entries)).toEqual([]);
-  });
-
-  it('有効期限切れのサムネイルは容量に関係なく消す', () => {
-    const entries = [
-      entry('fresh.webp', 1, DAY),
-      entry('expired.webp', 1, limits.expiryMs + 1),
-    ];
-    expect(selectPaths(entries)).toEqual(['/cache/expired.webp']);
   });
 
   it('取り残された一時ファイルは消し、書き込み中の可能性がある新しい一時ファイルは残す', () => {
@@ -78,7 +71,7 @@ describe('selectThumbnailCacheFilesToDelete', () => {
     expect(selectPaths(entries)).toEqual(['/cache/old.webp.tmp']);
   });
 
-  it('閾値以上なら mtime が古い順に目標サイズ以下まで消す', () => {
+  it('閾値以上なら、長く使っていない順に目標サイズ以下まで消す', () => {
     // 合計 100MB（閾値 90MB 以上）→ 目標 50MB 以下まで
     const entries = [
       entry('newest.webp', 25, 1 * HOUR),
@@ -92,13 +85,12 @@ describe('selectThumbnailCacheFilesToDelete', () => {
     ]);
   });
 
-  it('期限切れの削除で閾値を下回れば、期限内のファイルは消さない', () => {
+  it('作ったのが古くても、最近使ったサムネイルは残す', () => {
     const entries = [
-      entry('expired.webp', 30, limits.expiryMs + 1),
-      entry('a.webp', 40, HOUR),
-      entry('b.webp', 40, 2 * HOUR),
+      { ...entry('used.webp', 50, HOUR), mtimeMs: NOW - 365 * DAY },
+      entry('unused.webp', 50, 30 * DAY),
     ];
-    expect(selectPaths(entries)).toEqual(['/cache/expired.webp']);
+    expect(selectPaths(entries)).toEqual(['/cache/unused.webp']);
   });
 
   it('容量超過の削減でも新しい一時ファイルは消さない', () => {
@@ -137,9 +129,8 @@ describe('cleanupThumbnailCache（実ファイルシステム）', () => {
     fs.utimesSync(filePath, mtime, mtime);
   };
 
-  it('期限切れのサムネイルと取り残された一時ファイルを消し、それ以外は残す', async () => {
-    writeWithAge('fresh.webp', HOUR);
-    writeWithAge('expired.webp', THUMBNAIL_CACHE_LIMITS.expiryMs + DAY);
+  it('取り残された一時ファイルを消し、古いサムネイルは残す', async () => {
+    writeWithAge('old.webp', 365 * DAY);
     writeWithAge(
       'stale.webp.tmp',
       THUMBNAIL_CACHE_LIMITS.staleTempFileMs + HOUR,
@@ -149,14 +140,17 @@ describe('cleanupThumbnailCache（実ファイルシステム）', () => {
     await cleanupThumbnailCache();
 
     expect(fs.readdirSync(cacheDir).toSorted()).toEqual([
-      'fresh.webp',
+      'old.webp',
       'writing.webp.tmp',
     ]);
   });
 
-  it('選定後に同じパスへ再生成されたサムネイルは消さない', async () => {
-    writeWithAge('expired.webp', THUMBNAIL_CACHE_LIMITS.expiryMs + DAY);
-    const target = path.join(cacheDir, 'expired.webp');
+  it('選定後に同じパスへ作り直されたファイルは消さない', async () => {
+    writeWithAge(
+      'stale.webp.tmp',
+      THUMBNAIL_CACHE_LIMITS.staleTempFileMs + HOUR,
+    );
+    const target = path.join(cacheDir, 'stale.webp.tmp');
     let statCount = 0;
     statHook.afterStat = (filePath) => {
       if (filePath !== target) {

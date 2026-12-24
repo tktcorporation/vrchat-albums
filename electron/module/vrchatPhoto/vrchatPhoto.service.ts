@@ -64,19 +64,20 @@ const isWorldJoinPhotoFileName = (filename: string): boolean =>
 
 // サムネイルキャッシュの設定
 const THUMBNAIL_CACHE_DIR_NAME = 'vrchat-albums-thumbnails';
-const CACHE_EXPIRY_DAYS = 7; // キャッシュの有効期限（日数）。超えたものは読み取り時にミス扱いになる
+/** 使った時刻を書き直す間隔。読むたびに書き込みが起きないように、1 日より細かくは記録しない */
+const LAST_USED_RESOLUTION_MS = 24 * 60 * 60 * 1000;
 
 /**
  * サムネイルキャッシュの容量制限
  *
- * 合計が上限の `cleanupThreshold` 倍に達したら、古いものから `targetRatio` 倍まで削る。
+ * 合計が上限の `cleanupThreshold` 倍に達したら、長く使っていないものから `targetRatio` 倍まで削る。
+ * 作り直しは元の写真を丸ごと読む重い処理なので、古いだけでは消さない。
  * 一度に半分まで削るのは、閾値付近で毎回クリーンアップが走り続けるのを避けるため。
  */
 export interface ThumbnailCacheLimits {
   maxBytes: number;
   cleanupThreshold: number;
   targetRatio: number;
-  expiryMs: number;
   staleTempFileMs: number;
 }
 
@@ -84,7 +85,6 @@ export const THUMBNAIL_CACHE_LIMITS: ThumbnailCacheLimits = {
   maxBytes: 500 * 1024 * 1024,
   cleanupThreshold: 0.9,
   targetRatio: 0.5,
-  expiryMs: CACHE_EXPIRY_DAYS * 24 * 60 * 60 * 1000,
   // 書き込み途中の一時ファイルを消すと rename が失敗するため、
   // 一時ファイルはクラッシュ等で取り残されたと判断できる時間を過ぎたものだけ消す
   staleTempFileMs: 60 * 60 * 1000,
@@ -170,7 +170,7 @@ type CacheReadResult =
   | { status: 'hit'; data: Buffer }
   | {
       status: 'miss';
-      reason: 'not_found' | 'expired' | 'cache_dir_unavailable';
+      reason: 'not_found' | 'outdated' | 'cache_dir_unavailable';
     }
   | { status: 'error'; error: Error };
 
@@ -230,19 +230,76 @@ const readCacheFile = (
   });
 
 /**
+ * 元の写真が、サムネイルを作った後に書き換えられたか。
+ *
+ * 元の写真を確かめられないとき（外付けのドライブを外しているなど）は、手元のサムネイルを使い続ける。
+ * 更新日時が未来の写真は、何度作り直しても古いと判定されるため、書き換えとはみなさない。
+ */
+const isThumbnailOutdated = async (
+  photoPath: string,
+  thumbnailMtimeMs: number,
+): Promise<boolean> => {
+  const photoMtimeMs = await Effect.runPromise(
+    Effect.tryPromise(() => fsPromises.stat(photoPath)).pipe(
+      Effect.match({
+        onSuccess: ({ mtimeMs }) => mtimeMs,
+        onFailure: () => null,
+      }),
+    ),
+  );
+  return (
+    photoMtimeMs !== null &&
+    photoMtimeMs > thumbnailMtimeMs &&
+    photoMtimeMs <= Date.now()
+  );
+};
+
+/**
+ * サムネイルを使った時刻を記録する。容量の上限を超えたときに、使っていないものから消すため。
+ *
+ * 読み取りで atime を更新しない環境があるので、明示的に書く。
+ * mtime は作った時刻として元の写真と比べるので変えない。
+ */
+const recordThumbnailUse = async (
+  cachePath: string,
+  { atimeMs, mtimeMs }: { atimeMs: number; mtimeMs: number },
+): Promise<void> => {
+  const now = Date.now();
+  if (now - Math.max(atimeMs, mtimeMs) < LAST_USED_RESOLUTION_MS) {
+    return;
+  }
+  await Effect.runPromise(
+    Effect.tryPromise(() =>
+      fsPromises.utimes(cachePath, now / 1000, mtimeMs / 1000),
+    ).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() =>
+          logger.debug({
+            message: `Failed to record thumbnail use: ${cachePath}`,
+            stack: error,
+          }),
+        ),
+      ),
+    ),
+  );
+};
+
+/**
  * キャッシュからサムネイルを取得
  *
  * @param cacheKey キャッシュキー（generateCacheKeyで生成）
+ * @param photoPath 元の写真。書き換えられていれば、キャッシュを使わない
  * @returns 構造化された結果（hit/miss/error を区別可能）
  *
  * ## 戻り値の例
  * - { status: 'hit', data: Buffer } - キャッシュヒット
  * - { status: 'miss', reason: 'not_found' } - キャッシュファイルなし
- * - { status: 'miss', reason: 'expired' } - キャッシュ有効期限切れ
+ * - { status: 'miss', reason: 'outdated' } - 元の写真が後から書き換えられた
  * - { status: 'error', error: Error } - 予期しないエラー（権限、I/O等）
  */
 const getCachedThumbnail = async (
   cacheKey: string,
+  photoPath: string,
 ): Promise<CacheReadResult> => {
   const cacheDirResult = await Effect.runPromise(
     Effect.result(ensureCacheDir()),
@@ -275,12 +332,10 @@ const getCachedThumbnail = async (
       .exhaustive();
   }
 
-  // キャッシュが有効期限を超えている場合は無効
   const { stats } = statResult.success;
-  const cacheDate = new Date(Number(stats.mtimeMs));
-  const expiryDate = dateFns.subDays(new Date(), CACHE_EXPIRY_DAYS);
-  if (cacheDate < expiryDate) {
-    return { status: 'miss', reason: 'expired' };
+  const mtimeMs = Number(stats.mtimeMs);
+  if (await isThumbnailOutdated(photoPath, mtimeMs)) {
+    return { status: 'miss', reason: 'outdated' };
   }
 
   // キャッシュファイルを読み込み
@@ -300,6 +355,11 @@ const getCachedThumbnail = async (
       .exhaustive();
   }
 
+  // 応答を遅らせないように、記録は待たない
+  void recordThumbnailUse(cachePath, {
+    atimeMs: Number(stats.atimeMs),
+    mtimeMs,
+  });
   return { status: 'hit' as const, data: readResult.success };
 };
 
@@ -397,6 +457,7 @@ type CacheFileStatResult = {
   stats: Awaited<ReturnType<typeof fsPromises.stat>>;
   size: number;
   mtime: number;
+  lastUsedMs: number;
 } | null;
 
 const statCacheFileForCleanup = (
@@ -410,6 +471,7 @@ const statCacheFileForCleanup = (
         stats,
         size: Number(stats.size),
         mtime: Number(stats.mtimeMs),
+        lastUsedMs: Math.max(Number(stats.atimeMs), Number(stats.mtimeMs)),
       }))
       .catch((error): null => {
         const nodeError = error as NodeJS.ErrnoException;
@@ -482,16 +544,17 @@ const readCacheDir = (
 export interface ThumbnailCacheEntry {
   filePath: string;
   size: number;
+  /** 書き込んだ時刻 */
   mtimeMs: number;
+  /** 最後に使った時刻。まだ使っていなければ書き込んだ時刻 */
+  lastUsedMs: number;
 }
 
 /**
  * 削除すべきキャッシュファイルを選ぶ（副作用なし）
  *
- * 1. 有効期限切れのサムネイルは読み取り時に必ずミスになるため、容量に関係なく消す
- * 2. 取り残された一時ファイルも消す。書き込み中の可能性がある新しい一時ファイルは残す
- * 3. 残りの合計が閾値以上なら、mtime が古い順に目標サイズまで消す
- *    （mtime は書き込み時刻。読み取りでは更新されないため、古い順 = 先に期限切れになる順）
+ * 1. 取り残された一時ファイルを消す。書き込み中の可能性がある新しい一時ファイルは残す
+ * 2. 残りの合計が閾値以上なら、長く使っていない順に目標サイズまで消す
  */
 export const selectThumbnailCacheFilesToDelete = (
   entries: readonly ThumbnailCacheEntry[],
@@ -500,24 +563,22 @@ export const selectThumbnailCacheFilesToDelete = (
 ): ThumbnailCacheEntry[] => {
   const isTempFile = (entry: ThumbnailCacheEntry) =>
     entry.filePath.endsWith(TEMP_FILE_SUFFIX);
-  const isObsolete = (entry: ThumbnailCacheEntry) =>
-    isTempFile(entry)
-      ? nowMs - entry.mtimeMs > limits.staleTempFileMs
-      : nowMs - entry.mtimeMs > limits.expiryMs;
+  const isAbandoned = (entry: ThumbnailCacheEntry) =>
+    isTempFile(entry) && nowMs - entry.mtimeMs > limits.staleTempFileMs;
 
-  const obsolete = entries.filter(isObsolete);
-  const kept = entries.filter((entry) => !isObsolete(entry));
+  const abandoned = entries.filter(isAbandoned);
+  const kept = entries.filter((entry) => !isAbandoned(entry));
 
   let keptBytes = kept.reduce((sum, entry) => sum + entry.size, 0);
   if (keptBytes < limits.maxBytes * limits.cleanupThreshold) {
-    return obsolete;
+    return abandoned;
   }
 
   const targetBytes = limits.maxBytes * limits.targetRatio;
   const evicted: ThumbnailCacheEntry[] = [];
   for (const entry of kept
     .filter((e) => !isTempFile(e))
-    .toSorted((a, b) => a.mtimeMs - b.mtimeMs)) {
+    .toSorted((a, b) => a.lastUsedMs - b.lastUsedMs)) {
     if (keptBytes <= targetBytes) {
       break;
     }
@@ -525,11 +586,11 @@ export const selectThumbnailCacheFilesToDelete = (
     keptBytes -= entry.size;
   }
 
-  return [...obsolete, ...evicted];
+  return [...abandoned, ...evicted];
 };
 
 /**
- * サムネイルキャッシュを容量制限と有効期限に従って削減する
+ * サムネイルキャッシュを容量制限に従って削減する
  *
  * 失敗はログに残して終える（キャッシュは再生成できるため、アプリを止める理由にならない）。
  */
@@ -569,6 +630,7 @@ export const cleanupThumbnailCache = async (): Promise<void> => {
       filePath: f.filePath,
       size: f.size,
       mtimeMs: f.mtime,
+      lastUsedMs: f.lastUsedMs,
     }));
 
   const toDelete = selectThumbnailCacheFilesToDelete(entries, Date.now());
@@ -1768,7 +1830,7 @@ export const getVRChatPhotoItemData = (params: {
         const cacheKey = generateCacheKey(photoPath, width);
 
         // キャッシュから取得を試みる（構造化された結果で判定）
-        const cacheResult = await getCachedThumbnail(cacheKey);
+        const cacheResult = await getCachedThumbnail(cacheKey, photoPath);
 
         // ts-patternでキャッシュ結果を処理
         const cachedData = match(cacheResult)
