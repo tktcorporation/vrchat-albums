@@ -70,11 +70,6 @@ const createViewerWindow = ({
     // 既定のメニューの Ctrl+R（再読み込み）や Ctrl+0（ページの拡大率）が、写真の操作と重ならないようにする
     window.removeMenu();
   }
-  const sendFullScreen = () => {
-    window.webContents.send('viewer:fullscreen', window.isFullScreen());
-  };
-  window.on('enter-full-screen', sendFullScreen);
-  window.on('leave-full-screen', sendFullScreen);
   window.on('close', () => {
     closing = { reopen: false };
     saveViewerWindowState();
@@ -148,7 +143,7 @@ export const registerViewerWindow = (viewerDeps: ViewerWindowDeps): void => {
 
   ipcMain.on('viewer:ready', (event) => {
     if (session !== null && event.sender === viewerWindow?.webContents) {
-      event.sender.send('viewer:fullscreen', viewerWindow.isFullScreen());
+      event.sender.send('window:fullscreen', viewerWindow.isFullScreen());
       event.sender.send('photos-removed', removedPhotoIds);
       event.sender.send('viewer:session', session);
     }

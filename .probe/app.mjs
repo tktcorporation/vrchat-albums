@@ -1,5 +1,5 @@
 // 使い方: node .probe/app.mjs <アプリのリポジトリ> <画像の出力先> <名前の頭>
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import { createRequire } from 'node:module';
@@ -174,7 +174,7 @@ const shot = (name) => {
   );
 };
 const U = `Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte a, byte b, uint c, UIntPtr d); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);'; $z=[UIntPtr]::Zero;`;
-const winKey = (vk) =>
+export const winKey = (vk) =>
   ps(
     `${U} [W.U]::keybd_event(0x5B,0,1,$z); [W.U]::keybd_event(${vk},0,1,$z); [W.U]::keybd_event(${vk},0,3,$z); [W.U]::keybd_event(0x5B,0,3,$z)`,
   );
@@ -368,53 +368,44 @@ if (tag === 'after') {
     await state(name);
     shot(`${tag}-${name}`);
   };
-  if (process.platform === 'win32') {
-    spawn('notepad.exe', { detached: true, stdio: 'ignore' }).unref();
-    await wait(2500);
-    await step('inactive', async () => {});
-    await main((w) => {
-      w.focus();
-    });
-  }
+  const attr = () =>
+    page.evaluate(() =>
+      [
+        document.documentElement.hasAttribute('data-fullscreen'),
+        getComputedStyle(document.documentElement).getPropertyValue('--rim'),
+      ].join(' '),
+    );
+  await back(backs.black);
+  await step('list-full', () => main((w) => w.setFullScreen(true)));
+  await wait(2500);
+  console.log('full', await attr());
+  shot('after-list-full');
+  await step('list-back', () => main((w) => w.setFullScreen(false)));
+  await wait(2500);
+  console.log('back', await attr());
+  shot('after-list-back');
   await page
     .locator('[data-testid="gallery-scroll"] img')
     .nth(1)
     .click({ timeout: 3000 })
     .catch((x) => console.log(x.message));
-  await back(backs.black);
   await wait(2500);
-  await inMain(({ BrowserWindow }) => {
-    for (const w of BrowserWindow.getAllWindows())
-      if (w.webContents.getURL().includes('#viewer')) {
-        w.moveTop();
-        w.focus();
-      }
-  });
-  await step('viewer-black', async () => {});
-  await inMain(({ BrowserWindow }) => {
-    for (const w of BrowserWindow.getAllWindows())
-      if (w.webContents.getURL().includes('#viewer')) w.close();
-  });
-  if (ver.includes('20348')) {
-    const rounded = (w) => {
-      const { width, height } = w.getBounds();
-      const r = 8;
-      const rects = [{ x: 0, y: r, width, height: height - 2 * r }];
-      for (let y = 0; y < r; y++) {
-        const inset = Math.round(r - Math.sqrt(r * r - (r - y - 0.5) ** 2));
-        rects.push(
-          { x: inset, y, width: width - 2 * inset, height: 1 },
-          { x: inset, y: height - 1 - y, width: width - 2 * inset, height: 1 },
-        );
-      }
-      w.setShape(rects);
-    };
-    await back(backs.photo);
-    await step('shape-photo', () => main(rounded));
-    await back(backs.white);
-    await step('shape-white', async () => {});
-    await step('shape-snap', () => winKey(0x25));
-  }
+  const viewer = (on) =>
+    inMain(({ BrowserWindow }, full) => {
+      for (const w of BrowserWindow.getAllWindows())
+        if (w.webContents.getURL().includes('#viewer')) {
+          w.moveTop();
+          w.focus();
+          if (full !== null) w.setFullScreen(full);
+        }
+    }, on);
+  await step('viewer', () => viewer(null));
+  await viewer(true);
+  await wait(6000);
+  shot('after-viewer-full');
+  await viewer(false);
+  await wait(3000);
+  shot('after-viewer-back');
 }
 await app.close().catch(() => {});
 server.close();

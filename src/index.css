@@ -166,7 +166,7 @@
     --ring: 32 95% 58%;
     --success: 142 70% 48%;
   }
-  @media (prefers-reduced-transparency: reduce) {
+  @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
     html[data-glass],
     html[data-glass].dark {
       --glass-tint: 100%;
@@ -345,6 +345,12 @@ body::after {
 html[data-square] body::after {
   background: none;
   border: 1px solid hsl(var(--square-rim));
+}
+/* 全画面には窓の縁が無い */
+html[data-fullscreen] {
+  --rim: 0 0% 0% / 0%;
+  --side-rim: var(--rim);
+  --square-rim: var(--rim);
 }
 @media (forced-colors: active) {
   .window-rim::after,

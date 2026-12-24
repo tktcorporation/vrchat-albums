@@ -174,6 +174,13 @@ export const createAppWindow = (
 
   followTheme(window, surface);
 
+  const sendFullScreen = (): void => {
+    window.webContents.send('window:fullscreen', window.isFullScreen());
+  };
+  window.on('enter-full-screen', sendFullScreen);
+  window.on('leave-full-screen', sendFullScreen);
+  window.webContents.on('dom-ready', sendFullScreen);
+
   const devServerUrl = `http://localhost:${process.env.PORT ?? 3000}`;
   const indexHtmlPath = join(__dirname, '../src/out/index.html');
   const appEntry: AppEntry = isDev

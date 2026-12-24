@@ -21,6 +21,11 @@ const listen =
     };
   };
 
+// 全画面の間は、窓の縁の光を消す（src/index.css）
+listen<boolean>('window:fullscreen')((isFullScreen) => {
+  document.documentElement.toggleAttribute('data-fullscreen', isFullScreen);
+});
+
 /**
  * ウィンドウの操作と、ドロップされたファイルの場所を調べるための API。
  * レンダラに任意の IPC 送受信を許さないよう、送信先チャンネルを固定した関数だけを公開する。
@@ -59,7 +64,7 @@ const mainBridge = {
   setViewerFullScreen: (enabled: boolean) => {
     ipcRenderer.send('viewer:set-fullscreen', enabled);
   },
-  onViewerFullScreen: listen<boolean>('viewer:fullscreen'),
+  onViewerFullScreen: listen<boolean>('window:fullscreen'),
   /** 一覧から外した写真の ID。どのウィンドウで外しても、すべてのウィンドウに届く */
   onPhotosRemoved: listen<string[]>('photos-removed'),
 };
