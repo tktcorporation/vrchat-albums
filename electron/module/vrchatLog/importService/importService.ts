@@ -73,7 +73,7 @@ export const getImportErrorMessage = (error: ImportServiceError): string =>
     .exhaustive();
 
 /**
- * ドライブの直下に OS が作る、中を読めないフォルダ。ドライブごと選んだときに取り込みを止めないよう飛ばす。
+ * ドライブの直下に OS が作る、中を読めないフォルダ。ドライブごと選んだときに取り込みを止めないよう、読めなければ飛ばす。
  * 大文字と小文字はドライブによって違う（`$Recycle.Bin` など）ので、小文字にそろえて比べる
  */
 const SYSTEM_DIRS = new Set([
@@ -342,11 +342,17 @@ export class ImportService {
         }
       } else if (
         entry.isDirectory() &&
-        !SYSTEM_DIRS.has(entry.name.toLowerCase()) &&
         // 途中で落ちた書き出し。欠けているので、並んでいる完成した書き出しに混ぜない
         !isInPartialExport(fullPath)
       ) {
-        const subDirFiles = await this.findLogStoreFilesInDirectory(fullPath);
+        const subDirFiles = await this.findLogStoreFilesInDirectory(
+          fullPath,
+        ).catch((error: unknown) => {
+          if (SYSTEM_DIRS.has(entry.name.toLowerCase())) {
+            return [];
+          }
+          throw error;
+        });
         pushAll(files, subDirFiles);
       }
     }

@@ -25,6 +25,7 @@ import {
   findWorldNameIndex,
   isWorldIdLine,
   toWorldNameLine,
+  WORLD_NAME_SEARCH_LIMIT,
 } from '../parsers/worldJoinParser';
 import {
   ExportFileWriteFailed,
@@ -99,134 +100,237 @@ const identifyEvent = (line: string): string =>
     .replace(/\s+\(usr_[^)]+\)$/, '')
     .trimEnd();
 
+/** DB にあるワールド参加 */
+interface WorldJoin {
+  idLine: string;
+  name: string;
+  at: string;
+  /** 保存済みの ID の行の位置。行を失っていれば null */
+  idIndex: number | null;
+}
+
+const compareText = (x: string, y: string): number =>
+  x === y ? 0 : x < y ? -1 : 1;
+
+const groupBy = <T, K>(
+  items: readonly T[],
+  keyOf: (item: T) => K,
+): Map<K, T[]> => {
+  const groups = new Map<K, T[]>();
+  for (const item of items) {
+    const group = groups.get(keyOf(item)) ?? [];
+    group.push(item);
+    groups.set(keyOf(item), group);
+  }
+  return groups;
+};
+
 interface StoredLine {
   yearMonth: string;
   line: string;
 }
 
 /**
- * ID の行を失って名前の行だけが残っているワールド参加の、ID の行を、名前の行の直前に戻す。
+ * DB にあるワールド参加ごとに、その名前の行がどれかを決める。
  *
- * 離れた所に足すと、残った名前の行が、その前にある別の参加（失敗して名前の行が出なかったもの）の組になる。
+ * 2 つ同時に動いた VRChat の行が混ざったり、行の一部を失ったりしていると、近くにある名前の行が自分のものとは限らない。
+ * 確かなものから順に、1 つの行を 1 つの参加にだけ割り当てる。
+ *
+ * @param worldJoins DB にあるワールド参加。ID の行が保存済みなら、その位置を持つ
+ * @returns 名前の行の位置から、参加を引く
  */
-const restoreLostIdLines = (
-  storedLines: readonly StoredLine[],
-  recordsByEvent: ReadonlyMap<string, RecordLines>,
-): StoredLine[] => {
-  const storedEvents = new Set(
-    storedLines.map(({ line }) => identifyEvent(line)),
-  );
-  const lostRecords = new Map<string, RecordLines[]>();
-  for (const [event, record] of recordsByEvent) {
-    const name = record[1] === undefined ? null : extractWorldName(record[1]);
-    if (name !== null && !storedEvents.has(event)) {
-      lostRecords.set(name, [...(lostRecords.get(name) ?? []), record]);
+const assignNameLines = (
+  lines: readonly string[],
+  worldJoins: readonly WorldJoin[],
+): Map<number, WorldJoin> => {
+  const owners = new Map<number, WorldJoin>();
+  const stored = worldJoins.filter(({ idIndex }) => idIndex !== null);
+
+  // 1. ID の行の次にある、同じ名前の行
+  const unassigned = stored.filter((join) => {
+    const nameIndex = findWorldNameIndex(lines, join.idIndex ?? 0);
+    if (
+      nameIndex === null ||
+      extractWorldName(lines[nameIndex]) !== join.name
+    ) {
+      return true;
     }
-  }
-  if (lostRecords.size === 0) {
-    return [...storedLines];
+    owners.set(nameIndex, join);
+    return false;
+  });
+
+  // 2. 別の VRChat の行を挟んだ先にある、同じ名前の行
+  for (const join of unassigned) {
+    const start = (join.idIndex ?? 0) + 1;
+    const nameIndex = lines
+      .slice(start, start + WORLD_NAME_SEARCH_LIMIT)
+      .findIndex(
+        (line, offset) =>
+          !owners.has(start + offset) &&
+          extractWorldName(line) === join.name &&
+          dateTimeOf(line) >= join.at,
+      );
+    if (nameIndex !== -1) {
+      owners.set(start + nameIndex, join);
+    }
   }
 
-  const restored: StoredLine[] = [];
-  let lastIdAt = '';
-  /** 直前の ID の行の、DB にある名前。その名前の行が出たら null に戻す */
-  let expectedName: string | null = null;
-  for (const { yearMonth, line } of storedLines) {
-    if (isWorldIdLine(line)) {
-      lastIdAt = dateTimeOf(line);
-      const [, nameLine] = recordsByEvent.get(identifyEvent(line)) ?? [];
-      expectedName = nameLine === undefined ? null : extractWorldName(nameLine);
-    }
-    const name = extractWorldName(line);
-    if (name !== null && name === expectedName) {
-      expectedName = null;
-    } else if (name !== null) {
-      const candidates = lostRecords.get(name) ?? [];
-      const found = candidates.findLastIndex(
-        ([idLine]) =>
-          dateTimeOf(idLine) >= lastIdAt &&
-          dateTimeOf(idLine) <= dateTimeOf(line),
-      );
-      if (found !== -1) {
-        const [[idLine]] = candidates.splice(found, 1);
-        restored.push({ yearMonth: yearMonthOf(idLine), line: idLine });
-        lastIdAt = dateTimeOf(idLine);
+  // 3. ID の行を失った参加と、残っている名前の行。日時の順に見て、直前の参加と組にする
+  const lostByName = groupBy(
+    worldJoins.filter(({ idIndex }) => idIndex === null),
+    ({ name }) => name,
+  );
+  const nameIndexes = [...lines.keys()]
+    .filter((index) => {
+      const name = extractWorldName(lines[index]);
+      return name !== null && lostByName.has(name) && !owners.has(index);
+    })
+    .toSorted((x, y) =>
+      compareText(dateTimeOf(lines[x]), dateTimeOf(lines[y])),
+    );
+  const nameIndexesByName = groupBy(nameIndexes, (index) =>
+    extractWorldName(lines[index]),
+  );
+  for (const [name, joins] of lostByName) {
+    const waiting = joins.toSorted((x, y) => compareText(x.at, y.at));
+    const passed: WorldJoin[] = [];
+    let next = 0;
+    for (const index of nameIndexesByName.get(name) ?? []) {
+      const nameAt = dateTimeOf(lines[index]);
+      while (next < waiting.length && waiting[next].at <= nameAt) {
+        passed.push(waiting[next]);
+        next++;
+      }
+      const join = passed.at(-1);
+      if (join) {
+        owners.set(index, join);
+        passed.pop();
       }
     }
-    restored.push({ yearMonth, line });
   }
-  return restored;
+  return owners;
 };
 
 /**
  * 保存済みの行と DB の出来事を合わせて、書き出す行を月ごとに返す。
  *
  * ワールド参加は「ID の行」と「名前の行」の 2 行で 1 つの出来事で、取り込む側は、月ごとに分けた行の中で、
- * ID の行の近くにある名前の行と組にする。保存済みの 2 行が、同じ月に正しい組でそろっていなければ、
- * ID の行の直後に名前の行を足す。ログの抜けや、2 つ同時に動いた VRChat の行の混ざりで組がずれることがあるので、
- * 名前は DB の方を使う。
+ * ID の行の次にある名前の行と組にする。そこで、DB にある参加は、ID の行の直後に、その名前の行を並べて書く。
+ * 同じ月と期間に名前の行が無ければ、DB の名前の行を足す。名前の行だけが残っていれば、その直前に ID の行を戻す。
  *
- * @param savedLines 保存済みのすべての行。月の順に並べる
- * @param records 期間に入る、DB の出来事
+ * @param storedLines 保存済みのすべての行。月の順に並べる
+ * @param records DB のすべての出来事
  */
 const mergeLines = (
-  savedLines: readonly StoredLine[],
+  storedLines: readonly StoredLine[],
   records: readonly RecordLines[],
   period: LogPeriod,
 ): ReadonlyMap<string, readonly string[]> => {
   const isWithin = createPeriodTest(period);
-  const recordsByEvent = new Map(
-    records.map((record) => [identifyEvent(record[0]), record]),
-  );
-  const storedLines = restoreLostIdLines(savedLines, recordsByEvent);
+  const lines = storedLines.map(({ line }) => line);
   // 日時の無い行は、直前の行の続きとみなす
   let isPreviousWithin = period.from === undefined;
-  const selected = storedLines
-    .map((stored, index) => ({ ...stored, index }))
-    .filter(({ line }) => {
-      isPreviousWithin = isWithin(line) ?? isPreviousWithin;
-      return isPreviousWithin;
-    });
-
-  const storedEvents = new Set(selected.map(({ line }) => identifyEvent(line)));
-  const unstoredRecords = [...recordsByEvent]
-    .filter(([event]) => !storedEvents.has(event))
-    .map(([, record]) => record);
+  const isSelected = lines.map((line) => {
+    isPreviousWithin = isWithin(line) ?? isPreviousWithin;
+    return isPreviousWithin;
+  });
   const linesByMonth = new Map<string, string[]>();
-  const addLines = (yearMonth: string, lines: readonly string[]) => {
+  const addLines = (yearMonth: string, added: readonly string[]) => {
     const monthLines = linesByMonth.get(yearMonth) ?? [];
-    pushAll(monthLines, lines);
+    pushAll(monthLines, added);
     linesByMonth.set(yearMonth, monthLines);
   };
 
-  const lines = storedLines.map(({ line }) => line);
-  /** 正しい組が無い ID の行の位置から、直後に足す名前の行を引く */
-  const addedNameLines = new Map<number, string>();
-  for (const { yearMonth, line, index } of selected) {
-    if (!isWorldIdLine(line)) {
-      continue;
+  /** 同じ行が 2 回保存されていれば、取り込む側が残す、先の方の位置 */
+  const storedIndexes = new Map<string, number>();
+  for (const [index, line] of lines.entries()) {
+    const event = identifyEvent(line);
+    if (!storedIndexes.has(event)) {
+      storedIndexes.set(event, index);
     }
-    const nameIndex = findWorldNameIndex(lines, index);
-    const storedName =
-      nameIndex === null ? null : extractWorldName(lines[nameIndex]);
-    const [, recordNameLine] = recordsByEvent.get(identifyEvent(line)) ?? [];
-    const name = recordNameLine ? extractWorldName(recordNameLine) : storedName;
-    const isPaired =
-      nameIndex !== null &&
-      storedName === name &&
-      storedLines[nameIndex].yearMonth === yearMonth &&
-      isWithin(lines[nameIndex]) !== false;
-    if (!isPaired && name !== null) {
-      addedNameLines.set(index, toWorldNameLine(line, name));
+  }
+  const recordsByEvent = new Map(
+    records.map((record) => [identifyEvent(record[0]), record]),
+  );
+  const worldJoins = [...recordsByEvent].flatMap(
+    ([event, [idLine, nameLine]]): WorldJoin[] => {
+      const name = nameLine === undefined ? null : extractWorldName(nameLine);
+      return name === null
+        ? []
+        : [
+            {
+              idLine,
+              name,
+              at: dateTimeOf(idLine),
+              idIndex: storedIndexes.get(event) ?? null,
+            },
+          ];
+    },
+  );
+  const owners = assignNameLines(lines, worldJoins);
+  const joinsByIdIndex = new Map(
+    worldJoins.map((join) => [join.idIndex, join]),
+  );
+  /** 参加と同じ月・同じ期間にあって、ID の行の直後に並べる、名前の行の位置 */
+  const nameIndexes = new Map<WorldJoin, number>();
+  for (const [nameIndex, join] of owners) {
+    if (
+      isSelected[nameIndex] &&
+      isWithin(join.idLine) === true &&
+      storedLines[nameIndex].yearMonth === yearMonthOf(join.idLine)
+    ) {
+      nameIndexes.set(join, nameIndex);
     }
   }
 
-  for (const { yearMonth, line, index } of selected) {
-    const addedNameLine = addedNameLines.get(index);
-    addLines(yearMonth, addedNameLine ? [line, addedNameLine] : [line]);
+  /** 残っていた名前の行の直前に戻した、ID の行 */
+  const restoredIdLines = new Set<string>();
+  for (const [index, { yearMonth, line }] of storedLines.entries()) {
+    if (!isSelected[index]) {
+      continue;
+    }
+    const join = joinsByIdIndex.get(index);
+    const owner = owners.get(index);
+    if (join) {
+      const nameIndex = nameIndexes.get(join);
+      addLines(yearMonth, [
+        line,
+        nameIndex === undefined
+          ? toWorldNameLine(line, join.name)
+          : lines[nameIndex],
+      ]);
+    } else if (owner && nameIndexes.has(owner)) {
+      if (owner.idIndex === null) {
+        addLines(yearMonth, [owner.idLine, line]);
+        restoredIdLines.add(owner.idLine);
+      }
+    } else {
+      addLines(yearMonth, [line]);
+      const nameIndex = isWorldIdLine(line)
+        ? findWorldNameIndex(lines, index)
+        : null;
+      // 名前の行が別の月か期間の外にあり、取り込む側では組にできない、DB に無い参加
+      if (
+        nameIndex !== null &&
+        !owners.has(nameIndex) &&
+        (!isSelected[nameIndex] ||
+          storedLines[nameIndex].yearMonth !== yearMonth)
+      ) {
+        addLines(yearMonth, [
+          toWorldNameLine(line, extractWorldName(lines[nameIndex]) ?? ''),
+        ]);
+      }
+    }
   }
-  for (const record of unstoredRecords) {
-    addLines(yearMonthOf(record[0]), record);
+
+  for (const [event, record] of recordsByEvent) {
+    if (
+      !storedIndexes.has(event) &&
+      !restoredIdLines.has(record[0]) &&
+      isWithin(record[0]) === true
+    ) {
+      addLines(yearMonthOf(record[0]), record);
+    }
   }
   return linesByMonth;
 };
@@ -238,7 +342,7 @@ const collectLines = (
   Effect.gen(function* () {
     const storedLines = yield* readAllStoredLines();
     const records = yield* Effect.try({
-      try: () => listLogRecords(period),
+      try: () => listLogRecords({}),
       catch: toError,
     });
     return mergeLines(storedLines, logRecordsToLines(records), period);

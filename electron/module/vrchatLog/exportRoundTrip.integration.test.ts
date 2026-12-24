@@ -77,6 +77,14 @@ describe('書き出しと、書き出したものの取り込み', () => {
     env.writeRawLog(lines);
     await Effect.runPromise(syncLogs(LOG_SYNC_MODE.INCREMENTAL));
   };
+  const overwriteMonth = (yearMonth: string, lines: readonly string[]) => {
+    const dir = path.join(env.logStoreDir, yearMonth);
+    nodeFs.mkdirSync(dir, { recursive: true });
+    nodeFs.writeFileSync(
+      path.join(dir, `logStore-${yearMonth}.txt`),
+      lines.join('\n'),
+    );
+  };
   const exportLogs = (period: { startDate?: Date; endDate?: Date } = {}) =>
     caller.exportLogStoreData({ ...period, outputPath });
   const readExported = (files: readonly string[]) =>
@@ -224,14 +232,6 @@ describe('書き出しと、書き出したものの取り込み', () => {
     const [, nameLine] = logLine.worldJoin('2025.05.01 00:00:00', 5);
     /** 書き出しが足す、ID の行と同じ日時の名前の行 */
     const [, addedNameLine] = logLine.worldJoin('2025.04.30 23:59:59', 5);
-    const overwriteMonth = (yearMonth: string, lines: readonly string[]) => {
-      const dir = path.join(env.logStoreDir, yearMonth);
-      nodeFs.mkdirSync(dir, { recursive: true });
-      nodeFs.writeFileSync(
-        path.join(dir, `logStore-${yearMonth}.txt`),
-        lines.join('\n'),
-      );
-    };
     /**
      * 空のアプリに取り込んで元と同じ出来事になること、取り込んだ後の logStore だけからも同じ出来事を
      * 読み直せること、元に戻すと何も残らないことを確かめる
@@ -435,6 +435,51 @@ describe('書き出しと、書き出したものの取り込み', () => {
     );
   });
 
+  it('期間の終わりが、失敗した参加と、ID の行を失った参加の間でも、失敗した参加に名前を付けない', async () => {
+    const [failedJoin] = logLine.worldJoin('2025.05.10 10:00:10', 9);
+    const lost = logLine.worldJoin('2025.05.10 10:00:20', 1);
+    await record([failedJoin, ...lost]);
+    overwriteMonth('2025-05', [failedJoin, lost[1]]);
+
+    const { exportedFiles } = await exportLogs({
+      endDate: new Date(2025, 4, 10, 10, 0, 15),
+    });
+
+    expect(readExported(exportedFiles)).toEqual([failedJoin]);
+  });
+
+  it('2 つ同時に動いた VRChat の片方の ID の行を失っていても、取り込んだログから両方を読み直せる', async () => {
+    const lost = logLine.worldJoin('2025.05.10 10:00:00', 1);
+    const other = logLine.worldJoin('2025.05.10 10:00:01', 2);
+    env.writeRawLog(lost, { fileName: 'output_log_2025-05-10_09-00-00.txt' });
+    await record(other);
+    overwriteMonth('2025-05', [other[0], lost[1], other[1]]);
+
+    const { exportedFiles } = await exportLogs();
+
+    expect(readExported(exportedFiles)).toEqual([
+      other[0],
+      other[1],
+      lost[0],
+      lost[1],
+    ]);
+  });
+
+  it('システムのフォルダと同じ名前でも、読めるフォルダのログは取り込む', async () => {
+    await record(LINES);
+    const { exportedFiles } = await exportLogs();
+    const backupDir = path.join(outputPath, 'Recovery');
+    nodeFs.mkdirSync(backupDir);
+    const file = path.join(backupDir, 'logStore-2025-05.txt');
+    nodeFs.copyFileSync(exportedFiles[0], file);
+
+    const { importedData } = await caller.importLogStoreFiles({
+      filePaths: [backupDir],
+    });
+
+    expect(importedData.processedFiles).toEqual([file]);
+  });
+
   describe('無作為に作ったログ', () => {
     /** 種から決まる乱数。失敗したときに、同じ種で同じログを作り直せる */
     const createRandom = (seed: number) => {
@@ -445,14 +490,17 @@ describe('書き出しと、書き出したものの取り込み', () => {
       };
     };
     /** 月の境目をまたぐ、同じ秒の行や、2 行の間に別の行が入るワールド参加を含むログ */
-    const createLines = (random: (max: number) => number): string[] => {
+    const createLines = (
+      random: (max: number) => number,
+      firstId = 1,
+    ): string[] => {
       const lines: string[] = [];
       let at = new Date(2025, 3, 30, 23, 58, 0).getTime();
       const tick = () => {
         at += random(3) * 1000;
         return datefns.format(at, 'yyyy.MM.dd HH:mm:ss');
       };
-      for (let n = 1; n <= 40; n++) {
+      for (let n = firstId; n < firstId + 40; n++) {
         const kind = random(6);
         if (kind === 0) {
           lines.push(
@@ -481,12 +529,37 @@ describe('書き出しと、書き出したものの取り込み', () => {
       lines: env.readLogStoreLines(),
     });
 
-    it.each(Array.from({ length: 24 }, (_, seed) => seed))(
+    it.each(Array.from({ length: 36 }, (_, seed) => seed))(
       '書き出して取り込むと元に戻り、取り込みを元に戻すと何も残らない（種 %i）',
       async (seed) => {
         const random = createRandom(seed + 1);
         const isDamaged = seed % 2 === 0;
-        await record(createLines(random));
+        const lines = createLines(random);
+        const isInterleaved = seed % 3 === 0;
+        if (isInterleaved) {
+          // 2 つ同時に動いた VRChat のログ。保存済みの行は、書かれた時刻の順に混ざる
+          const others = createLines(random, 50);
+          env.writeRawLog(others, {
+            fileName: 'output_log_2025-04-30_00-00-00.txt',
+          });
+          await record(lines);
+          const atOf = (line: string) => line.slice(0, 19);
+          for (const yearMonth of ['2025-04', '2025-05']) {
+            const mixed = [...lines, ...others].filter((line) =>
+              line.startsWith(yearMonth.replace('-', '.')),
+            );
+            if (mixed.length > 0) {
+              overwriteMonth(
+                yearMonth,
+                mixed.toSorted((a, b) =>
+                  atOf(a) < atOf(b) ? -1 : atOf(a) > atOf(b) ? 1 : 0,
+                ),
+              );
+            }
+          }
+        } else {
+          await record(lines);
+        }
         // 行の一部を失い、DB にだけ残っている出来事を作る
         for (const yearMonth of isDamaged ? ['2025-04', '2025-05'] : []) {
           const filePath = path.join(
@@ -495,10 +568,10 @@ describe('書き出しと、書き出したものの取り込み', () => {
             `logStore-${yearMonth}.txt`,
           );
           if (nodeFs.existsSync(filePath)) {
-            const lines = nodeFs.readFileSync(filePath, 'utf8').split('\n');
+            const saved = nodeFs.readFileSync(filePath, 'utf8').split('\n');
             nodeFs.writeFileSync(
               filePath,
-              lines.filter((line) => line === '' || random(4) > 0).join('\n'),
+              saved.filter((line) => line === '' || random(4) > 0).join('\n'),
             );
           }
         }
