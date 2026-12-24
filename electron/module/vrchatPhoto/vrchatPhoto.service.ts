@@ -128,7 +128,8 @@ const removeLegacyCacheDir = async (): Promise<void> => {
 /**
  * キャッシュキーを生成（ファイルパスとサイズからハッシュを生成）
  *
- * サムネイルの画質や縮小の方法を変えるときは、キーに版を足す。足さないと、前の方法で作ったものを使い続ける。
+ * サムネイルの見た目が変わるときは、キーに版を足す。足さないと、前に作ったものを使い続ける。
+ * 見分けがつかない変更では足さない。足すと、全員の保存したサムネイルが作り直しになる。
  */
 const generateCacheKey = (photoPath: string, width?: number): string => {
   const normalizedPath = path.normalize(photoPath);
@@ -1899,7 +1900,9 @@ const generateThumbnail = (
       // 読んでいる間に書き換えられても次に気づけるように、読む前の更新日時を残す
       const photoMtime = await readMtime(photoPath);
       const photo = await fsPromises.readFile(photoPath);
-      const thumbnail = await new Transformer(photo).resize(width).webp(80);
+      const thumbnail = await new Transformer(photo)
+        .fastResize({ width })
+        .webp(80);
       if (typeof photoMtime === 'number') {
         // 応答を遅らせないように、保存は待たない。失敗は saveThumbnailToCache がログに残す
         void saveThumbnailToCache(cacheKey, thumbnail, photoMtime);

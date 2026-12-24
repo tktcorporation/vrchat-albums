@@ -69,7 +69,9 @@ describe('サムネイルのキャッシュ（実ファイルシステム）', (
     Effect.runPromise(getVRChatPhotoItemData({ photoPath, width: WIDTH }));
   const createThumbnail = async () =>
     toDataUrl(
-      await new Transformer(fs.readFileSync(photoPath)).resize(WIDTH).webp(80),
+      await new Transformer(fs.readFileSync(photoPath))
+        .fastResize({ width: WIDTH })
+        .webp(80),
     );
   /**
    * 写真のサムネイルを保存し、作り直したものと見分けの付く中身に入れ替える。
@@ -119,6 +121,26 @@ describe('サムネイルのキャッシュ（実ファイルシステム）', (
     fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5 });
     registerHost(createTestHost());
   });
+
+  it.each([
+    ['横長', 64, 36, 18],
+    ['縦長', 36, 64, 56],
+  ])(
+    '%sの写真を、縦横の比を保って幅に合わせる',
+    async (_, width, height, expected) => {
+      fs.writeFileSync(photoPath, await solidImage(RED, width, height).png());
+      const webp = Buffer.from((await read()).split(',')[1], 'base64');
+      const thumbnail = new Transformer(webp);
+      expect(await thumbnail.metadata()).toMatchObject({
+        width: WIDTH,
+        height: expected,
+      });
+      const [r, g, b] = await thumbnail.rawPixels();
+      RED.forEach((value, i) =>
+        expect(Math.abs([r, g, b][i] - value)).toBeLessThan(8),
+      );
+    },
+  );
 
   it('元の写真が変わらなければ、1 年使っていなくても作り直さない', async () => {
     const { saved } = await placeSavedThumbnail(daysAgo(365));
