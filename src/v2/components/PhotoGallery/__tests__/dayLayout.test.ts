@@ -44,7 +44,7 @@ const rowWidth = ({
   (filler?.width ?? 0);
 
 describe('layoutDay', () => {
-  describe.each([1280, 800, 640])('幅 %d', (width) => {
+  describe.each([1280, 800, 640, 480])('幅 %d', (width) => {
     it.each([
       ['多数', [12, 0, 7, 3]],
       ['1 枚', [0, 1, 0, 0]],
@@ -52,8 +52,8 @@ describe('layoutDay', () => {
       ['0 枚', [0, 0, 0, 0]],
       ['1 か所で 0 枚', [0]],
       ['15 か所で 0 枚', Array.from({ length: 15 }, () => 0)],
-    ])('左右に分けたとき、%s の日も右側が端まで埋まる', (_, counts) => {
-      const { rows, listWidth } = layoutDay(dayOf(counts), width, 'split');
+    ])('%s の日も右側が端まで埋まる', (_, counts) => {
+      const { rows, listWidth } = layoutDay(dayOf(counts), width);
       expect(rows.length).toBeGreaterThan(0);
       for (const row of rows) {
         // 縁に残る 1〜2 枚分に満たない隙間（最大 42px）だけを許す。
@@ -84,7 +84,7 @@ describe('layoutDay', () => {
           worldInstanceId: '1',
         },
       }));
-      const { rows, listHeight } = layoutDay(day, 1232, 'split');
+      const { rows, listHeight } = layoutDay(day, 1232);
       const bottom =
         rows.reduce((sum, { height }) => sum + height + PHOTO_GAP, 0) -
         PHOTO_GAP;
@@ -93,19 +93,15 @@ describe('layoutDay', () => {
   );
 
   it('写真が 1 枚の日は、続きを同じ大きさの写真に見せない', () => {
-    const [split] = layoutDay(dayOf([1]), 1280, 'split').rows;
-    expect(split.photos).toHaveLength(1);
-    expect(split.filler?.kind).toBe('fade');
-
-    const [band] = layoutDay(dayOf([0, 1, 0]), 1280, 'band').rows;
-    expect(band.filler?.kind).toBe('fade');
+    const [row] = layoutDay(dayOf([1]), 1280).rows;
+    expect(row.photos).toHaveLength(1);
+    expect(row.filler?.kind).toBe('fade');
   });
 
   it('写真のない日は、訪れたワールドの絵をすべて 1 度ずつ見せる', () => {
     const { rows } = layoutDay(
       dayOf(Array.from({ length: 15 }, () => 0)),
       1280,
-      'split',
     );
     const shown = rows.flatMap(({ filler }) =>
       filler?.kind === 'worlds' ? filler.visitIndexes : [],
@@ -114,11 +110,7 @@ describe('layoutDay', () => {
   });
 
   it('日の高さは、左の一覧と右の写真の高いほうに合わせる', () => {
-    const { height, rows } = layoutDay(
-      dayOf([1, 0, 0, 0, 0, 0, 0, 0]),
-      1280,
-      'split',
-    );
+    const { height, rows } = layoutDay(dayOf([1, 0, 0, 0, 0, 0, 0, 0]), 1280);
     const right =
       rows.reduce((sum, row) => sum + row.height, 0) +
       PHOTO_GAP * (rows.length - 1);
@@ -128,27 +120,18 @@ describe('layoutDay', () => {
 
   it('すべての写真を順番どおりに 1 度ずつ置く', () => {
     const day = dayOf([5, 0, 40, 9], true);
-    for (const layout of ['split', 'band'] as const) {
-      const placed = layoutDay(day, 1100, layout).rows.flatMap(({ photos }) =>
-        photos.map(({ photo }) => photo.id),
-      );
-      expect(placed).toEqual(
-        day.visits.flatMap(({ photos }) => photos.map(({ id }) => id)),
-      );
-    }
-  });
-
-  it('帯は訪問が多いと段を分け、どの段にも偏りなく並べる', () => {
-    const { bandRows } = layoutDay(
-      dayOf(Array.from({ length: 15 }, () => 0)),
-      1280,
-      'band',
+    const placed = layoutDay(day, 1100).rows.flatMap(({ photos }) =>
+      photos.map(({ photo }) => photo.id),
     );
-    expect(bandRows.map((row) => row.length)).toEqual([5, 5, 5]);
+    expect(placed).toEqual(
+      day.visits.flatMap(({ photos }) => photos.map(({ id }) => id)),
+    );
   });
 
-  it('狭い窓では、左右に分ける設定でも帯で見せる', () => {
-    expect(layoutDay(dayOf([3]), 600, 'split').mode).toBe('band');
-    expect(layoutDay(dayOf([3]), 640, 'split').mode).toBe('split');
+  it('狭い幅でも、写真の場所を左の一覧より広く残す', () => {
+    for (const width of [480, 619, 620, 752]) {
+      const { listWidth } = layoutDay(dayOf([3]), width);
+      expect(width - listWidth).toBeGreaterThan(listWidth);
+    }
   });
 });

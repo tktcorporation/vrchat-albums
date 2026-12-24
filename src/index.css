@@ -302,10 +302,6 @@
   margin-left: calc(3px - var(--slant));
   clip-path: polygon(var(--slant) 0, 100% 0, 100% 100%, 0 100%);
 }
-ul.slanted-group:not(:first-child) > .slanted:first-child {
-  margin-left: 0;
-  clip-path: none;
-}
 
 /* 同じワールドの絵が写真の隣に続くとき、2 枚目の写真に見えないようにぼかして消す。 */
 .world-fade {
@@ -314,13 +310,6 @@ ul.slanted-group:not(:first-child) > .slanted:first-child {
 .world-fade > * {
   filter: blur(26px) saturate(1.15);
   scale: 1.25;
-}
-
-/* 明るい絵の上でも白い文字が読めるようにする。 */
-.photo-caption {
-  color: white;
-  text-shadow: 0 1px 2px rgb(0 0 0 / 40%);
-  background-image: linear-gradient(transparent 12%, rgb(0 0 0 / 68%));
 }
 
 /* 写真に重ねる操作の面。真っ白な写真の上でも、白い文字が 4.5:1 を満たす濃さにする。 */
@@ -335,7 +324,7 @@ ul.slanted-group:not(:first-child) > .slanted:first-child {
   }
 }
 
-/* 訪問のカード。押した行を基準に開き、画面の端では反対側へ回す。 */
+/* 訪問のカード。押した行か写真を基準に開き、画面の端では反対側へ回す。 */
 .visit-card {
   position-area: right span-bottom;
   position-try-fallbacks: flip-block, flip-inline;
@@ -349,12 +338,6 @@ ul.slanted-group:not(:first-child) > .slanted:first-child {
     overlay 140ms allow-discrete,
     display 140ms allow-discrete;
 }
-.visit-card[data-placement='below'] {
-  position-area: bottom span-right;
-  position-try-fallbacks: flip-inline, flip-block;
-  margin: 8px 0;
-  translate: 0 -4px;
-}
 .visit-card:popover-open {
   opacity: 1;
   translate: 0 0;
@@ -363,9 +346,6 @@ ul.slanted-group:not(:first-child) > .slanted:first-child {
   .visit-card:popover-open {
     opacity: 0;
     translate: -4px 0;
-  }
-  .visit-card[data-placement='below']:popover-open {
-    translate: 0 -4px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

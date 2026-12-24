@@ -16,7 +16,6 @@ import { VisitMeta } from '../Visit/VisitMeta';
 import { WorldImage } from '../Visit/WorldImage';
 import type { GalleryDay, Visit } from './dayGroups';
 import {
-  BAND_ROW_HEIGHT,
   DAY_GAP,
   DAY_HEADING_HEIGHT,
   type DayLayout,
@@ -61,11 +60,11 @@ const DayHeading = ({ date }: { date: Date }) => {
   const { day, detail } = useDayLabel(date);
   return (
     <h2
-      className="flex items-baseline gap-2 text-2xl font-bold tracking-tight"
+      className="flex items-baseline gap-2 text-2xl font-bold tracking-tight whitespace-nowrap"
       style={{ height: DAY_HEADING_HEIGHT }}
     >
       {day}
-      <span className="text-sm font-normal tracking-normal text-muted-foreground">
+      <span className="min-w-0 truncate text-sm font-normal tracking-normal text-muted-foreground">
         {detail}
       </span>
     </h2>
@@ -89,7 +88,6 @@ const VisitRow = ({
       <VisitCardTrigger
         visit={visit}
         details={details}
-        placement="side"
         onHoverChange={onHoverChange}
         onOpenChange={onOpenChange}
         className={cn(
@@ -115,40 +113,6 @@ const VisitRow = ({
           playerCount={details.playerCount}
           className="shrink-0 text-muted-foreground"
         />
-      </VisitCardTrigger>
-    </li>
-  );
-};
-
-/** 帯の 1 区画。写真を撮った訪問は広めに取る。 */
-const BandPanel = ({ visit }: { visit: Visit }) => {
-  const details = useVisit(visit);
-  return (
-    <li
-      className="slanted min-w-0 basis-0"
-      style={{ flexGrow: visit.photos.length > 0 ? 1.5 : 1 }}
-    >
-      <VisitCardTrigger
-        visit={visit}
-        details={details}
-        placement="below"
-        className="group/panel relative block size-full text-left focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring"
-      >
-        <WorldImage
-          worldId={visit.worldInfo?.worldId ?? null}
-          size="large"
-          className="absolute inset-0 transition-[filter] duration-150 group-hover/panel:brightness-90 motion-reduce:transition-none"
-        />
-        <span className="photo-caption absolute inset-0 flex flex-col justify-end pr-5 pb-2.5 pl-4">
-          <span className="truncate text-sm font-semibold">{details.name}</span>
-          <span className="flex items-center gap-2 text-xs opacity-80 tabular-nums">
-            {format(visit.joinDateTime, 'H:mm')}
-            <VisitMeta
-              worldInstanceId={visit.worldInfo?.worldInstanceId ?? null}
-              playerCount={details.playerCount}
-            />
-          </span>
-        </span>
       </VisitCardTrigger>
     </li>
   );
@@ -234,6 +198,7 @@ const PhotoRows = ({
         <PhotoTile
           key={photo.id}
           photo={photo}
+          visitKey={visits[visitIndex].worldInfo && visits[visitIndex].key}
           width={width}
           height={row.height}
           selectionOrder={selectionOrder.get(photo.id) ?? 0}
@@ -299,7 +264,7 @@ const usePointedVisit = (visits: readonly Visit[]) => {
 };
 
 /** 左にその日の訪問、右にその日の写真を並べる。写真が長い日も、一覧は画面に残る。 */
-const SplitDay = ({ day, layout, interaction }: DaySectionProps) => {
+const DayContent = ({ day, layout, interaction }: DaySectionProps) => {
   const [hovered, setHovered] = usePointedVisit(day.visits);
   const [opened, setOpened] = usePointedVisit(day.visits);
   // 載っている行を優先し、離れたらカードを開いている訪問に戻る。
@@ -346,42 +311,11 @@ const SplitDay = ({ day, layout, interaction }: DaySectionProps) => {
   );
 };
 
-/** 訪問をワールドの絵の帯に載せ、写真をその下に並べる。 */
-const BandDay = ({ day, layout, interaction }: DaySectionProps) => (
-  <>
-    <DayHeading date={day.date} />
-    {layout.bandRows.map((row) => (
-      <ul
-        key={day.visits[row[0]].key}
-        className="slanted-group flex overflow-hidden rounded-media"
-        style={{ height: BAND_ROW_HEIGHT, marginBottom: PHOTO_GAP }}
-      >
-        {row.map((index) => (
-          <BandPanel key={day.visits[index].key} visit={day.visits[index]} />
-        ))}
-      </ul>
-    ))}
-    <PhotoRows
-      visits={day.visits}
-      rows={layout.rows}
-      interaction={interaction}
-      highlightedVisit={null}
-    />
-  </>
-);
-
 /** 1 日分の訪問と写真 */
 export const DaySection = memo((props: DaySectionProps) => {
   const isSettled = useSettled();
   const { day: label } = useDayLabel(props.day.date);
-  const content = useMemo(
-    () =>
-      match(props.layout.mode)
-        .with('split', () => <SplitDay {...props} />)
-        .with('band', () => <BandDay {...props} />)
-        .exhaustive(),
-    [props],
-  );
+  const content = useMemo(() => <DayContent {...props} />, [props]);
   return (
     <DetailsReadyContext value={isSettled}>
       <section

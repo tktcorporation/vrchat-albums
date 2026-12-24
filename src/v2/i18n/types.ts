@@ -65,6 +65,7 @@ export interface Translations {
       openInPhotoApp: string;
       openInViewer: string;
       showInExplorer: string;
+      worldInfo: string;
     };
     share: string;
     copy: string;
@@ -137,11 +138,6 @@ export interface Translations {
       startup: string;
       data: string;
       about: string;
-    };
-    layout: {
-      title: string;
-      split: string;
-      band: string;
     };
     photoOpen: {
       title: string;
