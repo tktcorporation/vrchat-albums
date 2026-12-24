@@ -50,7 +50,7 @@ export interface UpdaterQuitControl {
  * electron-updater で自動更新を動かす殻の実装。
  *
  * 更新の状態は electron-updater のイベントと、確認の結果に付くダウンロードの Promise から組み立てて殻の側に保持し、
- * 変わるたびに `onStatusChange` で知らせる。進み具合は electron-updater がおよそ 1 秒に 1 度に間引いて届ける。
+ * 変わるたびに `onStatusChange` で知らせる。進み具合は整数の % が変わったときだけ知らせ、送る量を抑える。
  * main プロセスで 1 度だけ作る。作るたびにイベントの購読が増える。
  *
  * `quitAndInstall` は、先に `prepareQuit` で処理本体を終わらせてから electron-updater に渡す。
@@ -82,6 +82,8 @@ export const createElectronUpdater = (
   /** インストールを electron-updater に渡した後か。その後の `error` はインストールの失敗として扱う */
   let installRequested = false;
   let current: HostUpdateStatus = { status: 'none' };
+  /** 直近の確認で見つかった版の、入れられるファイルが手元に揃ったか */
+  let installerReady = false;
   const setStatus = (next: HostUpdateStatus): void => {
     current = next;
     onStatusChange(next);
@@ -96,6 +98,7 @@ export const createElectronUpdater = (
       setStatus({ status: 'available', version });
       return;
     }
+    installerReady = false;
     match(current)
       // ダウンロード中の確認では、electron-updater は始めていたダウンロードを続ける
       .with({ status: 'downloading' }, () => {})
@@ -113,7 +116,7 @@ export const createElectronUpdater = (
   });
 
   autoUpdater.on('download-progress', (progress) => {
-    // ダウンロード済みの版の確認で、保存したファイルが壊れていればダウンロードし直すので、済みからも戻る
+    // ダウンロード済みの版でも、配布の情報が書き換わっていれば確認のときにダウンロードし直すので、済みからも戻る
     if (current.status !== 'downloading' && current.status !== 'downloaded') {
       return;
     }
@@ -125,6 +128,7 @@ export const createElectronUpdater = (
   });
 
   autoUpdater.on('update-downloaded', ({ version }) => {
+    installerReady = true;
     setStatus({ status: 'downloaded', version });
   });
 
@@ -140,9 +144,11 @@ export const createElectronUpdater = (
   return {
     checkForUpdates: async () => {
       const result = await autoUpdater.checkForUpdates();
-      // 失敗の内容は error イベントでログに残る
+      // 失敗の内容は error イベントでログに残る。
+      // ダウンロードし直して失敗すると、electron-updater は前のファイルも消すので、済みの表示も失敗に変える。
+      // 揃った後の後始末だけが失敗したときは、そのまま入れられる
       result?.downloadPromise?.catch(() => {
-        if (current.status === 'downloading') {
+        if (!installerReady && current.status !== 'none') {
           setStatus({ status: 'failed', version: current.version });
         }
       });

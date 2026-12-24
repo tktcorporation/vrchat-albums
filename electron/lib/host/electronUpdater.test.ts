@@ -203,6 +203,42 @@ describe('createElectronUpdater', () => {
       });
     });
 
+    it('ダウンロード済みの版をダウンロードし直して失敗したら、入れられないので失敗にする', async () => {
+      const { fake, updater, emit, reported } = setupStatus(true);
+      emit('update-available', { version: '1.2.3' });
+      emit('update-downloaded', { version: '1.2.3' });
+      fake.checkForUpdates.mockImplementation(async () => {
+        emit('update-available', { version: '1.2.3' });
+        return checkResult(true, Promise.reject(new Error('404')));
+      });
+
+      await updater.checkForUpdates();
+
+      await vi.waitFor(() =>
+        expect(reported().at(-1)).toEqual({
+          status: 'failed',
+          version: '1.2.3',
+        }),
+      );
+    });
+
+    it('ファイルが揃った後の後始末だけが失敗しても、再起動して入れられるままにする', async () => {
+      const { fake, updater, emit, reported } = setupStatus(true);
+      fake.checkForUpdates.mockImplementation(async () => {
+        emit('update-available', { version: '1.2.3' });
+        emit('update-downloaded', { version: '1.2.3' });
+        return checkResult(true, Promise.reject(new Error('EBUSY')));
+      });
+
+      await updater.checkForUpdates();
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(reported().at(-1)).toEqual({
+        status: 'downloaded',
+        version: '1.2.3',
+      });
+    });
+
     it('ダウンロード中に別の確認だけが失敗しても、ダウンロードの表示は続ける', () => {
       const { emit, reported } = setupStatus(true);
       emit('update-available', { version: '1.2.3' });
