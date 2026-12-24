@@ -320,7 +320,7 @@
   }
 }
 
-/* 訪問のカード。押した行を基準に開き、画面の端では反対側へ回す。 */
+/* 訪問のカード。押した行か写真を基準に開き、画面の端では反対側へ回す。 */
 .visit-card {
   position-area: right span-bottom;
   position-try-fallbacks: flip-block, flip-inline;

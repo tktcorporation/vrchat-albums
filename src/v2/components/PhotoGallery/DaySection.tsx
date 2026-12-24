@@ -60,11 +60,11 @@ const DayHeading = ({ date }: { date: Date }) => {
   const { day, detail } = useDayLabel(date);
   return (
     <h2
-      className="flex items-baseline gap-2 text-2xl font-bold tracking-tight"
+      className="flex items-baseline gap-2 text-2xl font-bold tracking-tight whitespace-nowrap"
       style={{ height: DAY_HEADING_HEIGHT }}
     >
       {day}
-      <span className="text-sm font-normal tracking-normal text-muted-foreground">
+      <span className="min-w-0 truncate text-sm font-normal tracking-normal text-muted-foreground">
         {detail}
       </span>
     </h2>

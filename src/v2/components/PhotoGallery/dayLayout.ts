@@ -197,13 +197,11 @@ const worldRows = (
 const layoutPhotos = ({
   visits,
   width,
-  target,
   listHeight,
   fillerWorlds,
 }: {
   visits: Visit[];
   width: number;
-  target: number;
   /** 左の一覧の高さ。写真がこれより低くならないように行を高くする。 */
   listHeight: number;
   /** 写真で埋まらない場所に絵を出すワールド（訪問の添字） */
@@ -227,16 +225,19 @@ const layoutPhotos = ({
       natural: justifiedHeight(row, width),
       height: justifiedHeight(row, width),
     }));
-  let packed = pack(target);
+  let packed = pack(TARGET_ROW_HEIGHT);
   for (
-    let taller = target * 1.1;
-    rowsHeight(packed) < listHeight * 0.92 && taller < target * 1.7;
+    let taller = TARGET_ROW_HEIGHT * 1.1;
+    rowsHeight(packed) < listHeight * 0.92 && taller < TARGET_ROW_HEIGHT * 1.7;
     taller *= 1.1
   ) {
     packed = pack(taller);
   }
 
-  const maxHeight = Math.max(target * 1.6, Math.min(listHeight, target * 2));
+  const maxHeight = Math.max(
+    TARGET_ROW_HEIGHT * 1.6,
+    Math.min(listHeight, TARGET_ROW_HEIGHT * 2),
+  );
   return packed.map(({ row, natural }) => {
     const height = Math.min(natural, maxHeight);
     const photos = row.map((item) => ({
@@ -270,7 +271,6 @@ const layoutRows = (
   const rows = layoutPhotos({
     visits,
     width,
-    target: TARGET_ROW_HEIGHT,
     listHeight,
     fillerWorlds: worlds,
   });

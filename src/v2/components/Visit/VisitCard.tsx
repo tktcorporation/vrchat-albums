@@ -98,20 +98,23 @@ const isOnScreen = (element: HTMLElement): boolean => {
 };
 
 /**
- * 一覧の別の場所（写真の右クリック）から、訪問のカードを開く。
- * 訪問の行が画面の外にあるときは、押した場所の横に出す。
+ * 写真の右クリックから、その写真を撮った訪問のカードを開く。
+ * 訪問の行の横に出し、行が画面の外にあるときは写真の横に出す。
  */
-export const showVisitCard = (visitKey: string, from: HTMLElement) => {
-  const trigger = document.querySelector<HTMLButtonElement>(
+export const showVisitCard = (visitKey: string, photo: HTMLElement) => {
+  const row = document.querySelector<HTMLButtonElement>(
     `[data-visit-key="${CSS.escape(visitKey)}"]`,
   );
-  const card = trigger?.popoverTargetElement;
-  if (!trigger || !(card instanceof HTMLElement)) {
+  const card = row?.popoverTargetElement;
+  if (!row || !(card instanceof HTMLElement)) {
     return;
   }
-  // 続けて Tab でカードの中へ進めるようにする。
-  trigger.focus({ preventScroll: true });
-  card.showPopover({ source: isOnScreen(trigger) ? trigger : from });
+  const source = isOnScreen(row) ? row : photo;
+  // 端が画面の外に切れた写真を基準にすると、カードも一緒に切れる。
+  source.scrollIntoView({ block: 'nearest' });
+  // Tab でカードの中へ進み、Esc で元の場所へ戻れるように、基準とフォーカスを揃える。
+  source.focus({ preventScroll: true });
+  card.showPopover({ source });
 };
 
 const VisitCardBody = ({

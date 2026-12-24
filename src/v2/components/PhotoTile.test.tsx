@@ -114,10 +114,7 @@ describe('一覧の写真を押したとき', () => {
     fireEvent.contextMenu(tile());
     fireEvent.click(screen.getByRole('menuitem', { name: 'ワールド情報' }));
     await waitFor(() =>
-      expect(showVisitCard).toHaveBeenCalledWith(
-        'visit',
-        screen.getByTestId('photo-tile'),
-      ),
+      expect(showVisitCard).toHaveBeenCalledWith('visit', tile()),
     );
   });
 

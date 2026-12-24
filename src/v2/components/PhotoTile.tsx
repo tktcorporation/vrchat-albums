@@ -57,6 +57,7 @@ export const PhotoTile = memo(
   }: PhotoTileProps) => {
     const { t } = useI18n();
     const tileRef = useRef<HTMLDivElement>(null);
+    const photoRef = useRef<HTMLButtonElement>(null);
     const wantsVisitCard = useRef(false);
     const isNear = useIntersectionObserver(tileRef, {
       threshold: 0,
@@ -102,6 +103,7 @@ export const PhotoTile = memo(
             style={{ width, height }}
           >
             <button
+              ref={photoRef}
               type="button"
               aria-label={name}
               aria-pressed={isMultiSelectMode ? isSelected : undefined}
@@ -158,10 +160,10 @@ export const PhotoTile = memo(
         </ContextMenuTrigger>
         <ContextMenuContent
           onCloseAutoFocus={(event) => {
-            // メニューがフォーカスを戻し終えてから開く。先に開くと、カードからフォーカスが外れる。
-            if (wantsVisitCard.current && visitKey && tileRef.current) {
+            // メニューが閉じ終わってから開く。先に開くと、メニューがフォーカスを取り返す。
+            if (wantsVisitCard.current && visitKey && photoRef.current) {
               event.preventDefault();
-              showVisitCard(visitKey, tileRef.current);
+              showVisitCard(visitKey, photoRef.current);
             }
             wantsVisitCard.current = false;
           }}
