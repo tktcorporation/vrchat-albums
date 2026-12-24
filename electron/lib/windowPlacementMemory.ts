@@ -12,10 +12,16 @@ interface Size {
 export const fitToDisplay = (bounds: Rectangle, min: Size): Rectangle =>
   fitToWorkArea(bounds, screen.getDisplayMatching(bounds).workArea, min);
 
+/** 動きが止まってから、位置と大きさを覚えるまでの時間。最大化や全画面へ変わる途中の大きさを覚えない */
+const SETTLE_MS = 300;
+
 /**
  * ウィンドウの位置・大きさ・最大化を、前回の続きにする。
  *
  * 最大化は、最初に表示するときに戻す。モニターを外したり解像度を変えたりしたら、見える範囲へ寄せる。
+ *
+ * 最大化する前の位置と大きさは、動かすたびに自分で覚える。macOS では、最小化や、OS のボタンでの全画面を
+ * 挟むと、getNormalBounds が最大化した大きさや起動時の位置を返すため。
  *
  * @returns 次に開くときのために保存する状態を返す関数
  */
@@ -26,28 +32,29 @@ export const rememberPlacement = (
   const isCovered = (): boolean =>
     window.isFullScreen() || window.isMinimized();
 
-  // 全画面や最小化の間は、最大化していたことも、macOS では最大化する前の位置も OS から読めない。
-  // 最大化したときに両方を覚えておく
-  let isMaximized = maximized;
-  let boundsBeforeMaximize: Rectangle | null = null;
+  let state: WindowState = { ...window.getNormalBounds(), maximized };
+  const observe = (): void => {
+    // 隠れている間や全画面の間は、最大化していたかを OS から読めない
+    if (window.isDestroyed() || !window.isVisible() || isCovered()) {
+      return;
+    }
+    state = window.isMaximized()
+      ? { ...state, maximized: true }
+      : { ...window.getNormalBounds(), maximized: false };
+  };
+  let settle: ReturnType<typeof setTimeout> | undefined;
+  const observeWhenSettled = (): void => {
+    clearTimeout(settle);
+    settle = setTimeout(observe, SETTLE_MS);
+  };
+  window.on('move', observeWhenSettled);
+  window.on('resize', observeWhenSettled);
+
   if (maximized) {
     window.once('show', () => {
       window.maximize();
     });
   }
-  window.on('maximize', () => {
-    isMaximized = true;
-    boundsBeforeMaximize = window.getNormalBounds();
-  });
-  window.on('unmaximize', () => {
-    isMaximized = false;
-  });
-  // macOS は、最大化したウィンドウの辺をつかんで縮めても unmaximize を送らない
-  window.on('resized', () => {
-    if (!isCovered()) {
-      isMaximized = window.isMaximized();
-    }
-  });
 
   const keepVisible = (): void => {
     // 最大化や全画面のウィンドウは OS が画面に合わせる。位置を決め直すと、その状態が解けてしまう
@@ -58,19 +65,13 @@ export const rememberPlacement = (
   screen.on('display-metrics-changed', keepVisible);
   screen.on('display-removed', keepVisible);
   window.once('closed', () => {
+    clearTimeout(settle);
     screen.off('display-metrics-changed', keepVisible);
     screen.off('display-removed', keepVisible);
   });
 
   return () => {
-    if (isCovered() || !window.isVisible()) {
-      const bounds = isMaximized ? boundsBeforeMaximize : null;
-      return {
-        ...(bounds ?? window.getNormalBounds()),
-        maximized: isMaximized,
-      };
-    }
-    // 最大化したウィンドウの getBounds は、Windows では画面の外へはみ出した値になる
-    return { ...window.getNormalBounds(), maximized: window.isMaximized() };
+    observe();
+    return state;
   };
 };

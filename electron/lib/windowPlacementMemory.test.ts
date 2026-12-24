@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 
 import type { BrowserWindow } from 'electron';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const screen = await vi.hoisted(async () => {
   const { EventEmitter: Emitter } = await import('node:events');
@@ -20,7 +20,9 @@ import { fitToDisplay, rememberPlacement } from './windowPlacementMemory';
 const min = { width: 800, height: 600 };
 const normal = { x: 100, y: 80, width: 1000, height: 700 };
 
-/** 最大化・最小化・全画面の状態だけを持つウィンドウ */
+const workArea = { x: 0, y: 0, width: 1920, height: 1040 };
+
+/** 位置と、最大化・最小化・全画面の状態だけを持つウィンドウ */
 const createWindow = () => {
   const state = {
     maximized: false,
@@ -38,84 +40,96 @@ const createWindow = () => {
     isMaximized: () => state.maximized && !state.minimized && !state.fullScreen,
     maximize: () => {
       state.maximized = true;
-      window.emit('maximize');
-    },
-    unmaximize: () => {
-      state.maximized = false;
-      window.emit('unmaximize');
+      state.bounds = workArea;
+      window.emit('resize');
     },
     show: () => {
       state.visible = true;
       window.emit('show');
     },
     getBounds: () => state.bounds,
+    // macOS では、最小化などを挟むと最大化した大きさが返る。最も悪い場合として、いつも今の大きさを返す
     getNormalBounds: () => state.bounds,
     setBounds: vi.fn(),
   });
-  return { state, window, asWindow: window as unknown as BrowserWindow };
+  /** 利用者が動かし終えて、しばらく経つ */
+  const dragTo = (bounds: typeof normal) => {
+    state.maximized = false;
+    state.bounds = bounds;
+    window.emit('move');
+    window.emit('resize');
+    vi.advanceTimersByTime(1000);
+  };
+  return {
+    state,
+    window,
+    dragTo,
+    asWindow: window as unknown as BrowserWindow,
+  };
 };
 
 describe('rememberPlacement', () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     screen.removeAllListeners();
   });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
-  it('最大化して閉じたウィンドウを、最初に表示するときに最大化する', () => {
+  it('最大化して閉じたウィンドウを最初に表示するときに最大化し、最大化する前の位置も覚え続ける', () => {
     const { window, asWindow } = createWindow();
     const read = rememberPlacement(asWindow, { maximized: true, min });
     expect(window.isMaximized()).toBe(false);
     window.show();
     expect(window.isMaximized()).toBe(true);
+    vi.advanceTimersByTime(1000);
     expect(read()).toEqual({ ...normal, maximized: true });
   });
 
   it.each(['minimized', 'fullScreen'] as const)(
-    '最大化から %s にして閉じても、最大化を覚える',
+    '最大化から %s にして閉じても、最大化と、その前の位置を覚える',
     (cover) => {
-      const { state, window, asWindow } = createWindow();
+      const { state, window, dragTo, asWindow } = createWindow();
       const read = rememberPlacement(asWindow, { maximized: false, min });
       window.show();
+      const moved = { ...normal, x: 300 };
+      dragTo(moved);
       window.maximize();
+      vi.advanceTimersByTime(1000);
       state[cover] = true;
-      expect(read().maximized).toBe(true);
+      expect(read()).toEqual({ ...moved, maximized: true });
+      state[cover] = false;
+      expect(read()).toEqual({ ...moved, maximized: true });
     },
   );
 
-  it('最大化から最小化にして閉じても、最大化する前の位置を覚える', () => {
+  it('最大化へ変わる途中の大きさを覚えない', () => {
     const { state, window, asWindow } = createWindow();
     const read = rememberPlacement(asWindow, { maximized: false, min });
     window.show();
+    state.bounds = { x: 50, y: 40, width: 1500, height: 900 };
+    window.emit('resize');
+    vi.advanceTimersByTime(16);
     window.maximize();
-    // macOS は、最小化すると最大化した大きさを元の大きさとして答える
-    state.minimized = true;
-    state.bounds = { x: 0, y: 0, width: 1920, height: 1040 };
+    vi.advanceTimersByTime(1000);
     expect(read()).toEqual({ ...normal, maximized: true });
   });
 
-  it('最大化したウィンドウの辺をつかんで縮めたら、最大化を忘れる', () => {
-    const { state, window, asWindow } = createWindow();
-    const read = rememberPlacement(asWindow, { maximized: false, min });
-    window.show();
-    window.maximize();
-    // macOS は unmaximize を送らない
-    state.maximized = false;
-    window.emit('resized');
-    state.minimized = true;
-    expect(read().maximized).toBe(false);
-  });
-
-  it('表示する前に終了しても、前回の最大化を失わない', () => {
+  it('表示する前に終了しても、前回の状態を失わない', () => {
     const { asWindow } = createWindow();
     const read = rememberPlacement(asWindow, { maximized: true, min });
-    expect(read().maximized).toBe(true);
+    expect(read()).toEqual({ ...normal, maximized: true });
   });
 
-  it('最大化を解いて閉じたら、次は最大化しない', () => {
-    const { window, asWindow } = createWindow();
+  it('最大化したウィンドウを動かして元の大きさに戻したら、最小化から閉じても最大化しない', () => {
+    const { state, window, dragTo, asWindow } = createWindow();
     const read = rememberPlacement(asWindow, { maximized: true, min });
     window.show();
-    window.unmaximize();
-    expect(read().maximized).toBe(false);
+    const moved = { ...normal, y: 200 };
+    dragTo(moved);
+    state.minimized = true;
+    expect(read()).toEqual({ ...moved, maximized: false });
   });
 
   it('画面の構成が変わると見える範囲へ寄せ、最大化の間は動かさない', () => {
