@@ -1,0 +1,12 @@
+[failed] http://localhost:3000/assets/index-Cg6ZK5RL.js
+[failed] http://localhost:3000/assets/index-DV7Zv1Z6.css
+reduced false
+10.0.26100 glass  <html lang="jp" data-glass="" class="dark"><head>
+    <meta charset="UTF-8">
+   
+{"2d_canvas":"unavailable_software","direct_rendering_display_compositor":"disabled_off_ok","gpu_compositing":"disabled_software","multiple_raster_threads":"enabled_on","opengl":"disabled_off","rasterization":"disabled_software","raw_draw":"disabled_off_ok","skia_graphite":"disabled_off","trees_in_viz":"disabled_off","video_decode":"disabled_software","video_encode":"disabled_software","webgl":"unavailable_software","webgpu":"unavailable_software","webnn":"unavailable_software"}
+after list-full {"max":false,"full":true,"b":{"x":0,"y":0,"width":1024,"height":768},"n":{"x":79,"y":70,"width":862,"height":601}}
+full true 0 0% 0% / 0%
+after list-back {"max":false,"full":false,"b":{"x":80,"y":70,"width":860,"height":600},"n":{"x":80,"y":70,"width":860,"height":600}}
+back false 0 0% 100% / 34%
+after viewer {"max":false,"full":false,"b":{"x":80,"y":70,"width":860,"height":600},"n":{"x":80,"y":70,"width":860,"height":600}}
