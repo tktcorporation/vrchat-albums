@@ -568,6 +568,33 @@ describe('書き出しと、書き出したものの取り込み', () => {
     expect(readRecords()).toEqual(expected);
   });
 
+  it('2 つのフォルダを一度に取り込んでも、月をまたぐ参加の 2 行を離さない', async () => {
+    const [idLine] = logLine.worldJoin('2025.04.30 23:59:59', 1);
+    const [, nameLine] = logLine.worldJoin('2025.05.01 00:00:00', 1);
+    const others = logLine.worldJoin('2025.04.10 10:00:00', 2);
+    const files = (
+      [
+        ['a', '2025-04', [idLine]],
+        ['a', '2025-05', [nameLine]],
+        ['a-2', '2025-04', others],
+      ] as const
+    ).map(([name, yearMonth, lines]) => {
+      const file = path.join(
+        outputPath,
+        name,
+        yearMonth,
+        `logStore-${yearMonth}.txt`,
+      );
+      nodeFs.mkdirSync(path.dirname(file), { recursive: true });
+      nodeFs.writeFileSync(file, lines.join('\n'));
+      return file;
+    });
+
+    await caller.importLogStoreFiles({ filePaths: files.toReversed() });
+
+    expect(readRecords().worlds).toHaveLength(2);
+  });
+
   it('月をまたぐ参加の 2 行の間に、もう 1 つの VRChat の行がいくつ入っていても、失敗した参加に名前を付けない', async () => {
     const [idLine] = logLine.worldJoin('2025.04.30 23:59:57', 1);
     const [, nameLine] = logLine.worldJoin('2025.05.01 00:00:03', 1);

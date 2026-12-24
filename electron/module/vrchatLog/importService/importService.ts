@@ -108,6 +108,12 @@ export interface ImportResult {
   };
 }
 
+/** 並べ替えに使う、ファイルの場所。フォルダの区切りをどの文字よりも前にして、同じフォルダの中を続けて並べる */
+const readingOrder = (filePath: string): string => {
+  const { dir, name } = path.parse(filePath);
+  return [...dir.split(path.sep), name].join('\0');
+};
+
 /**
  * インポートサービス
  * logStoreファイルを既存のlogStore階層に統合し、DBに反映
@@ -309,9 +315,9 @@ export class ImportService {
       throw new ImportNoFilesFound({ paths: pathsWithoutLogs });
     }
 
-    // ワールド参加の 2 行は月をまたぐことがあるので、どの順に選んでも、古い月から続けて読む
+    // ワールド参加の 2 行は月をまたぐことがあるので、どの順に選んでも、フォルダごとに古い月から続けて読む
     const uniqueFiles = [...new Set(allFiles)].toSorted((a, b) =>
-      path.parse(a).name.localeCompare(path.parse(b).name),
+      readingOrder(a) < readingOrder(b) ? -1 : 1,
     );
     logger.info(
       `Collected ${uniqueFiles.length} unique logStore files from ${paths.length} paths`,
