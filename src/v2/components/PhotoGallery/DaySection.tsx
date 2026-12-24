@@ -137,9 +137,9 @@ const BandPanel = ({ visit }: { visit: Visit }) => {
         <WorldImage
           worldId={visit.worldInfo?.worldId ?? null}
           size="large"
-          className="absolute inset-0"
+          className="absolute inset-0 transition-[filter] duration-150 group-hover/panel:brightness-90 motion-reduce:transition-none"
         />
-        <span className="photo-caption absolute inset-0 flex flex-col justify-end pr-5 pb-2.5 pl-4 transition-colors duration-150 group-hover/panel:bg-black/10">
+        <span className="photo-caption absolute inset-0 flex flex-col justify-end pr-5 pb-2.5 pl-4">
           <span className="truncate text-sm font-semibold">{details.name}</span>
           <span className="flex items-center gap-2 text-xs opacity-80 tabular-nums">
             {format(visit.joinDateTime, 'H:mm')}

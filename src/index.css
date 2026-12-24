@@ -318,10 +318,17 @@ ul.slanted-group:not(:first-child) > .slanted:first-child {
   text-shadow: 0 1px 2px rgb(0 0 0 / 40%);
   background-image: linear-gradient(transparent 12%, rgb(0 0 0 / 68%));
 }
-.photo-overlay-control {
-  background: rgb(0 0 0 / 38%);
-  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 85%);
-  backdrop-filter: blur(8px);
+
+/* 写真に重ねる操作の面。真っ白な写真の上でも、白い文字が 4.5:1 を満たす濃さにする。 */
+.photo-scrim {
+  --foreground: 0 0% 100%;
+  --muted-foreground: 0 0% 100%;
+  background: rgb(0 0 0 / 60%);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .photo-scrim {
+    background: hsl(var(--stage));
+  }
 }
 
 /* 訪問のカード。押した行を基準に開き、画面の端では反対側へ回す。 */

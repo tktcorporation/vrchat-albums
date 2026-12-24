@@ -335,8 +335,8 @@ export const Viewer = ({
   }, [photo.name]);
 
   const bar = cn(
-    'z-10 flex shrink-0 items-center gap-0.5 bg-stage transition-opacity duration-200 motion-reduce:transition-none',
-    isFullScreen && 'absolute inset-x-0 bg-stage/80',
+    'z-10 flex shrink-0 items-center gap-0.5 transition-opacity duration-200 motion-reduce:transition-none',
+    isFullScreen ? 'photo-scrim absolute inset-x-0' : 'bg-stage',
     isIdle && 'pointer-events-none opacity-0',
   );
   const neighborPaths = [photos[index + 1], photos[index - 1]].flatMap(
@@ -601,7 +601,7 @@ const StepButton = ({
     onPointerDown={(event) => event.stopPropagation()}
     onClick={onClick}
     className={cn(
-      'absolute top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-black/50 text-white opacity-0 hover:bg-black/70 transition-opacity duration-150 group-hover/stage:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-white motion-reduce:transition-none [&>svg]:size-6',
+      'absolute top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full photo-scrim text-white/80 opacity-0 hover:text-white transition-opacity duration-150 group-hover/stage:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-white motion-reduce:transition-none [&>svg]:size-6',
       className,
     )}
   >

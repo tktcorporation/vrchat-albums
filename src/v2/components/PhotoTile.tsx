@@ -135,7 +135,7 @@ export const PhotoTile = memo(
                 'absolute top-2 left-2 grid size-6 place-items-center rounded-full text-xs font-semibold transition-opacity duration-150 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring',
                 isSelected
                   ? 'bg-primary text-primary-foreground'
-                  : 'photo-overlay-control text-transparent hover:text-white',
+                  : 'photo-scrim border-[1.5px] border-white/85 text-transparent hover:text-white',
                 isMultiSelectMode || isSelected
                   ? 'opacity-100'
                   : 'opacity-0 group-hover/tile:opacity-100',
