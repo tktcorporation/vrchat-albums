@@ -15,7 +15,11 @@ import {
   decideNavigation,
 } from './lib/externalUrl';
 import { logger } from './lib/logger';
-import { followTheme, surfaceColor, type WindowSurface } from './windowSurface';
+import {
+  followTheme,
+  surfaceOptions,
+  type WindowSurface,
+} from './windowSurface';
 
 /**
  * アプリの画面を読み込むウィンドウの共通部分。
@@ -149,7 +153,7 @@ export const createAppWindow = (
     trafficLightPosition: { x: 19, y: 19 },
     fullscreenable: true,
     ...options,
-    backgroundColor: surfaceColor(surface),
+    ...surfaceOptions(surface),
     show: false,
     // いずれも Electron の既定値と同じだが、既定値の変更や設定の書き換えで
     // 気づかないうちに緩まないよう明示する。preload は sandbox 内で動くよう

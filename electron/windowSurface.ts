@@ -1,4 +1,9 @@
-import { type BrowserWindow, ipcMain, nativeTheme } from 'electron';
+import {
+  type BrowserWindow,
+  type BrowserWindowConstructorOptions,
+  ipcMain,
+  nativeTheme,
+} from 'electron';
 import { match } from 'ts-pattern';
 import { z } from 'zod';
 
@@ -56,6 +61,14 @@ const isGlass = (surface: WindowSurface): boolean =>
   surface === 'page' &&
   isDark(surface) === nativeTheme.shouldUseDarkColors;
 
+/** ウィンドウを作るときの地。透かす指定を後から足すと、前に描いた画面が透けた所に残る */
+export const surfaceOptions = (
+  surface: WindowSurface,
+): BrowserWindowConstructorOptions =>
+  isGlass(surface)
+    ? { vibrancy: 'hud' }
+    : { backgroundColor: surfaceColor(surface) };
+
 /** 開いているウィンドウの塗り直し */
 const painters = new Set<() => void>();
 const repaint = (): void => {
@@ -73,7 +86,7 @@ export const followTheme = (
     const glass = isGlass(surface);
     window.setBackgroundColor(glass ? '#00000000' : surfaceColor(surface));
     if (process.platform === 'darwin') {
-      window.setVibrancy(glass ? 'under-window' : null);
+      window.setVibrancy(glass ? 'hud' : null);
     }
     if (process.platform === 'win32') {
       window.setAccentColor(surfaceEdge(surface));

@@ -34,8 +34,8 @@ const worlds = [
 const art = ['library', 'visit-0', 'visit-1', 'visit-2'].map((n) =>
   fs.readFileSync(path.join(repo, `src/design/${n}.webp`)),
 );
-const COUNT = Number(process.env.PHOTOS ?? 8);
-const DAYS = Number(process.env.DAYS ?? 3);
+const COUNT = Number(process.env.PHOTOS ?? 16);
+const DAYS = Number(process.env.DAYS ?? 6);
 const pngs = [];
 for (const [i, webp] of art.entries())
   pngs.push(
@@ -122,7 +122,7 @@ console.log = (...a) => {
 const app = await _electron.launch({
   executablePath: require('electron'),
   args: [
-    ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
+    ...(tag === 'gpu' ? ['--ignore-gpu-blocklist'] : []),
     `--user-data-dir=${data}`,
     repo,
   ],
@@ -238,29 +238,73 @@ const theme = async (t) => {
 };
 const tint = (n, bar) =>
   `:root{--glass-tint:${n}% !important}.album-toolbar::before{background:hsl(var(--background) / ${bar}%) !important}`;
+
+console.log(
+  JSON.stringify(await inMain(({ app: a }) => a.getGPUFeatureStatus())),
+);
+const cpu = () =>
+  execFileSync('ps', ['-Ao', 'time,comm'], { encoding: 'utf8' })
+    .split('\n')
+    .filter((l) => /WindowServer|Electron/.test(l))
+    .reduce(
+      (o, l) => {
+        const [, m, sec] = /(\d+):([\d.]+)/.exec(l);
+        o[/WindowServer/.test(l) ? 'ws' : 'app'] +=
+          Number(m) * 60 + Number(sec);
+        return o;
+      },
+      { ws: 0, app: 0 },
+    );
+const scroll = () =>
+  page.evaluate(
+    () =>
+      new Promise((done) => {
+        const s = document.querySelector('[data-testid="gallery-scroll"]');
+        const start = performance.now();
+        let y = 0;
+        let v = 12;
+        const f = () => {
+          y += v;
+          if (y > s.scrollHeight - s.clientHeight || y < 0) v = -v;
+          s.scrollTop = y;
+          if (performance.now() - start < 6000) requestAnimationFrame(f);
+          else done(0);
+        };
+        f();
+      }),
+  );
 for (const t of ['dark', 'light']) {
   await theme(t);
-  for (const [bn, css] of Object.entries(backs)) {
-    await back(css);
-    for (const [vn, material, n, bar, panel] of [
-      ['a', 'under-window', 35, 0, true],
-      ['b', 'under-window', 45, 35, false],
-      ['b2', 'sidebar', 30, 30, false],
-      ['b3', 'hud', 30, 30, false],
-    ]) {
-      if (bn !== 'photo' && vn.length > 1) continue;
-      await vib(material);
-      await js(t, tint(n, bar), panel);
-      await wait(900);
-      shot(`${t}-${bn}-${vn}`);
-    }
+  await back(backs.photo);
+  for (const [vn, material, n, bar, panel] of [
+    ['a-hud', 'hud', 15, 15, true],
+    ['a-fullscreen', 'fullscreen-ui', 15, 15, true],
+    ['a-popover', 'popover', 15, 15, true],
+    ['b-hud', 'hud', 15, 15, false],
+    ['b-hud40', 'hud', 40, 40, false],
+  ]) {
+    await vib(material);
+    await js(t, tint(n, bar), panel);
+    await wait(900);
+    shot(`${t}-${vn}`);
   }
 }
-if (tag === 'r26') {
-  execFileSync('open', ['-a', 'TextEdit']);
-  execFileSync('open', [os.homedir()]);
-  await wait(4000);
-  shot('native');
+await theme('dark');
+await back(backs.photo);
+for (let round = 0; round < 3; round++) {
+  for (const [vn, material, n, bar, panel] of [
+    ['opaque', null, 100, 80, false],
+    ['a', 'hud', 15, 15, true],
+    ['b', 'hud', 15, 15, false],
+  ]) {
+    await vib(material);
+    await js('dark', tint(n, bar), panel);
+    await wait(700);
+    const p = cpu();
+    await scroll();
+    const q = cpu();
+    console.log(vn, (q.ws - p.ws).toFixed(2), (q.app - p.app).toFixed(2));
+  }
 }
 await app.close().catch(() => {});
 server.close();

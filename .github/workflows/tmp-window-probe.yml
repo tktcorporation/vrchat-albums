@@ -9,8 +9,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, macos-15]
-        tag: [r26]
+        os: [macos-26]
+        tag: [soft, gpu]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -34,7 +34,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: app-${{ matrix.os }}
+          name: app-${{ matrix.tag }}
           path: out
   # 画像をこのブランチに置く（PR の前に消す）
   collect:
