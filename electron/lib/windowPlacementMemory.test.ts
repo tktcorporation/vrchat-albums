@@ -81,6 +81,7 @@ describe('rememberPlacement', () => {
     screen.removeAllListeners();
   });
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.useRealTimers();
   });
 
@@ -165,6 +166,36 @@ describe('rememberPlacement', () => {
     window.emit('minimize');
     expect(read()).toEqual({ ...normal, maximized: true });
   });
+
+  it.each([
+    { platform: 'win32', name: '動かした先を覚える', remembered: 'moved' },
+    {
+      platform: 'darwin',
+      name: '止まっていた位置を保つ',
+      remembered: 'normal',
+    },
+  ] as const)(
+    '動かした直後に最大化したら、$platform では$name',
+    ({ platform, remembered }) => {
+      vi.stubGlobal('process', { ...process, platform });
+      const { state, window, asWindow } = createWindow();
+      window.show();
+      const read = rememberPlacement(asWindow, { maximized: false, min });
+      const moved = { ...normal, x: 400, width: 1200 };
+      state.bounds = moved;
+      window.emit('move');
+      // Windows は、最大化している間も元の位置と大きさを返す
+      if (platform === 'win32') {
+        window.getNormalBounds = () => moved;
+      }
+      window.maximize();
+      vi.advanceTimersByTime(1000);
+      expect(read()).toEqual({
+        ...(remembered === 'moved' ? moved : normal),
+        maximized: true,
+      });
+    },
+  );
 
   it('最大化から全画面や最小化へ移るときの解除の知らせでは、最大化を忘れない', () => {
     const { state, window, asWindow } = createWindow();
