@@ -97,7 +97,7 @@ const wait = (ms: number) =>
     vi.advanceTimersByTime(ms);
   });
 const shown = () => document.title;
-const percent = () => screen.getByLabelText('等倍').textContent;
+const percent = () => screen.getByLabelText(/^等倍/).textContent;
 
 describe('写真のウィンドウ', () => {
   beforeEach(() => {
@@ -182,6 +182,8 @@ describe('写真のウィンドウ', () => {
     expect(image().style.transform).toContain('rotate(0deg)');
     press('ArrowLeft');
     expect(image().style.transform).toContain('rotate(90deg)');
+    act(() => main.session(JSON.stringify(session)));
+    expect(image().style.transform).toContain('rotate(90deg)');
   });
 
   it('スライドショーは全画面で進み、最後の次は最初に戻る', () => {
@@ -253,6 +255,18 @@ describe('写真のウィンドウ', () => {
     expect(shown()).toBe('3.png');
     act(() => main.removed(['3']));
     expect(shown()).toBe('1.png');
+  });
+
+  it('移している途中の写真は尋ね直さず、尋ねている間も対象を替えない', () => {
+    open();
+    confirmTrash();
+    press('Delete');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    press('ArrowRight');
+    press('Delete');
+    act(() => main.removed(['3']));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(mocks.trash).toHaveBeenCalledTimes(1);
   });
 
   it('読み込み直しても、消した写真は出さない', () => {

@@ -29,7 +29,7 @@ const STAGE_COLOR = '#0e0e10';
 let deps: ViewerWindowDeps | null = null;
 let viewerWindow: BrowserWindow | null = null;
 let session: string | null = null;
-/** 最大化して使っているか。全画面や最小化の間も、その前の状態を覚えておく */
+/** 最後に最大化したままか。全画面や最小化の間に閉じたとき、その前の状態を保存するのに使う */
 let isMaximized = false;
 /** 閉じ始めてから閉じ終わるまでの間か。`reopen` は、その間に別の写真を頼まれたか */
 let closing: { reopen: boolean } | null = null;
@@ -91,14 +91,16 @@ const createViewerWindow = ({
     isMaximized = true;
   });
   window.on('unmaximize', () => {
-    // 全画面に入るときにも届く環境がある
-    if (!window.isFullScreen()) {
-      isMaximized = false;
-    }
+    isMaximized = false;
   });
   // モニターを外したり解像度を変えたりしたら、見える範囲へ寄せる
   const keepVisible = () => {
-    if (!window.isDestroyed() && !window.isFullScreen() && !isMaximized) {
+    if (
+      !window.isDestroyed() &&
+      !window.isFullScreen() &&
+      !window.isMinimized() &&
+      !window.isMaximized()
+    ) {
       const current = window.getBounds();
       window.setBounds(
         fitToWorkArea(
@@ -110,6 +112,7 @@ const createViewerWindow = ({
     }
   };
   screen.on('display-metrics-changed', keepVisible);
+  screen.on('display-removed', keepVisible);
   window.on('close', () => {
     closing = { reopen: false };
     saveViewerWindowState();
@@ -123,6 +126,7 @@ const createViewerWindow = ({
   });
   window.once('closed', () => {
     screen.off('display-metrics-changed', keepVisible);
+    screen.off('display-removed', keepVisible);
     viewerWindow = null;
     const shouldReopen = closing?.reopen ?? false;
     closing = null;
@@ -162,9 +166,10 @@ export const saveViewerWindowState = (): void => {
   if (!viewerWindow || viewerWindow.isDestroyed()) {
     return;
   }
+  const isCovered = viewerWindow.isFullScreen() || viewerWindow.isMinimized();
   deps?.saveState({
     ...viewerWindow.getNormalBounds(),
-    maximized: isMaximized,
+    maximized: isCovered ? isMaximized : viewerWindow.isMaximized(),
   });
 };
 

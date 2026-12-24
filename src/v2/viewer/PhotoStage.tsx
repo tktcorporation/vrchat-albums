@@ -81,6 +81,8 @@ interface PhotoStageProps {
   /** 先に読んでおく前後の写真の場所 */
   neighborPaths: readonly string[];
   rotation: number;
+  /** ゴミ箱へ移している途中か。薄くして、受け付けたことを示す */
+  isLeaving: boolean;
   view: View;
   onViewChange: Dispatch<SetStateAction<View>>;
   /** 倍率の計算に要る寸法。測り終えるまでは null を知らせる */
@@ -92,6 +94,7 @@ export const PhotoStage = ({
   photo,
   neighborPaths,
   rotation,
+  isLeaving,
   view,
   onViewChange,
   onFrameChange,
@@ -241,6 +244,7 @@ export const PhotoStage = ({
               'absolute top-1/2 left-1/2 max-w-none',
               // 小さい写真を引き伸ばしている間は、粗さが見えないようにぼかす。
               !src && 'blur-sm',
+              isLeaving && 'opacity-30',
             )}
             style={{
               width: width * scaleOf(view, frame),

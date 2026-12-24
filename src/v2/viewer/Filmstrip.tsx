@@ -82,9 +82,11 @@ export const Filmstrip = memo(function Filmstrip({
   });
   // 写真を消すと後ろの写真が詰まるので、覚えている幅を測り直す。
   useEffect(() => virtualizer.measure(), [photos, virtualizer]);
+  // ウィンドウの幅を変えたときも、見ている写真を列の中央に置き直す。
+  const stripWidth = virtualizer.scrollRect?.width;
   useEffect(() => {
     virtualizer.scrollToIndex(index, { align: 'center' });
-  }, [index, virtualizer]);
+  }, [index, stripWidth, virtualizer]);
 
   return (
     <div

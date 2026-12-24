@@ -38,12 +38,16 @@ export const TrashDialog = ({
         }}
         className="w-80 justify-items-center gap-5"
       >
-        {src && (
+        {src ? (
           <img
             src={src}
-            alt=""
+            alt={photo.name}
             className="max-h-40 max-w-full rounded-item object-contain"
           />
+        ) : (
+          <p className="text-center text-xs break-all text-muted-foreground">
+            {photo.name}
+          </p>
         )}
         <DialogTitle className="text-base">
           {t('viewer.trashTitle')}

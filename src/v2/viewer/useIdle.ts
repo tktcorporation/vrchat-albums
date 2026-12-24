@@ -19,7 +19,7 @@ export const useIdle = (enabled: boolean): boolean => {
       timer = setTimeout(() => {
         if (
           document.querySelector(
-            '[data-viewer-bar]:hover, [data-viewer-bar] :focus-visible',
+            '[data-viewer-bar]:is(:hover, :focus-visible, :has(:focus-visible))',
           )
         ) {
           wait();

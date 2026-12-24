@@ -23,7 +23,7 @@ const useSharedLanguage = () => {
 };
 
 /**
- * main から届く「見る写真」・消した写真・全画面かどうか。
+ * 「見る写真」・消した写真・全画面かどうか・写真ごとに回した角度。
  * 写真を開き直しても続く状態なので、開くたびに作り直す `Viewer` の外で持つ。
  */
 const useViewerWindow = () => {
@@ -34,6 +34,9 @@ const useViewerWindow = () => {
   } | null>(null);
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const [isFullScreen, setIsFullScreen] = useState(false);
+  const [rotations, setRotations] = useState<Readonly<Record<string, number>>>(
+    {},
+  );
   useEffect(() => {
     const stopRemoved = window.Main?.onPhotosRemoved((ids) => {
       setRemoved((previous) => new Set([...previous, ...ids]));
@@ -58,14 +61,15 @@ const useViewerWindow = () => {
     () => current?.session.photos.filter(({ id }) => !removed.has(id)),
     [current, removed],
   );
-  return { current, photos, isFullScreen };
+  return { current, photos, isFullScreen, rotations, setRotations };
 };
 
 /** 写真のウィンドウ。写真の色が分かりやすいように、テーマの設定によらず暗くする。 */
 export const ViewerApp = () => {
   useEffect(() => setRootTheme(true), []);
   useSharedLanguage();
-  const { current, photos, isFullScreen } = useViewerWindow();
+  const { current, photos, isFullScreen, rotations, setRotations } =
+    useViewerWindow();
   const isEmpty = photos?.length === 0;
   useEffect(() => {
     if (isEmpty) {
@@ -82,6 +86,8 @@ export const ViewerApp = () => {
             visits={current.session.visits}
             startId={current.session.startId}
             isFullScreen={isFullScreen}
+            rotations={rotations}
+            onRotationsChange={setRotations}
           />
         )}
         <Toaster />

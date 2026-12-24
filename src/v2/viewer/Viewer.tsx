@@ -18,6 +18,8 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import {
+  type Dispatch,
+  type SetStateAction,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -116,12 +118,17 @@ export const Viewer = ({
   visits,
   startId,
   isFullScreen,
+  rotations,
+  onRotationsChange,
 }: {
   /** 1 枚以上 */
   photos: readonly ViewerPhoto[];
   visits: readonly ViewerVisit[];
   startId: string;
   isFullScreen: boolean;
+  /** 写真ごとに回した角度。ファイルは変えない */
+  rotations: Readonly<Record<string, number>>;
+  onRotationsChange: Dispatch<SetStateAction<Readonly<Record<string, number>>>>;
 }) => {
   const { t } = useI18n();
   const { toast } = useToast();
@@ -129,10 +136,11 @@ export const Viewer = ({
   const [index, goTo] = useCurrentPhoto(photos, startId);
   const [view, setView] = useState<View>(FIT_VIEW);
   const [frame, setFrame] = useState<Frame | null>(null);
-  /** 回した角度。ファイルは変えず、このウィンドウを開いている間だけ覚える */
-  const [rotations, setRotations] = useState<Record<string, number>>({});
   const [isPlaying, setIsPlaying] = useState(false);
-  const [isConfirmingTrash, setIsConfirmingTrash] = useState(false);
+  /** ゴミ箱へ移すかを尋ねている写真。尋ねている間に見ている写真が替わっても、対象は替えない */
+  const [trashTarget, setTrashTarget] = useState<ViewerPhoto | null>(null);
+  /** ゴミ箱へ移している途中の写真 */
+  const [trashing, setTrashing] = useState<ReadonlySet<string>>(new Set());
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const isIdle = useIdle(isFullScreen);
 
@@ -150,7 +158,10 @@ export const Viewer = ({
     });
   const actions = usePhotoActions(photo.path, showError);
   const trash = trpcReact.vrchatPhoto.trashVRChatPhoto.useMutation({
-    onError: showError,
+    onError: (error, { id }) => {
+      showError(error);
+      setTrashing((current) => new Set([...current].filter((x) => x !== id)));
+    },
   });
 
   useLayoutEffect(() => setView(FIT_VIEW), [photo.id]);
@@ -163,7 +174,7 @@ export const Viewer = ({
   const zoomOut = () => zoom((v, f) => zoomBy(v, 1 / ZOOM_STEP, f));
   const zoomToActual = () => zoom((v, f) => zoomTo(v, actualScale(f), f));
   const rotateBy = (degrees: 90 | -90) => {
-    setRotations((current) => ({
+    onRotationsChange((current) => ({
       ...current,
       [photo.id]: (current[photo.id] ?? 0) + degrees,
     }));
@@ -184,7 +195,10 @@ export const Viewer = ({
       setIsPlaying(false);
     }
   }, [isFullScreen]);
-  const isInterrupted = isConfirmingTrash || isMenuOpen;
+  // 尋ねている間に、もう一方のウィンドウや前の操作で消えたら閉じる。
+  const confirming =
+    trashTarget && photos.includes(trashTarget) ? trashTarget : null;
+  const isInterrupted = confirming !== null || isMenuOpen;
   // 最後まで見せたら最初に戻る。
   useEffect(() => {
     if (!isPlaying || photos.length < 2 || isInterrupted) {
@@ -194,10 +208,17 @@ export const Viewer = ({
     return () => clearTimeout(timer);
   }, [isPlaying, index, photos.length, isInterrupted, goTo]);
 
-  const moveToTrash = () => {
-    setIsConfirmingTrash(false);
+  const isTrashing = trashing.has(photo.id);
+  const askTrash = () => {
+    if (!isTrashing) {
+      setTrashTarget(photo);
+    }
+  };
+  const moveToTrash = ({ id, path }: ViewerPhoto) => {
+    setTrashTarget(null);
+    setTrashing((current) => new Set([...current, id]));
     // 消し終えると main が全ウィンドウに知らせ、`photos` から外れる。
-    trash.mutate({ id: photo.id, photoPath: photo.path });
+    trash.mutate({ id, photoPath: path });
   };
 
   /** キー 1 つに対する操作。割り当てが無ければ undefined */
@@ -206,7 +227,7 @@ export const Viewer = ({
     const letter = letterOf(event);
     if (mod) {
       if (isMac && event.key === 'Backspace') {
-        return () => setIsConfirmingTrash(true);
+        return askTrash;
       }
       switch (letter) {
         case 'c':
@@ -253,7 +274,7 @@ export const Viewer = ({
       case 'End':
         return () => goTo(photos.length - 1);
       case 'Delete':
-        return () => setIsConfirmingTrash(true);
+        return askTrash;
       case 'F5':
         return isPlaying ? stopSlideshow : startSlideshow;
       case 'F11':
@@ -320,7 +341,7 @@ export const Viewer = ({
       data-testid="photo-viewer"
       className={cn(
         'relative flex h-screen flex-col overflow-hidden bg-stage font-visit text-foreground',
-        isIdle && 'cursor-none',
+        isIdle && 'cursor-none **:cursor-none',
       )}
     >
       <header
@@ -378,7 +399,8 @@ export const Viewer = ({
           <ToolbarButton
             label={t('viewer.trash')}
             shortcut={isMac ? '⌘⌫' : 'Delete'}
-            onClick={() => setIsConfirmingTrash(true)}
+            disabled={isTrashing}
+            onClick={askTrash}
           >
             <Trash2 />
           </ToolbarButton>
@@ -403,24 +425,25 @@ export const Viewer = ({
                 photo={photo}
                 neighborPaths={neighborPaths}
                 rotation={rotation}
+                isLeaving={isTrashing}
                 view={view}
                 onViewChange={setView}
                 onFrameChange={setFrame}
               />
-              {hasPrevious && !isIdle && (
+              {hasPrevious && (
                 <StepButton
                   label={t('viewer.previous')}
                   onClick={() => goTo(index - 1)}
-                  className="left-4"
+                  className={cn('left-4', isIdle && IDLE_STEP)}
                 >
                   <ChevronLeft />
                 </StepButton>
               )}
-              {hasNext && !isIdle && (
+              {hasNext && (
                 <StepButton
                   label={t('viewer.next')}
                   onClick={() => goTo(index + 1)}
-                  className="right-4"
+                  className={cn('right-4', isIdle && IDLE_STEP)}
                 >
                   <ChevronRight />
                 </StepButton>
@@ -438,7 +461,7 @@ export const Viewer = ({
               {t('common.contextMenu.showInExplorer')}
             </ContextMenuItem>
             <ContextMenuSeparator />
-            <ContextMenuItem onClick={() => setIsConfirmingTrash(true)}>
+            <ContextMenuItem onClick={askTrash}>
               {t('viewer.trash')}
             </ContextMenuItem>
           </ContextMenuContent>
@@ -492,7 +515,7 @@ export const Viewer = ({
           <button
             type="button"
             title={`${t('viewer.actualSize')} (1)`}
-            aria-label={t('viewer.actualSize')}
+            aria-label={`${t('viewer.actualSize')} (${frame ? zoomPercent(view, frame) : 100}%)`}
             className="h-tool w-13 rounded-full text-xs text-muted-foreground tabular-nums hover:bg-foreground/6 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
             onClick={zoomToActual}
           >
@@ -530,16 +553,19 @@ export const Viewer = ({
         )}
       </footer>
 
-      {isConfirmingTrash && (
+      {confirming && (
         <TrashDialog
-          photo={photo}
-          onConfirm={moveToTrash}
-          onClose={() => setIsConfirmingTrash(false)}
+          photo={confirming}
+          onConfirm={() => moveToTrash(confirming)}
+          onClose={() => setTrashTarget(null)}
         />
       )}
     </div>
   );
 };
+
+/** 操作を隠している間も、続けて押せるように見た目だけを消す */
+const IDLE_STEP = 'group-hover/stage:opacity-0';
 
 /** 写真の左右に重ねる、前後へ送るボタン */
 const StepButton = ({
@@ -555,6 +581,7 @@ const StepButton = ({
 }) => (
   <button
     type="button"
+    data-viewer-bar=""
     aria-label={label}
     title={label}
     onMouseDown={keepFocus}
