@@ -65,14 +65,12 @@ export const rememberPlacement = (
   window.on('resize', observeWhenSettled);
   // 止まるのを待つ間に最小化されると、後からは読めない。最大化したかどうかと、動かした先は、待たずに覚える
   window.on('maximize', () => {
-    // 動かした先を覚える前に最大化したとき、Windows では最大化した直後でも元の位置と大きさを読める。
-    // macOS では途中や起動時の大きさが返ることがあるので、止まったときに覚えた位置のままにする
-    if (moving && process.platform === 'win32') {
-      state = { ...window.getNormalBounds(), maximized: true };
-    } else {
-      state = { ...state, maximized: true };
-    }
     moving = undefined;
+    // Windows では、最大化を解いたときに OS が戻す位置と大きさを、最大化した直後に読める。
+    // macOS では途中や起動時の大きさが返ることがあるので、止まったときに覚えたものを使う
+    const normal =
+      process.platform === 'win32' ? window.getNormalBounds() : state;
+    state = { ...normal, maximized: true };
   });
   window.on('unmaximize', () => {
     if (!isCovered()) {

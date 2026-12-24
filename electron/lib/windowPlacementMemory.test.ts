@@ -77,6 +77,8 @@ const createWindow = () => {
 
 describe('rememberPlacement', () => {
   beforeEach(() => {
+    // 最大化した大きさが getNormalBounds から返りうる macOS を、最も悪い場合として既定にする
+    vi.stubGlobal('process', { ...process, platform: 'darwin' });
     vi.useFakeTimers();
     screen.removeAllListeners();
   });
@@ -167,35 +169,20 @@ describe('rememberPlacement', () => {
     expect(read()).toEqual({ ...normal, maximized: true });
   });
 
-  it.each([
-    { platform: 'win32', name: '動かした先を覚える', remembered: 'moved' },
-    {
-      platform: 'darwin',
-      name: '止まっていた位置を保つ',
-      remembered: 'normal',
-    },
-  ] as const)(
-    '動かした直後に最大化したら、$platform では$name',
-    ({ platform, remembered }) => {
-      vi.stubGlobal('process', { ...process, platform });
-      const { state, window, asWindow } = createWindow();
-      window.show();
-      const read = rememberPlacement(asWindow, { maximized: false, min });
-      const moved = { ...normal, x: 400, width: 1200 };
-      state.bounds = moved;
-      window.emit('move');
-      // Windows は、最大化している間も元の位置と大きさを返す
-      if (platform === 'win32') {
-        window.getNormalBounds = () => moved;
-      }
-      window.maximize();
-      vi.advanceTimersByTime(1000);
-      expect(read()).toEqual({
-        ...(remembered === 'moved' ? moved : normal),
-        maximized: true,
-      });
-    },
-  );
+  it('Windows では、最大化した直後に OS が答える元の位置と大きさを覚える', () => {
+    vi.stubGlobal('process', { ...process, platform: 'win32' });
+    const { state, window, asWindow } = createWindow();
+    window.show();
+    const read = rememberPlacement(asWindow, { maximized: false, min });
+    state.bounds = { ...normal, x: 400, y: 0 };
+    window.emit('move');
+    // 上端へ引きずって最大化すると、Windows が覚えているのは、途中の位置ではなく引きずる前の位置になる
+    const restored = { ...normal, x: 260 };
+    window.getNormalBounds = () => restored;
+    window.maximize();
+    vi.advanceTimersByTime(1000);
+    expect(read()).toEqual({ ...restored, maximized: true });
+  });
 
   it('最大化から全画面や最小化へ移るときの解除の知らせでは、最大化を忘れない', () => {
     const { state, window, asWindow } = createWindow();
