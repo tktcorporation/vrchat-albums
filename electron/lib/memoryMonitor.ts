@@ -84,7 +84,11 @@ const DEFAULT_CONFIG: MemoryMonitorConfig = {
  */
 export const PARALLEL_LIMITS = {
   sharpMetadata: 3,
-  thumbnail: 5,
+  /**
+   * 生成は libuv のスレッド（既定で 4 本）で動く。全部を塞ぐと、同じスレッドを使うファイルの読み込み
+   * （ログの取り込みや、写真のウィンドウで見る写真）が待たされるため、1 本空けておく。
+   */
+  thumbnail: 3,
 } as const;
 
 /**

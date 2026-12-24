@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button';
 
 import { useContainerWidth } from '../../hooks/useContainerWidth';
 import type { UseLoadingStateResult } from '../../hooks/useLoadingState';
-import { useThumbnailCache } from '../../hooks/useThumbnailCache';
+import { prefetchThumbnails } from '../../hooks/useThumbnailCache';
 import { useI18n } from '../../i18n/store';
 import { isPhotoLoaded, type Photo } from '../../types/photo';
 import type { ValidWidth } from '../../types/validWidth';
@@ -38,15 +38,13 @@ import { type DayLayout, layoutDay } from './dayLayout';
 import { DaySection, type PhotoInteraction } from './DaySection';
 import { GalleryErrorBoundary } from './GalleryErrorBoundary';
 import { GallerySkeleton } from './GallerySkeleton';
+import { upcomingPhotos } from './upcomingPhotos';
 import type { GroupedPhotos } from './useGroupPhotos';
 
 /** 一覧の左右の余白 */
 const GALLERY_PADDING = 24;
 /** 画面の上下に先に描いておく日数 */
 const OVERSCAN_DAYS = 2;
-/** サムネイルを先に読む日数と枚数 */
-const PREFETCH_DAYS = 3;
-const PREFETCH_MAX_PHOTOS = 120;
 
 interface GalleryContentProps extends Pick<
   UseLoadingStateResult,
@@ -141,7 +139,6 @@ const DayList = memo(
     const [scrollElement, setScrollElement] = useState<HTMLElement | null>(
       null,
     );
-    const { prefetchThumbnails } = useThumbnailCache();
     // 見積もりと描画に同じ配置を使うため、全日分を 1 度だけ計算して持つ。
     const layouts = useMemo(
       () => days.map((day) => layoutDay(day, width)),
@@ -218,20 +215,24 @@ const DayList = memo(
       (virtualizer.scrollOffset ?? 0) + 1,
     );
     const topIndex = topItem?.index;
-    // 枚数の上限を、もう通り過ぎた日で使い切らないように、見えている日から数える。
-    const prefetchFrom = topIndex ?? 0;
+    const { isScrolling } = virtualizer;
+    // スクロールが止まったときも指定し直し、止まった位置から先を読む。
     useEffect(() => {
-      const paths = days
-        .slice(prefetchFrom, lastIndex + 1 + PREFETCH_DAYS)
-        .flatMap(({ visits }) => visits.flatMap(({ photos }) => photos))
-        .slice(0, PREFETCH_MAX_PHOTOS)
-        .flatMap((photo) =>
+      prefetchThumbnails(() => {
+        const offset = virtualizer.scrollOffset ?? 0;
+        const top = virtualizer.getVirtualItemForOffset(offset + 1);
+        return upcomingPhotos({
+          days,
+          layouts,
+          topIndex: top?.index ?? 0,
+          offsetInTopDay: offset - (top?.start ?? 0),
+          lastIndex,
+        }).flatMap((photo) =>
           isPhotoLoaded(photo) ? photo.photoPath.value : [],
         );
-      if (paths.length > 0) {
-        prefetchThumbnails(paths);
-      }
-    }, [days, prefetchFrom, lastIndex, prefetchThumbnails]);
+      });
+      return () => prefetchThumbnails(() => []);
+    }, [days, layouts, virtualizer, topIndex, lastIndex, isScrolling]);
 
     useEffect(() => {
       onTopDayChange(

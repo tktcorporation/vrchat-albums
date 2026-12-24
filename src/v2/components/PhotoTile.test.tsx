@@ -1,16 +1,41 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { openInPhotoApp, showVisitCard } = vi.hoisted(() => ({
+const {
+  openInPhotoApp,
+  showVisitCard,
+  validatePath,
+  readAgain,
+  requestThumbnail,
+  thumbnail,
+  viewport,
+} = vi.hoisted(() => ({
   openInPhotoApp: vi.fn(),
   showVisitCard: vi.fn(),
+  validatePath: vi.fn(),
+  readAgain: vi.fn(),
+  requestThumbnail: vi.fn(),
+  thumbnail: { hasFailed: false },
+  viewport: { isNear: false },
 }));
 
 vi.mock('@/trpc', () => ({
   trpcReact: {
     vrchatPhoto: {
-      getVRChatPhotoItemData: { useQuery: () => ({ data: undefined }) },
-      validateVRChatPhotoPath: { useMutation: () => ({ mutate: vi.fn() }) },
+      getVRChatPhotoItemData: {
+        useQuery: (path: string, { enabled }: { enabled: boolean }) => ({
+          data: enabled ? readAgain(path) : undefined,
+        }),
+      },
+      validateVRChatPhotoPath: {
+        useMutation: () => ({ mutate: validatePath }),
+      },
     },
   },
 }));
@@ -23,9 +48,14 @@ vi.mock('../hooks/usePhotoActions', () => ({
 }));
 vi.mock('./Visit/VisitCard', () => ({ showVisitCard }));
 vi.mock('../hooks/useIntersectionObserver', () => ({
-  useIntersectionObserver: () => false,
+  useIntersectionObserver: () => viewport.isNear,
 }));
-vi.mock('../hooks/useThumbnailCache', () => ({ useThumbnail: () => null }));
+vi.mock('../hooks/useThumbnailCache', () => ({
+  useThumbnailState: (path: string, enabled: boolean) => {
+    requestThumbnail(path, enabled);
+    return { data: undefined, ...thumbnail };
+  },
+}));
 
 import { VRChatPhotoPathSchema } from '../../valueObjects';
 import { usePhotoOpenMode } from '../stores/photoOpenMode';
@@ -138,5 +168,61 @@ describe('一覧の写真を押したとき', () => {
         .getByRole('menuitem', { name: 'ワールド情報' })
         .getAttribute('aria-disabled'),
     ).toBe('true');
+  });
+});
+
+describe('サムネイルを頼むとき', () => {
+  afterEach(() => {
+    viewport.isNear = false;
+    vi.clearAllMocks();
+  });
+
+  it.each([true, false])('画面の近くにあるか（%s）を伝える', (isNear) => {
+    viewport.isNear = isNear;
+    renderTile();
+    expect(requestThumbnail).toHaveBeenLastCalledWith(photoPath.value, isNear);
+  });
+});
+
+describe('サムネイルを読めなかったとき', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    viewport.isNear = true;
+    readAgain.mockReturnValue({ data: null, error: 'InputFileIsMissing' });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    viewport.isNear = false;
+    thumbnail.hasFailed = false;
+    vi.clearAllMocks();
+  });
+
+  it('読み直してもファイルが無ければ、記録を確かめ直す', () => {
+    thumbnail.hasFailed = true;
+    renderTile();
+    void act(() => vi.advanceTimersByTime(1500));
+    expect(validatePath).toHaveBeenCalledWith(photoPath.value);
+  });
+
+  it('通り過ぎるだけなら読み直さない', () => {
+    thumbnail.hasFailed = true;
+    renderTile();
+    void act(() => vi.advanceTimersByTime(1000));
+    expect(readAgain).not.toHaveBeenCalled();
+  });
+
+  it('画面から離れた写真は読み直さない', () => {
+    thumbnail.hasFailed = true;
+    viewport.isNear = false;
+    renderTile();
+    void act(() => vi.advanceTimersByTime(5000));
+    expect(readAgain).not.toHaveBeenCalled();
+  });
+
+  it('待っている間は読み直さない', () => {
+    renderTile();
+    void act(() => vi.advanceTimersByTime(5000));
+    expect(readAgain).not.toHaveBeenCalled();
+    expect(validatePath).not.toHaveBeenCalled();
   });
 });
