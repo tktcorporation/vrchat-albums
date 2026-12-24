@@ -28,16 +28,32 @@ import {
   surfaceOptions,
 } from './windowSurface';
 
-/** `src/index.css` の `--名前: 色相 彩度% 明度%` を、先頭から数えて `index` 番目の定義で読み、#rrggbb にする */
-const cssColor = (name: string, index: number): string => {
-  const css = fs.readFileSync(
-    path.join(import.meta.dirname, '../src/index.css'),
-    'utf8',
+const css = fs.readFileSync(
+  path.join(import.meta.dirname, '../src/index.css'),
+  'utf8',
+);
+/** `selector` のブロックで `--name` に入れた値を、`pattern` の部分に分けて数で読む。無ければ `fallback` のブロックで読む */
+const cssNumbers = (
+  name: string,
+  pattern: string,
+  [selector, ...fallback]: string[],
+): number[] => {
+  const start = css.indexOf(`\n  ${selector} {`);
+  const found = new RegExp(`--${name}: ${pattern};`).exec(
+    css.slice(start, css.indexOf('\n  }', start)),
   );
-  const definitions = [
-    ...css.matchAll(new RegExp(`--${name}: (\\d+) (\\d+)% (\\d+)%;`, 'g')),
-  ];
-  const [h, s, l] = definitions[index].slice(1).map(Number);
+  return found
+    ? found.slice(1).map(Number)
+    : cssNumbers(name, pattern, fallback);
+};
+
+/** `--名前: 色相 彩度% 明度%` を #rrggbb にする */
+const cssColor = (name: string, selectors: string[]): string => {
+  const [h, s, l] = cssNumbers(
+    name,
+    String.raw`(\d+) (\d+)% (\d+)%`,
+    selectors,
+  );
   const channel = (n: number) => {
     const k = (n + h / 30) % 12;
     const a = (s / 100) * Math.min(l / 100, 1 - l / 100);
@@ -49,14 +65,17 @@ const cssColor = (name: string, index: number): string => {
   return `#${channel(0)}${channel(8)}${channel(4)}`;
 };
 
-/** `--glass-tint` の濃さ（0〜1）を、先頭から数えて `index` 番目の定義で読む */
-const glassTint = (index: number): number => {
-  const css = fs.readFileSync(
-    path.join(import.meta.dirname, '../src/index.css'),
-    'utf8',
-  );
-  return Number([...css.matchAll(/--glass-tint: (\d+)%;/g)][index][1]) / 100;
-};
+/** `top` を濃さ `alpha`（0〜1）で `under` に重ねた色 */
+const over = (top: string, alpha: number, under: string): string =>
+  `#${[1, 3, 5]
+    .map((start) =>
+      [top, under].map((hex) =>
+        Number.parseInt(hex.slice(start, start + 2), 16),
+      ),
+    )
+    .map(([a, b]) => Math.round(a * alpha + b * (1 - alpha)))
+    .map((c) => c.toString(16).padStart(2, '0'))
+    .join('')}`;
 
 const contrast = (a: string, b: string): number => {
   const [light, dark] = [luminance(a), luminance(b)].toSorted((x, y) => y - x);
@@ -77,11 +96,11 @@ describe('ウィンドウの面と縁', () => {
   });
 
   it('面の色は、画面の背景のトークンと同じにする', () => {
-    expect(surfaceColor('page')).toBe(cssColor('background', 0));
-    expect(surfaceColor('stage')).toBe(cssColor('stage', 0));
+    expect(surfaceColor('page')).toBe(cssColor('background', [':root']));
+    expect(surfaceColor('stage')).toBe(cssColor('stage', [':root']));
     nativeTheme.shouldUseDarkColors = true;
-    expect(surfaceColor('page')).toBe(cssColor('background', 1));
-    expect(surfaceColor('stage')).toBe(cssColor('stage', 1));
+    expect(surfaceColor('page')).toBe(cssColor('background', ['.dark']));
+    expect(surfaceColor('stage')).toBe(cssColor('stage', ['.dark']));
   });
 
   it('暗い面の縁は、黒い背景に対して 3:1 以上の明るさにする', () => {
@@ -121,23 +140,38 @@ describe('macOS のガラスの地', () => {
     });
   });
 
+  const light = ['html[data-glass]', ':root'];
+  const dark = ['html[data-glass].dark', '.dark'];
+
   // 素材の明るさは、macOS 26 の画面を撮って測った。文字が最も読みにくくなる、テーマと逆の色の背景での値
   it.each([
-    { name: '明るいテーマ、真っ黒な背景', index: 0, material: 112 },
-    { name: '暗いテーマ、真っ白な背景', index: 1, material: 160 },
-  ])('$name でも文字を読める濃さにする', ({ index, material }) => {
-    const tint = glassTint(index);
-    const page = cssColor('background', index);
-    const ground = `#${[1, 3, 5]
-      .map((start) => Number.parseInt(page.slice(start, start + 2), 16))
-      .map((c) => Math.round(c * tint + material * (1 - tint)))
-      .map((c) => c.toString(16).padStart(2, '0'))
-      .join('')}`;
+    { name: '明るいテーマ、真っ黒な背景', theme: light, material: '#707070' },
+    { name: '暗いテーマ、真っ白な背景', theme: dark, material: '#a0a0a0' },
+  ])('$name でも、地に載る色を読める濃さにする', ({ theme, material }) => {
+    const color = (name: string) => cssColor(name, theme);
+    const [tint] = cssNumbers('glass-tint', String.raw`(\d+)%`, theme);
+    const ground = over(color('background'), tint / 100, material);
+    // 検索欄の、ポインターを重ねたときの面（SearchCombobox.tsx）
+    const field = over(color('foreground'), 0.08, ground);
+    expect(contrast(color('foreground'), ground)).toBeGreaterThanOrEqual(5);
+    expect(contrast(color('muted-foreground'), field)).toBeGreaterThanOrEqual(
+      3,
+    );
+    expect(contrast(color('ring'), ground)).toBeGreaterThanOrEqual(3);
+    expect(contrast(color('success'), ground)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('黒い背景でも、暗い窓の左右と下の縁が 3:1 を満たす', () => {
+    const [, , line, alpha] = cssNumbers(
+      'side-rim',
+      String.raw`(\d+) (\d+)% (\d+)% / (\d+)%`,
+      ['.dark'],
+    );
+    expect(line).toBe(100);
+    // OS は、窓のいちばん外の 1px に白を約 2 割重ねる（macOS 26 の画面で測った）
+    const inner = over('#ffffff', alpha / 100, cssColor('stage', ['.dark']));
     expect(
-      contrast(cssColor('foreground', index), ground),
-    ).toBeGreaterThanOrEqual(5);
-    expect(
-      contrast(cssColor('muted-foreground', index), ground),
+      contrast(over('#ffffff', 0.2, inner), '#000000'),
     ).toBeGreaterThanOrEqual(3);
   });
 

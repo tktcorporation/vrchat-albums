@@ -355,8 +355,7 @@ export const Viewer = ({
         data-viewer-bar=""
         className={cn(
           bar,
-          'window-drag top-0 h-13 pr-2 pl-3.5',
-          isMac && !isFullScreen && 'pl-23',
+          'window-drag top-0 h-13 pr-2 pl-[max(0.875rem,env(titlebar-area-x,0px))]',
           !isFullScreen && 'window-rim relative',
         )}
         onMouseDown={keepFocus}

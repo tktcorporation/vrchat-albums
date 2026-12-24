@@ -76,7 +76,7 @@
     --background: 0 0% 100%;
     --foreground: 240 6% 10%;
     --muted: 240 5% 96%;
-    --muted-foreground: 240 4% 34%;
+    --muted-foreground: 240 4% 42%;
     --border: 240 6% 90%;
     --stage: 240 7% 6%;
     --input: 240 5% 80%;
@@ -93,8 +93,8 @@
     --secondary-foreground: var(--foreground);
     --accent-foreground: var(--foreground);
     --edge: 240 6% 10% / 7%;
-    --glass-tint: 60%;
     --rim: 0 0% 100% / 80%;
+    --side-rim: 0 0% 100% / 50%;
     --sheen: 0 0% 100% / 0%;
     --scrim: 240 6% 10% / 32%;
 
@@ -119,7 +119,7 @@
     --background: 240 4% 8%;
     --foreground: 240 5% 95%;
     --muted: 240 4% 16%;
-    --muted-foreground: 240 4% 74%;
+    --muted-foreground: 240 4% 66%;
     --border: 240 4% 20%;
     --stage: 240 7% 6%;
     --input: 240 4% 32%;
@@ -129,8 +129,8 @@
     --surface-elevated: 240 4% 13%;
     --surface-raised: 240 4% 27%;
     --edge: 0 0% 100% / 9%;
-    --glass-tint: 50%;
     --rim: 0 0% 100% / 34%;
+    --side-rim: 0 0% 100% / 18%;
     --sheen: 0 0% 100% / 7%;
     --scrim: 240 6% 3% / 62%;
     --primary: 32 95% 56%;
@@ -148,18 +148,31 @@
 }
 
 /*
- * 地を透かさない場合。透明度を下げる設定と、OS が暗い外観なのに明るいテーマを選んだとき。
- * 後者は、OS がぼかす素材が暗いので、明るい地に重ねると濁る。
+ * macOS の一覧の、後ろがぼけて透ける地（src/index.html が印を付ける。ぼかすのは electron/windowSurface.ts）。
+ * 後ろが真っ白でも真っ黒でも読めるように、地に直接載る色を濃くする。
  */
 @layer base {
+  html[data-glass] {
+    --glass-tint: 60%;
+    --muted-foreground: 240 4% 32%;
+    --ring: 26 90% 35%;
+    --success: 142 72% 27%;
+  }
+  html[data-glass].dark {
+    --glass-tint: 50%;
+    --muted-foreground: 240 4% 78%;
+    --ring: 32 95% 58%;
+    --success: 142 70% 48%;
+  }
   @media (prefers-reduced-transparency: reduce) {
-    :root,
-    .dark {
+    html[data-glass],
+    html[data-glass].dark {
       --glass-tint: 100%;
     }
   }
+  /* OS が暗い外観だと、ぼかす素材も暗い。明るい地に重ねると濁るので、透かさない。 */
   @media (prefers-color-scheme: dark) {
-    html:not(.dark) {
+    html[data-glass]:not(.dark) {
       --glass-tint: 100%;
     }
   }
@@ -180,7 +193,7 @@
     font-feature-settings:
       'rlig' 1,
       'calt' 1;
-    background: hsl(var(--background) / var(--glass-tint));
+    background: hsl(var(--background) / var(--glass-tint, 100%));
   }
   #root {
     height: 100vh;
@@ -310,8 +323,28 @@
       top / 100% 1px no-repeat,
     linear-gradient(hsl(var(--sheen)), transparent);
 }
+/*
+ * macOS の窓の左右と下の光。OS が描く縁は黒い背景の上で 2:1 に届かないので、内側に線を足して 3:1 を満たす。
+ * 太さの env() は、信号ボタンが窓の中にある間だけ値を持つ。ほかの OS と全画面では線が消える。
+ */
+body::after {
+  --line: min(1px, env(titlebar-area-width, 0px));
+  --glow:
+    transparent 26px, hsl(var(--side-rim)) 64px,
+    hsl(var(--side-rim)) calc(100% - 64px), transparent calc(100% - 26px);
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--glow)) left / var(--line) 100% no-repeat,
+    linear-gradient(var(--glow)) right / var(--line) 100% no-repeat,
+    linear-gradient(to right, var(--glow)) bottom / 100% var(--line) no-repeat;
+}
 @media (forced-colors: active) {
-  .window-rim::after {
+  .window-rim::after,
+  body::after {
     display: none;
   }
 }

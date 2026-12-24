@@ -55,7 +55,7 @@ export const surfaceEdge = (surface: WindowSurface): string | null =>
 
 /**
  * 一覧の地に、ウィンドウの後ろをぼかして透かすか。ぼかすのは macOS で、画面は薄い色だけを重ねる
- * （`src/index.css` の `--glass-tint`）。ほかの OS では、画面の薄い色の下に同じ色の面がある。
+ * （`src/index.css` の `--glass-tint`）。ほかのウィンドウに切り替えると、OS が不透明な面に替える。
  */
 const isGlass = (surface: WindowSurface): boolean =>
   process.platform === 'darwin' && surface === 'page';

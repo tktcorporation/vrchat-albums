@@ -151,6 +151,9 @@ export const createAppWindow = (
     titleBarStyle: 'hidden',
     // macOS の信号ボタンを、高さ 52px の操作バーの縦の中央に置く。ボタンの高さは 14px
     trafficLightPosition: { x: 19, y: 19 },
+    // 信号ボタンの右端を、画面の CSS に env(titlebar-area-x) で渡す。全画面では 0 になる。
+    // ほかの OS では、ウィンドウの中に OS のボタンが重なって出るので付けない
+    ...(process.platform === 'darwin' && { titleBarOverlay: true }),
     fullscreenable: true,
     ...options,
     ...surfaceOptions(surface),
