@@ -1,5 +1,5 @@
 import { Effect } from 'effect';
-import { ofetch } from 'ofetch';
+import { FetchError as OfetchError, ofetch } from 'ofetch';
 import { match, P } from 'ts-pattern';
 import type { QueryObject } from 'ufo';
 
@@ -27,6 +27,7 @@ export class FetchError extends Error {
       responseBody,
     }: {
       message: string;
+      /** 応答が無かったときは 0 */
       status: number;
       url: string;
       method?: string;
@@ -81,11 +82,22 @@ const fetchWithResult = <T = unknown>(
         },
       }),
     catch: (error): FetchError => {
-      return match(error)
-        .with(P.instanceOf(FetchError), (e) => e)
-        .otherwise((e) => {
-          throw e; // FetchError でない場合はそのまま throw する
-        });
+      return (
+        match(error)
+          .with(P.instanceOf(FetchError), (e) => e)
+          // オフラインや DNS の失敗では応答が無く onResponseError が呼ばれない。想定内の失敗として返す。
+          .with(
+            P.instanceOf(OfetchError),
+            (e) =>
+              new FetchError(
+                { message: e.message, status: 0, url, method: options?.method },
+                { cause: e },
+              ),
+          )
+          .otherwise((e) => {
+            throw e; // FetchError でない場合はそのまま throw する
+          })
+      );
     },
   });
 };

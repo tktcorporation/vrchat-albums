@@ -10,17 +10,19 @@ import {
 import type React from 'react';
 import { useEffect, useState } from 'react';
 
+import { cn } from '@/components/lib/utils';
 import { Button } from '@/components/ui/button';
 
 import { trpcReact as trpc } from '../../trpc';
 import { RELEASES_LATEST_URL } from '../constants/externalLinks';
-import { ICON_SIZE } from '../constants/ui';
 import type { UseLoadingStateResult } from '../hooks/useLoadingState';
 import { LOG_SYNC_MODE, useLogSync } from '../hooks/useLogSync';
 import { useI18n } from '../i18n/store';
 import SearchCombobox from './SearchCombobox';
 
 interface AppHeaderProps {
+  /** 一覧の上端にある月（帯の並べ方では日まで） */
+  title?: string;
   searchQuery?: string;
   setSearchQuery?: (query: string, type?: 'world' | 'player') => void;
   onOpenSettings?: () => void;
@@ -51,10 +53,10 @@ const handleClose = () => {
 };
 
 /**
- * ウィンドウ操作ボタン、検索機能、ギャラリー操作を統合したアプリヘッダー。
- * スペース効率を重視した統合設計。
+ * 窓の上端の操作バー。いま見ている月・検索・設定と、窓の操作を 1 段にまとめる。
  */
 export const AppHeader: React.FC<AppHeaderProps> = ({
+  title,
   searchQuery = '',
   setSearchQuery,
   onOpenSettings,
@@ -108,135 +110,127 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     loadingState.startRefreshing();
     await syncLogs(LOG_SYNC_MODE.INCREMENTAL);
   };
+  const isRefreshing = loadingState?.isRefreshing ?? isSyncing;
+  const updateAction = updateDownloaded
+    ? {
+        label: t('settings.info.update.installUpdate'),
+        run: () => quitAndInstall.mutate(),
+      }
+    : manualUpdateVersion
+      ? {
+          label: t('settings.info.update.availableOpenDownloadPage').replace(
+            '{version}',
+            manualUpdateVersion,
+          ),
+          run: () => openUrl.mutate(RELEASES_LATEST_URL),
+        }
+      : null;
 
   return (
     <div
-      className="album-toolbar relative z-20 flex shrink-0 items-center justify-between px-2 select-none font-visit"
-      style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
+      className="album-toolbar window-drag relative z-20 flex shrink-0 items-center gap-3 pr-2 pl-6 font-visit select-none"
       onDoubleClick={handleMaximize}
     >
-      {/* 左側: ギャラリーコントロール */}
-      <div
-        className="flex items-center gap-1 flex-shrink-0"
-        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-      >
-        {showGalleryControls &&
-          (isMultiSelectMode ? (
-            <>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={onClearSelection}
-                aria-label={t('common.close')}
-              >
-                <X className={ICON_SIZE.sm.class} />
-              </Button>
-              <span className="text-xs font-medium px-2">
-                {selectedPhotoCount}件
-              </span>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={onCopySelected}
-                disabled={!onCopySelected}
-                title={t('common.contextMenu.copyPhotoData')}
-              >
-                <Copy className={ICON_SIZE.sm.class} />
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={onOpenSettings}
-                aria-label={t('common.settings')}
-                title={t('common.settings')}
-              >
-                <Settings className={ICON_SIZE.sm.class} />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={() => void handleRefresh()}
-                disabled={loadingState?.isRefreshing ?? isSyncing}
-                title={t('common.refresh')}
-              >
-                <RefreshCw
-                  className={`${ICON_SIZE.sm.class} ${
-                    loadingState?.isRefreshing ? 'animate-spin' : ''
-                  }`}
-                />
-              </Button>
-            </>
-          ))}
-      </div>
+      {showGalleryControls && isMultiSelectMode ? (
+        <div className="window-no-drag -ml-2.5 flex min-w-0 flex-1 items-center gap-1">
+          <ToolbarButton label={t('common.close')} onClick={onClearSelection}>
+            <X />
+          </ToolbarButton>
+          <span className="px-1.5 text-base font-semibold tabular-nums">
+            {t('gallery.selectedCount').replace(
+              '{count}',
+              String(selectedPhotoCount),
+            )}
+          </span>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="ml-2 h-8"
+            onClick={onCopySelected}
+            disabled={!onCopySelected || selectedPhotoCount === 0}
+          >
+            <Copy aria-hidden className="size-4" />
+            {t('common.copy')}
+          </Button>
+        </div>
+      ) : (
+        <h1 className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight tabular-nums">
+          {title}
+        </h1>
+      )}
 
-      {/* 中央: 検索バー */}
       {showGalleryControls && setSearchQuery && (
-        <div
-          className="flex-1 min-w-0 max-w-md mx-4"
-          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-        >
+        <div className="window-no-drag w-64 min-w-32 shrink">
           <SearchCombobox searchQuery={searchQuery} onSearch={setSearchQuery} />
         </div>
       )}
 
-      {/* 右側: ウィンドウ操作ボタン */}
-      <div
-        className="flex items-center gap-1 flex-shrink-0"
-        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-      >
-        {updateDownloaded && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => quitAndInstall.mutate()}
-            className="hover:bg-success/15 text-success/70 hover:text-success"
-            title={t('settings.info.update.installUpdate')}
+      <div className="window-no-drag flex shrink-0 items-center gap-0.5">
+        {updateAction && (
+          <ToolbarButton
+            label={updateAction.label}
+            onClick={updateAction.run}
+            className="text-success hover:text-success"
           >
-            <Download className={ICON_SIZE.sm.class} />
-          </Button>
+            <Download />
+          </ToolbarButton>
         )}
-        {manualUpdateVersion && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => openUrl.mutate(RELEASES_LATEST_URL)}
-            className="hover:bg-success/15 text-success/70 hover:text-success"
-            title={t('settings.info.update.availableOpenDownloadPage').replace(
-              '{version}',
-              manualUpdateVersion,
-            )}
+        {showGalleryControls && (
+          <>
+            <ToolbarButton
+              label={t('common.refresh')}
+              onClick={() => void handleRefresh()}
+              disabled={isRefreshing}
+            >
+              <RefreshCw
+                className={
+                  isRefreshing ? 'animate-spin motion-reduce:animate-none' : ''
+                }
+              />
+            </ToolbarButton>
+            <ToolbarButton
+              label={t('common.settings')}
+              onClick={() => onOpenSettings?.()}
+            >
+              <Settings />
+            </ToolbarButton>
+          </>
+        )}
+        <div className="ml-3 flex items-center gap-0.5">
+          <ToolbarButton label={t('window.minimize')} onClick={handleMinimize}>
+            <Minus />
+          </ToolbarButton>
+          <ToolbarButton label={t('window.maximize')} onClick={handleMaximize}>
+            <Square className="scale-85" />
+          </ToolbarButton>
+          <ToolbarButton
+            label={t('common.close')}
+            onClick={handleClose}
+            className="hover:bg-destructive hover:text-destructive-foreground"
           >
-            <Download className={ICON_SIZE.sm.class} />
-          </Button>
-        )}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={handleMinimize}
-          className="hover:bg-accent text-muted-foreground hover:text-foreground"
-        >
-          <Minus className={ICON_SIZE.sm.class} />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={handleMaximize}
-          className="hover:bg-accent text-muted-foreground hover:text-foreground"
-        >
-          <Square className={ICON_SIZE.sm.class} />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={handleClose}
-          className="hover:bg-destructive/80 text-muted-foreground hover:text-white"
-        >
-          <X className={ICON_SIZE.sm.class} />
-        </Button>
+            <X />
+          </ToolbarButton>
+        </div>
       </div>
     </div>
   );
 };
+
+/** 操作バーのアイコンだけのボタン。名前は読み上げとツールチップで伝える。 */
+const ToolbarButton = ({
+  label,
+  className,
+  children,
+  ...props
+}: { label: string } & React.ComponentProps<typeof Button>) => (
+  <Button
+    variant="ghost"
+    size="icon-sm"
+    aria-label={label}
+    title={label}
+    className={cn('text-muted-foreground [&>svg]:size-4', className)}
+    {...props}
+  >
+    {children}
+  </Button>
+);

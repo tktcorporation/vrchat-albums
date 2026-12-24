@@ -1,11 +1,14 @@
+import { CircleAlert } from 'lucide-react';
 import { memo, type ReactNode } from 'react';
 import { match } from 'ts-pattern';
 
+import { Button } from '@/components/ui/button';
 import { Toaster } from '@/components/ui/toaster';
 import { trpcReact } from '@/trpc';
 import { TrpcWrapper } from '@/trpcWrapper';
 
 import { AppHeader } from './components/AppHeader';
+import { CenteredMessage } from './components/CenteredMessage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import PhotoGallery from './components/PhotoGallery';
 import PathSettings from './components/settings/PathSettings';
@@ -99,23 +102,14 @@ const TermsUnavailableScreen = ({
   const { t } = useI18n();
   return (
     <HeaderOnlyScreen>
-      <div className="flex items-center justify-center flex-1">
-        <div className="text-center p-4 max-w-md mx-auto">
-          <h2 className="text-xl font-semibold text-destructive">
-            {t('terms.loadFailed')}
-          </h2>
-          <p className="mt-2 text-muted-foreground">
-            {parseErrorFromTRPC(error).userMessage}
-          </p>
-          <button
-            type="button"
-            onClick={onRetry}
-            className="mt-4 px-4 py-2 bg-primary text-primary-foreground rounded hover:bg-primary/90 transition-colors"
-          >
-            {t('terms.retry')}
-          </button>
-        </div>
-      </div>
+      <CenteredMessage
+        icon={<CircleAlert aria-hidden />}
+        tone="alert"
+        title={t('terms.loadFailed')}
+        hint={parseErrorFromTRPC(error).userMessage}
+      >
+        <Button onClick={onRetry}>{t('terms.retry')}</Button>
+      </CenteredMessage>
     </HeaderOnlyScreen>
   );
 };
@@ -178,6 +172,7 @@ function getToastVariant(
  * 構造化エラー情報に基づいて適切なトーストvariantを選択する。
  */
 const ToasterWrapper = () => {
+  const { t } = useI18n();
   const { toast } = useToast();
   trpcReact.subscribeToast.useSubscription(undefined, {
     onData: (content: unknown) => {
@@ -196,14 +191,11 @@ const ToasterWrapper = () => {
               description:
                 structuredMessage.errorInfo?.userMessage ??
                 structuredMessage.message,
-              title: (() => {
-                if (variant === 'destructive') {
-                  return 'エラー';
-                }
-                if (variant === 'warning') {
-                  return '警告';
-                }
-              })(),
+              title: match(variant)
+                .with('destructive', () => t('common.toast.error'))
+                .with('warning', () => t('common.toast.warning'))
+                .with('default', (): undefined => undefined)
+                .exhaustive(),
             });
           },
         )
@@ -219,7 +211,7 @@ const ToasterWrapper = () => {
             toast({
               variant: isUnexpectedError ? 'destructive' : 'default',
               description: message,
-              title: isUnexpectedError ? 'エラー' : undefined,
+              title: isUnexpectedError ? t('common.toast.error') : undefined,
             });
           },
         )
@@ -246,7 +238,7 @@ const SetupScreen = ({ onContinue }: { onContinue: () => void }) => (
       data-setup-screen
       className="flex-1 min-h-0 overflow-y-auto flex flex-col"
     >
-      <div className="my-auto w-full max-w-2xl mx-auto p-6">
+      <div className="mx-auto my-auto w-full max-w-xl p-8 font-visit">
         <PathSettings showRefreshAll={false} onContinue={onContinue} />
       </div>
     </div>
@@ -265,57 +257,25 @@ const InitFailedScreen = memo(
 
     return (
       <HeaderOnlyScreen>
-        <div className="flex items-center justify-center flex-1">
-          <div className="text-center p-4 max-w-md mx-auto">
-            <h2 className="text-xl font-semibold text-red-600 dark:text-red-400">
-              {match(kind)
-                .with('permission', () => 'アクセス許可エラー')
-                .with('database', () => 'データベースエラー')
-                .with('network', () => 'ネットワークエラー')
-                .with('generic', () => 'アプリケーションエラー')
-                .exhaustive()}
-            </h2>
-            <p className="mt-2 text-gray-600 dark:text-gray-400">
-              {match(kind)
-                .with(
-                  'permission',
-                  () => 'ファイルやフォルダへのアクセス許可が必要です。',
-                )
-                .with('database', () => 'データベースに接続できませんでした。')
-                .with('network', () => 'ネットワーク接続を確認してください。')
-                .with('generic', () => (
-                  <>
-                    予期せぬエラーが発生しました。
-                    <br />
-                    <a
-                      href="https://github.com/tktcorporation/vrchat-albums/issues/new"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline text-foreground hover:text-primary"
-                    >
-                      {t('common.reportBug')}
-                    </a>
-                  </>
-                ))
-                .exhaustive()}
-            </p>
-            <details className="mt-4 text-left" open>
-              <summary className="cursor-pointer text-sm text-gray-500">
-                エラー詳細
-              </summary>
-              <pre className="mt-2 p-2 bg-gray-100 dark:bg-gray-800 rounded text-xs overflow-auto">
-                {error.userMessage}
-              </pre>
-            </details>
-            <button
-              type="button"
-              onClick={onRetry}
-              className="mt-4 px-4 py-2 bg-primary text-primary-foreground rounded hover:bg-primary/90 transition-colors"
-            >
-              再試行
-            </button>
-          </div>
-        </div>
+        <CenteredMessage
+          icon={<CircleAlert aria-hidden />}
+          tone="alert"
+          title={t(`initError.${kind}`)}
+          hint={error.userMessage}
+        >
+          <Button onClick={onRetry}>{t('initError.retry')}</Button>
+          {kind === 'generic' && (
+            <Button asChild variant="secondary">
+              <a
+                href="https://github.com/tktcorporation/vrchat-albums/issues/new"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {t('common.reportBug')}
+              </a>
+            </Button>
+          )}
+        </CenteredMessage>
       </HeaderOnlyScreen>
     );
   },

@@ -1,4 +1,4 @@
-import { RefreshCw, Trash } from 'lucide-react';
+import { Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { memo, useEffect, useState } from 'react';
 import { match } from 'ts-pattern';
 
@@ -7,12 +7,16 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { trpcReact } from '@/trpc';
 
-import { TEXT_COLOR, TYPOGRAPHY } from '../../constants/ui';
 import { useInitProgress } from '../../hooks/useInitProgress';
 import { LOG_SYNC_MODE, useLogSync } from '../../hooks/useLogSync';
 import { useVRChatPhotoExtraDirList } from '../../hooks/useVRChatPhotoExtraDirList';
 import { useI18n } from '../../i18n/store';
-import { SettingsField, SettingsPathInput, SettingsSection } from './common';
+import {
+  SettingsField,
+  SettingsGroup,
+  SettingsItem,
+  SettingsPathInput,
+} from './common';
 
 interface PathSettingsProps {
   showRefreshAll: boolean;
@@ -198,161 +202,145 @@ const PathSettingsComponent = memo((props: PathSettingsProps) => {
     .exhaustive();
 
   return (
-    <SettingsSection
-      title={onContinue ? t('settings.paths.setup') : t('settings.paths.title')}
-      description={t('settings.paths.description')}
-    >
-      <div className="space-y-6">
-        {/* 写真ディレクトリ */}
-        <SettingsPathInput
-          label={t('settings.paths.photoDirectory')}
-          value={photoInputValue}
-          onChange={handlePhotoInputChange}
-          onBrowse={() => void handleBrowsePhotoDirectory()}
-          onRevert={() => handlePhotoInputChange(photoDir?.value ?? '')}
-          revertLabel={t('settings.paths.revert')}
-          onSave={() => void handlePhotoPathSave()}
-          isManuallyChanged={isPhotoPathManuallyChanged}
-          disabled={busy}
-          error={photoError ? t('settings.paths.invalid') : null}
-          placeholder="/path/to/photos"
-          browseLabel={`${t('settings.paths.browse')}-${t('settings.paths.photoDirectory')}`}
-          saveLabel={`${t('common.submit')}-${t('settings.paths.photoDirectory')}`}
-        />
+    <div className="space-y-7">
+      {onContinue && (
+        <h2 className="text-2xl font-bold tracking-tight">
+          {t('settings.paths.setup')}
+        </h2>
+      )}
+      <SettingsPathInput
+        label={t('settings.paths.photoDirectory')}
+        value={photoInputValue}
+        onChange={handlePhotoInputChange}
+        onBrowse={() => void handleBrowsePhotoDirectory()}
+        onRevert={() => handlePhotoInputChange(photoDir?.value ?? '')}
+        revertLabel={t('settings.paths.revert')}
+        onSave={() => void handlePhotoPathSave()}
+        isManuallyChanged={isPhotoPathManuallyChanged}
+        disabled={busy}
+        error={photoError ? t('settings.paths.invalid') : null}
+        placeholder="/path/to/photos"
+        browseLabel={`${t('settings.paths.browse')}-${t('settings.paths.photoDirectory')}`}
+        saveLabel={`${t('common.submit')}-${t('settings.paths.photoDirectory')}`}
+      />
 
-        {/* ログファイル */}
-        <SettingsPathInput
-          label={t('settings.paths.logFile')}
-          value={logInputValue}
-          onChange={handleLogInputChange}
-          onBrowse={() => void handleBrowseLogFile()}
-          onRevert={() => handleLogInputChange(logFilesDir?.path ?? '')}
-          revertLabel={t('settings.paths.revert')}
-          onSave={() => void handleLogPathSave()}
-          isManuallyChanged={isLogPathManuallyChanged}
-          disabled={busy}
-          error={
-            logError
-              ? t('settings.paths.invalid')
-              : isLogPathManuallyChanged
-                ? null
-                : logValidationErrorMessage
-          }
-          placeholder={t('settings.paths.logExample')}
-          browseLabel={`${t('settings.paths.browse')}-${t('settings.paths.logFile')}`}
-          saveLabel={`${t('common.submit')}-${t('settings.paths.logFile')}`}
-        />
-
-        <details>
-          <summary className="cursor-pointer text-sm text-muted-foreground hover:text-foreground">
-            {t('settings.paths.optional')}
-          </summary>
-          <div className="mt-3">
-            {/* 追加フォルダ */}
-            <SettingsField label={t('settings.paths.extraDirectoriesLabel')}>
-              <div className="flex flex-col gap-2">
-                {extraDirs.map((dir: string, index: number) => (
-                  <div key={`extra-dir-${dir}`} className="flex gap-2">
-                    <Input
-                      type="text"
-                      value={dir}
-                      readOnly
-                      className="flex-1"
-                    />
-                    <Button
-                      type="button"
-                      onClick={() => handleRemoveExtraDirectory(index)}
-                      aria-label={t('settings.paths.removeExtraDirectory')}
-                      variant="ghost"
-                      size="sm"
-                    >
-                      <Trash className="h-4 w-4" />
-                    </Button>
-                  </div>
-                ))}
-                <Button
-                  type="button"
-                  onClick={() => void handleBrowseExtraDirectory()}
-                  aria-label={t('settings.paths.addExtraDirectory')}
-                  variant="ghost"
-                  size="sm"
-                  className="w-full justify-start text-muted-foreground hover:text-foreground"
-                >
-                  {t('settings.paths.addExtraDirectoryButton')}
-                </Button>
-              </div>
-            </SettingsField>
-          </div>
-        </details>
-        {onContinue && (
-          <div className="flex justify-end">
-            <Button
-              onClick={onContinue}
-              disabled={
-                busy || isPhotoPathManuallyChanged || isLogPathManuallyChanged
-              }
-            >
-              {t('settings.paths.continue')}
-            </Button>
-          </div>
-        )}
-        {/* インデックス再構築: 大きな縦余白と説明文で区切る */}
-        {showRefreshAll && (
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-2">
-              <span
-                className={cn(TYPOGRAPHY.body.emphasis, TEXT_COLOR.secondary)}
-              >
-                {t('settings.paths.refreshIndexLabel')}
-              </span>
-              <p
-                className={cn(
-                  TYPOGRAPHY.body.small,
-                  TEXT_COLOR.secondary,
-                  'leading-relaxed',
-                )}
-              >
-                設定したVRChatのログファイルから、過去のワールド訪問履歴を含む全てのインデックスを再構築します。
-                初回設定時や、インデックスの不整合が発生した場合に使用してください。
-              </p>
-            </div>
-            {isRefreshing && (
-              <div className="flex flex-col gap-2">
-                <div className="h-1 bg-foreground/5 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-primary transition-all duration-300 ease-out rounded-full"
-                    style={{
-                      width: `${Math.max(overallProgress, 5)}%`,
-                    }}
-                  />
-                </div>
-                <p
-                  className={`${TYPOGRAPHY.caption.default} ${TEXT_COLOR.secondary}`}
-                >
-                  {progressMessage || t('pullToRefresh.refreshing')}
-                  {progressDetails &&
-                    ` (${progressDetails.current}/${progressDetails.total})`}
-                </p>
-              </div>
-            )}
-            <div className="flex justify-start">
+      <SettingsPathInput
+        label={t('settings.paths.logFile')}
+        value={logInputValue}
+        onChange={handleLogInputChange}
+        onBrowse={() => void handleBrowseLogFile()}
+        onRevert={() => handleLogInputChange(logFilesDir?.path ?? '')}
+        revertLabel={t('settings.paths.revert')}
+        onSave={() => void handleLogPathSave()}
+        isManuallyChanged={isLogPathManuallyChanged}
+        disabled={busy}
+        error={
+          logError
+            ? t('settings.paths.invalid')
+            : isLogPathManuallyChanged
+              ? null
+              : logValidationErrorMessage
+        }
+        placeholder={t('settings.paths.logExample')}
+        browseLabel={`${t('settings.paths.browse')}-${t('settings.paths.logFile')}`}
+        saveLabel={`${t('common.submit')}-${t('settings.paths.logFile')}`}
+      />
+      <SettingsField label={t('settings.paths.extraDirectoriesLabel')}>
+        <div className="flex flex-col items-start gap-2">
+          {extraDirs.map((dir: string, index: number) => (
+            <div key={dir} className="flex w-full gap-2">
+              <Input type="text" value={dir} readOnly className="flex-1" />
               <Button
-                variant="outline"
-                size="sm"
-                onClick={() => void handleRefreshAll()}
-                disabled={isRefreshing}
-                aria-label={t('common.refresh')}
+                type="button"
+                onClick={() => handleRemoveExtraDirectory(index)}
+                aria-label={t('settings.paths.removeExtraDirectory')}
+                title={t('settings.paths.removeExtraDirectory')}
+                variant="secondary"
+                size="icon"
+                className="rounded-control"
               >
-                <RefreshCw
-                  className={`h-4 w-4 mr-2 ${isRefreshing ? 'animate-spin' : ''}`}
-                />
-                {t('common.refresh')}
+                <Trash2 aria-hidden className="size-4" />
               </Button>
             </div>
-          </div>
-        )}
-      </div>
-    </SettingsSection>
+          ))}
+          <Button
+            type="button"
+            onClick={() => void handleBrowseExtraDirectory()}
+            aria-label={t('settings.paths.addExtraDirectory')}
+            variant="secondary"
+            size="sm"
+          >
+            <Plus aria-hidden className="size-4" />
+            {t('settings.paths.addExtraDirectoryButton')}
+          </Button>
+        </div>
+      </SettingsField>
+
+      {onContinue && (
+        <div className="flex justify-end pt-2">
+          <Button
+            onClick={onContinue}
+            disabled={
+              busy || isPhotoPathManuallyChanged || isLogPathManuallyChanged
+            }
+          >
+            {t('settings.paths.continue')}
+          </Button>
+        </div>
+      )}
+
+      {showRefreshAll && (
+        <SettingsGroup>
+          <SettingsItem
+            label={t('settings.paths.rebuild')}
+            description={
+              isRefreshing
+                ? [
+                    progressMessage || t('pullToRefresh.refreshing'),
+                    progressDetails &&
+                      `${progressDetails.current} / ${progressDetails.total}`,
+                  ]
+                    .filter(Boolean)
+                    .join('  ')
+                : t('settings.paths.rebuildDescription')
+            }
+          >
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void handleRefreshAll()}
+              disabled={isRefreshing}
+            >
+              <RefreshCw
+                aria-hidden
+                className={cn(
+                  'size-4',
+                  isRefreshing && 'animate-spin motion-reduce:animate-none',
+                )}
+              />
+              {t('settings.paths.rebuildAction')}
+            </Button>
+          </SettingsItem>
+          {isRefreshing && (
+            <div className="px-4 py-3">
+              <div
+                role="progressbar"
+                aria-label={t('settings.paths.rebuild')}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={overallProgress}
+                className="h-1 overflow-hidden rounded-full bg-foreground/8"
+              >
+                <div
+                  className="h-full rounded-full bg-primary transition-[width] duration-300 ease-out"
+                  style={{ width: `${Math.max(overallProgress, 5)}%` }}
+                />
+              </div>
+            </div>
+          )}
+        </SettingsGroup>
+      )}
+    </div>
   );
 });
 

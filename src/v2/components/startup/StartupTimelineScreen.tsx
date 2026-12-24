@@ -4,7 +4,6 @@ import { match, P } from 'ts-pattern';
 import { cn } from '@/components/lib/utils';
 
 import type { RunStage } from '../../../../electron/module/initProgress/schema';
-import { TEXT_COLOR, TYPOGRAPHY } from '../../constants/ui';
 import { useCountUp } from '../../hooks/useCountUp';
 import type {
   InitLaunch,
@@ -218,7 +217,7 @@ export const StartupTimelineScreen = ({
                     y={g.labelY}
                     textAnchor="middle"
                     dominantBaseline="central"
-                    className={cn('fill-current', TYPOGRAPHY.caption.figure)}
+                    className="fill-current text-[11px] leading-none tabular-nums text-muted-foreground"
                     aria-hidden="true"
                   >
                     {ring.year}
@@ -256,11 +255,7 @@ export const StartupTimelineScreen = ({
               y={highlightMonth === null ? RING_CENTER : RING_CENTER - 8}
               textAnchor="middle"
               dominantBaseline="central"
-              className={cn(
-                'fill-current',
-                TYPOGRAPHY.display.numeral,
-                TEXT_COLOR.primary,
-              )}
+              className="fill-current text-6xl font-light leading-none tracking-tight tabular-nums text-foreground"
               data-testid="startup-center-year"
             >
               {centerYear}
@@ -271,11 +266,7 @@ export const StartupTimelineScreen = ({
                 y={RING_CENTER + 34}
                 textAnchor="middle"
                 dominantBaseline="central"
-                className={cn(
-                  'fill-current',
-                  TYPOGRAPHY.body.primary,
-                  TEXT_COLOR.secondary,
-                )}
+                className="fill-current text-sm leading-normal text-muted-foreground"
                 data-testid="startup-center-month"
               >
                 {formatMonthName(highlightMonth, language)}
@@ -286,7 +277,7 @@ export const StartupTimelineScreen = ({
 
         <div className="mx-auto flex w-full max-w-sm flex-col justify-center gap-6 min-[720px]:mx-0">
           <h1
-            className={cn(TYPOGRAPHY.heading.primary, TEXT_COLOR.primary)}
+            className="text-xl font-semibold leading-snug text-foreground"
             data-testid="startup-headline"
           >
             {t(`initProgress.timeline.headline.${variant}`)}
@@ -298,7 +289,7 @@ export const StartupTimelineScreen = ({
             <span
               role="status"
               aria-live="polite"
-              className={cn(TYPOGRAPHY.body.primary, TEXT_COLOR.primary)}
+              className="text-sm leading-normal text-foreground"
               data-testid="progress-message"
             >
               {phaseLabel}
@@ -342,11 +333,7 @@ export const StartupTimelineScreen = ({
                 )}
               </div>
               <span
-                className={cn(
-                  'w-10 tabular-nums',
-                  TYPOGRAPHY.body.primary,
-                  TEXT_COLOR.secondary,
-                )}
+                className="w-10 tabular-nums text-sm leading-normal text-muted-foreground"
                 data-testid="progress-percent"
               >
                 {`${shownProgress}%`}
@@ -356,8 +343,8 @@ export const StartupTimelineScreen = ({
               className={cn(
                 // 区切りの空白を詰めずに表示する（文言側で項目の間を空白で区切っている）
                 'min-h-[1lh] whitespace-pre tabular-nums',
-                TYPOGRAPHY.body.primary,
-                TEXT_COLOR.secondary,
+                'text-sm leading-normal',
+                'text-muted-foreground',
               )}
               data-testid="progress-detail"
             >
@@ -366,11 +353,7 @@ export const StartupTimelineScreen = ({
           </div>
 
           <p
-            className={cn(
-              'min-h-[1lh] whitespace-pre tabular-nums',
-              TYPOGRAPHY.body.secondary,
-              TEXT_COLOR.secondary,
-            )}
+            className="min-h-[1lh] whitespace-pre tabular-nums text-sm leading-relaxed text-muted-foreground"
             data-testid="startup-summary"
           >
             {summary}

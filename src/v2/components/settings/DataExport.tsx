@@ -1,3 +1,4 @@
+import { FolderOpen } from 'lucide-react';
 import { memo, useEffect, useState } from 'react';
 
 import { SegmentedControl } from '@/components/ui/segmented-control';
@@ -5,18 +6,15 @@ import { trpcClient, trpcReact } from '@/trpc';
 
 import { Button } from '../../../components/ui/button';
 import { Input } from '../../../components/ui/input';
-import { Label } from '../../../components/ui/label';
-import { SPACING, TEXT_COLOR, TYPOGRAPHY } from '../../constants/ui';
 import { useToast } from '../../hooks/use-toast';
-import { SettingsInfoBox, SettingsSection } from './common';
+import { useI18n } from '../../i18n/store';
+import { SettingsGroup, SettingsItem, SettingsSection } from './common';
 
 type PeriodPreset = 'all' | 'recent3months' | 'custom';
 
-/**
- * ログデータのエクスポート機能を提供するコンポーネント
- * SettingsModal内のデータエクスポートタブから利用される
- */
+/** 訪問の記録をファイルへ書き出す。 */
 const DataExport = memo(() => {
+  const { t } = useI18n();
   const { toast } = useToast();
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -54,14 +52,16 @@ const DataExport = memo(() => {
     trpcReact.vrchatLog.exportLogStoreData.useMutation({
       onSuccess: (result) => {
         toast({
-          title: 'エクスポート完了',
-          description: `${result.exportedFiles.length}ファイル、${result.totalLogLines}行をエクスポートしました`,
+          title: t('settings.export.done'),
+          description: t('settings.export.doneDetail')
+            .replace('{files}', result.exportedFiles.length.toLocaleString())
+            .replace('{lines}', result.totalLogLines.toLocaleString()),
           duration: 5000,
         });
       },
       onError: (error) => {
         toast({
-          title: 'エクスポートエラー',
+          title: t('settings.export.failed'),
           description: error.message,
           variant: 'destructive',
           duration: 5000,
@@ -70,15 +70,8 @@ const DataExport = memo(() => {
     });
 
   const handleExport = () => {
-    // カスタム期間の場合は日付チェック
     if (selectedPreset === 'custom') {
       if (!startDate || !endDate) {
-        toast({
-          title: '入力エラー',
-          description:
-            '期間指定を選択した場合は開始日と終了日を指定してください',
-          variant: 'destructive',
-        });
         return;
       }
 
@@ -90,8 +83,7 @@ const DataExport = memo(() => {
 
       if (start >= end) {
         toast({
-          title: '入力エラー',
-          description: '開始日は終了日より前の日付を指定してください',
+          title: t('settings.export.invalidPeriod'),
           variant: 'destructive',
         });
         return;
@@ -131,100 +123,68 @@ const DataExport = memo(() => {
   };
 
   const periodPresets = [
-    { value: 'all' as const, label: '全期間' },
-    { value: 'recent3months' as const, label: '過去3ヶ月' },
-    { value: 'custom' as const, label: 'カスタム期間' },
+    { value: 'all' as const, label: t('settings.export.periodAll') },
+    { value: 'recent3months' as const, label: t('settings.export.period3m') },
+    { value: 'custom' as const, label: t('settings.export.periodCustom') },
   ];
 
   return (
-    <SettingsSection
-      title="ログデータエクスポート"
-      description="データベースからlogStore形式でログデータをエクスポートします"
-    >
-      {/* 期間設定 */}
-      <div className={SPACING.stack.default}>
-        <Label
-          className={`${TYPOGRAPHY.body.emphasis} ${TEXT_COLOR.secondary}`}
-        >
-          エクスポート期間
-        </Label>
-
-        {/* プリセット選択 */}
-        <SegmentedControl
-          label="エクスポート期間"
-          value={selectedPreset}
-          options={periodPresets}
-          onValueChange={handlePresetSelect}
-        />
-
-        {/* カスタム期間入力 */}
+    <SettingsSection title={t('settings.export.title')}>
+      <SettingsGroup>
+        <SettingsItem label={t('settings.export.period')}>
+          <SegmentedControl
+            label={t('settings.export.period')}
+            value={selectedPreset}
+            options={periodPresets}
+            onValueChange={handlePresetSelect}
+          />
+        </SettingsItem>
         {selectedPreset === 'custom' && (
-          <div className="grid grid-cols-2 gap-3 pt-2">
-            <div className={SPACING.stack.tight}>
-              <Label
-                htmlFor="startDate"
-                className={`${TYPOGRAPHY.body.small} ${TEXT_COLOR.secondary}`}
-              >
-                開始日
-              </Label>
-              <Input
-                id="startDate"
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-              />
-            </div>
-            <div className={SPACING.stack.tight}>
-              <Label
-                htmlFor="endDate"
-                className={`${TYPOGRAPHY.body.small} ${TEXT_COLOR.secondary}`}
-              >
-                終了日
-              </Label>
-              <Input
-                id="endDate"
-                type="date"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-              />
-            </div>
+          <div className="flex items-center justify-end gap-2 px-4 py-3">
+            <Input
+              type="date"
+              aria-label={t('settings.export.startDate')}
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              className="w-40"
+            />
+            <span aria-hidden className="text-muted-foreground">
+              –
+            </span>
+            <Input
+              type="date"
+              aria-label={t('settings.export.endDate')}
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              className="w-40"
+            />
           </div>
         )}
-      </div>
-
-      {/* 出力パス設定 */}
-      <div className={SPACING.stack.tight}>
-        <Label
-          htmlFor="outputPath"
-          className={`${TYPOGRAPHY.body.emphasis} ${TEXT_COLOR.secondary}`}
-        >
-          出力先ディレクトリ（オプション）
-        </Label>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2 py-2.5 pr-2.5 pl-4">
+          <label htmlFor="outputPath" className="mr-4 shrink-0 text-sm">
+            {t('settings.export.destination')}
+          </label>
           <Input
             id="outputPath"
             type="text"
             value={outputPath}
             onChange={(e) => setOutputPath(e.target.value)}
-            placeholder="デフォルトはダウンロードフォルダ内のlogStoreディレクトリ"
-            className="flex-1"
+            className="min-w-0 flex-1"
           />
           <Button
             type="button"
-            variant="ghost"
+            variant="secondary"
+            size="icon"
+            className="rounded-control"
+            aria-label={t('settings.paths.browse')}
+            title={t('settings.paths.browse')}
             onClick={() => void selectOutputDir()}
-            className="flex-shrink-0"
           >
-            参照
+            <FolderOpen aria-hidden className="size-4" />
           </Button>
         </div>
-        <p className={`${TYPOGRAPHY.body.small} ${TEXT_COLOR.muted}`}>
-          出力先を変更しない場合、ダウンロードフォルダ内のlogStoreディレクトリに出力されます
-        </p>
-      </div>
-
-      {/* エクスポート: ラベルのみの自然な幅のプライマリアクション */}
-      <div className="flex">
+      </SettingsGroup>
+      <div className="flex justify-end pt-1">
         <Button
           onClick={handleExport}
           disabled={
@@ -232,19 +192,11 @@ const DataExport = memo(() => {
             (selectedPreset === 'custom' && (!startDate || !endDate))
           }
         >
-          {isExporting ? 'エクスポート中...' : 'エクスポート開始'}
+          {isExporting
+            ? t('settings.export.running')
+            : t('settings.export.run')}
         </Button>
       </div>
-
-      {/* 説明 */}
-      <SettingsInfoBox title="エクスポート形式について" variant="info">
-        <ul className="space-y-1">
-          <li>・データベースからlogStore形式でエクスポートします</li>
-          <li>・月別にファイルが分割されます（例: logStore-2023-10.txt）</li>
-          <li>・ワールド参加、プレイヤー参加/退出ログが含まれます</li>
-          <li>・時系列順でソートされた形式で出力されます</li>
-        </ul>
-      </SettingsInfoBox>
     </SettingsSection>
   );
 });

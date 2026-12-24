@@ -91,7 +91,7 @@ export interface PhotoFullyLoaded extends PhotoBase {
  *   .with({ loadingState: 'loaded' }, (p) => {
  *     // p.photoPath.value はファイルパス（直接 img src には使えない）
  *     // サムネイルは useThumbnail(p.photoPath.value) で取得
- *     return <PhotoCard photo={p} />;
+ *     return <PhotoTile photo={p} />;
  *   })
  *   .with({ loadingState: 'metadata' }, () => <Skeleton />)
  *   .exhaustive();

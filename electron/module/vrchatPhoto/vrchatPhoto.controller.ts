@@ -1,6 +1,7 @@
 import { Cause, Effect, Exit, Option, Result } from 'effect';
 import z from 'zod';
 
+import { THUMBNAIL_WIDTH } from '../../constants/thumbnail';
 import { canReadDirectory } from '../../lib/canReadDirectory';
 import { logger } from './../../lib/logger';
 import { eventEmitter, procedure, router as trpcRouter } from './../../trpc';
@@ -28,6 +29,31 @@ const getVRChatLogFilePathModelList = async (query?: {
     height: photoPathModel.height,
     photoTakenAt: photoPathModel.photoTakenAt,
   }));
+};
+
+/**
+ * 写真を画面に渡せる形（data URL）で読む。
+ * ファイルが無いなど想定内の失敗は `error` に入れて返し、画面側で代わりの表示を選べるようにする。
+ */
+const readPhotoAsDataUrl = async (params: {
+  photoPath: string;
+  width?: number;
+}): Promise<{ data: string | null; error: string | null }> => {
+  const exit = await Effect.runPromiseExit(
+    vrchatPhotoService.getVRChatPhotoItemData(params),
+  );
+  if (Exit.isSuccess(exit)) {
+    return { data: exit.value, error: null };
+  }
+  const failure = Cause.findErrorOption(exit.cause);
+  if (Option.isSome(failure)) {
+    return { data: null, error: failure.value };
+  }
+  const defect = Result.getSuccess(Cause.findDefect(exit.cause));
+  if (Option.isSome(defect)) {
+    throw defect.value;
+  }
+  return { data: null, error: 'unknown_error' };
 };
 
 const setVRChatPhotoDirPathByDialog = async (): Promise<'ok' | 'canceled'> => {
@@ -63,7 +89,9 @@ export const vrchatPhotoRouter = () =>
     setVRChatPhotoDirPathDirectly: procedure
       .input(z.string().min(1, 'パスを入力してください'))
       .mutation(async ({ input: photoPath }) => {
-        if (!(await canReadDirectory(photoPath))) return false;
+        if (!(await canReadDirectory(photoPath))) {
+          return false;
+        }
         vrchatPhotoService.setVRChatPhotoDirPathToSettingStore(
           VRChatPhotoDirPathSchema.parse(photoPath),
         );
@@ -85,36 +113,16 @@ export const vrchatPhotoRouter = () =>
       .query(async (ctx) => {
         return getVRChatLogFilePathModelList(ctx.input);
       }),
-    getVRChatPhotoItemData: procedure.input(z.string()).query(async (ctx) => {
-      const exit = await Effect.runPromiseExit(
-        vrchatPhotoService.getVRChatPhotoItemData({
-          photoPath: ctx.input,
-          width: 256,
-        }),
-      );
-      if (Exit.isFailure(exit)) {
-        const failOpt = Cause.findErrorOption(exit.cause);
-        if (Option.isSome(failOpt)) {
-          return {
-            data: null,
-            error: failOpt.value,
-          };
-        }
-        // Defect: re-throw
-        const dieOpt = Result.getSuccess(Cause.findDefect(exit.cause));
-        if (Option.isSome(dieOpt)) {
-          throw dieOpt.value;
-        }
-        return {
-          data: null,
-          error: 'unknown_error',
-        };
-      }
-      return {
-        data: exit.value,
-        error: null,
-      };
-    }),
+    /** 一覧のサムネイル 1 枚 */
+    getVRChatPhotoItemData: procedure
+      .input(z.string())
+      .query((ctx) =>
+        readPhotoAsDataUrl({ photoPath: ctx.input, width: THUMBNAIL_WIDTH }),
+      ),
+    /** ビューアで見る、元の大きさの写真 1 枚 */
+    getVRChatPhotoOriginal: procedure
+      .input(z.string())
+      .query((ctx) => readPhotoAsDataUrl({ photoPath: ctx.input })),
     validateVRChatPhotoPath: procedure
       .input(z.string())
       .mutation(async (ctx) => {

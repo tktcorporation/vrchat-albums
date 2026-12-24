@@ -27,7 +27,7 @@ const mapImageGenerationError = mapToUnknownError(
  * 「同じ入力に対しては1回しか計算しない」という不変条件をライブラリ側に保証させる
  * (ADR-006: docs/adr/006-derived-data-trpc-query-not-mutation.md)。
  *
- * 呼び出し元: ShareDialog (src/v2/components/LocationGroupHeader/ShareDialog.tsx)
+ * 呼び出し元: ShareDialog (src/v2/components/Visit/ShareDialog.tsx)
  */
 export const imageGeneratorRouter = trpcRouter({
   generateSharePreview: procedure

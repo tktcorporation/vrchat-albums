@@ -104,7 +104,7 @@ const openUrlInDefaultBrowser = (
 
 /**
  * 写真ファイルを OS 標準のフォトビューアで開く関数。
- * PhotoCard の"画像で開く"操作などから利用される。
+ * 写真のメニューの「写真アプリで開く」などから利用される。
  */
 const openPhotoPathWithPhotoApp = openPathWithShell;
 

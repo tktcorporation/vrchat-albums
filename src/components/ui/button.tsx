@@ -5,21 +5,21 @@ import * as React from 'react';
 import { cn } from '../lib/utils';
 
 const buttonVariants = cva(
-  'ui-control inline-flex items-center justify-center whitespace-nowrap rounded-control font-medium enabled:active:brightness-95 disabled:pointer-events-none',
+  'ui-control transition-[color,background-color,scale] inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-control font-medium enabled:active:scale-[0.98] disabled:pointer-events-none',
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground hover:bg-primary/85',
+        default: 'bg-foreground text-background hover:bg-foreground/85',
         destructive:
           'bg-destructive text-destructive-foreground hover:bg-destructive/90',
         outline:
-          'bg-foreground/[0.06] hover:bg-foreground/10 text-foreground forced-colors:border',
-        secondary: 'bg-secondary text-secondary-foreground hover:bg-accent',
-        ghost: 'hover:bg-accent hover:text-accent-foreground',
+          'bg-surface-elevated text-foreground shadow-lift hover:bg-muted forced-colors:border',
+        secondary:
+          'bg-foreground/6 text-foreground hover:bg-foreground/10 forced-colors:border',
+        ghost: 'hover:bg-foreground/6 hover:text-foreground',
         link: 'text-foreground underline underline-offset-4 hover:text-muted-foreground',
         navigation:
-          'justify-start text-muted-foreground hover:text-foreground hover:bg-muted aria-[current=page]:bg-accent aria-[current=page]:text-foreground forced-colors:aria-[current=page]:underline',
-        glass: 'bg-muted/80 hover:bg-accent',
+          'justify-start text-muted-foreground hover:text-foreground hover:bg-foreground/5 aria-[current=page]:bg-foreground/8 aria-[current=page]:text-foreground forced-colors:aria-[current=page]:underline',
       },
       size: {
         default: 'h-control px-4',

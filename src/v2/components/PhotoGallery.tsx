@@ -10,14 +10,14 @@ import { isPhotoLoaded } from '../types/photo';
 import { useMigrationNotice } from './MigrationNotice';
 import GalleryContent from './PhotoGallery/GalleryContent';
 import { usePhotoGallery } from './PhotoGallery/usePhotoGallery';
-import SettingsModal from './settings/SettingsModal';
+import SettingsModal, { type SettingsTab } from './settings/SettingsModal';
 
 type PhotoGalleryProps = UseLoadingStateResult;
 
 export interface PhotoGalleryData {
   searchQuery: string;
   setSearchQuery: (query: string, type?: 'world' | 'player') => void;
-  onOpenSettings: () => void;
+  onOpenSettings: (tab?: SettingsTab) => void;
   selectedPhotoCount: number;
   onClearSelection: () => void;
   isMultiSelectMode: boolean;
@@ -39,7 +39,7 @@ const PhotoGallery = memo((props: PhotoGalleryProps) => {
     'world' | 'player' | undefined
   >();
   const debouncedSearchQuery = useDebounce(searchQuery, 300); // 300ms のデバウンス
-  const [showSettings, setShowSettings] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
   const { t } = useI18n();
   const { toast } = useToast();
   const { MigrationDialog } = useMigrationNotice();
@@ -50,6 +50,7 @@ const PhotoGallery = memo((props: PhotoGalleryProps) => {
     isMultiSelectMode,
     setIsMultiSelectMode,
     isLoading,
+    isLoadingPhotos,
     groupedPhotos,
   } = usePhotoGallery(debouncedSearchQuery, searchType, {
     onGroupingEnd: props.finishLoadingGrouping,
@@ -66,11 +67,10 @@ const PhotoGallery = memo((props: PhotoGalleryProps) => {
     trpcReact.electronUtil.copyMultipleImagePaths.useMutation({
       onSuccess: (_, variables) => {
         const count = variables.length;
-        const _isWindows = navigator.platform.includes('Win');
 
         if (count > 1) {
           toast({
-            title: `${count}枚の写真をコピーしました`,
+            title: t('gallery.copiedCount').replace('{count}', String(count)),
             variant: 'default',
           });
         } else {
@@ -83,7 +83,7 @@ const PhotoGallery = memo((props: PhotoGalleryProps) => {
       onError: (error) => {
         console.error('Failed to copy multiple images to clipboard:', error);
         toast({
-          title: '写真のコピーに失敗しました',
+          title: t('gallery.copyFailed'),
           variant: 'destructive',
         });
       },
@@ -123,7 +123,9 @@ const PhotoGallery = memo((props: PhotoGalleryProps) => {
       if (
         !event.defaultPrevented &&
         event.key === 'Escape' &&
-        isMultiSelectMode
+        isMultiSelectMode &&
+        // 訪問のカードが開いているときの Esc は、カードだけを閉じる。
+        !document.querySelector('[data-visit-card-open]')
       ) {
         handleClearSelection();
       }
@@ -147,7 +149,7 @@ const PhotoGallery = memo((props: PhotoGalleryProps) => {
   const galleryData: PhotoGalleryData = {
     searchQuery,
     setSearchQuery: handleSearch,
-    onOpenSettings: () => setShowSettings(true),
+    onOpenSettings: (tab = 'display') => setSettingsTab(tab),
     selectedPhotoCount: selectedPhotos.length,
     onClearSelection: handleClearSelection,
     isMultiSelectMode,
@@ -164,6 +166,7 @@ const PhotoGallery = memo((props: PhotoGalleryProps) => {
       <MigrationDialog />
       <GalleryContent
         searchPending={isLoading || searchQuery !== debouncedSearchQuery}
+        isLoadingPhotos={isLoadingPhotos}
         isLoadingGrouping={props.isLoadingGrouping}
         groupedPhotos={groupedPhotos}
         selectedPhotos={selectedPhotos}
@@ -172,7 +175,12 @@ const PhotoGallery = memo((props: PhotoGalleryProps) => {
         setIsMultiSelectMode={setIsMultiSelectMode}
         galleryData={galleryData}
       />
-      {showSettings && <SettingsModal onClose={() => setShowSettings(false)} />}
+      {settingsTab && (
+        <SettingsModal
+          initialTab={settingsTab}
+          onClose={() => setSettingsTab(null)}
+        />
+      )}
     </div>
   );
 });

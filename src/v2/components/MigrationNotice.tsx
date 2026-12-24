@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 
 import { trpcReact } from '@/trpc';
-import { useToast } from '@/v2/hooks/use-toast';
 
 import { MigrationDialog } from './MigrationDialog';
 
@@ -9,7 +8,6 @@ import { MigrationDialog } from './MigrationDialog';
  * Migration notice hook that manages migration dialog and notifications
  */
 export const useMigrationNotice = () => {
-  const { toast } = useToast();
   const [showMigrationDialog, setShowMigrationDialog] = useState(false);
   const [isInitializing, setIsInitializing] = useState(true);
 
@@ -69,11 +67,6 @@ export const useMigrationNotice = () => {
 
     // Close the dialog
     setShowMigrationDialog(false);
-
-    toast({
-      title: 'データ移行完了',
-      description: '旧アプリのデータが正常に移行されました。',
-    });
   };
 
   const handleMigrationCancel = () => {
@@ -81,11 +74,6 @@ export const useMigrationNotice = () => {
     setMigrationNoticeShown.mutate();
 
     setShowMigrationDialog(false);
-
-    toast({
-      title: 'データ移行をスキップしました',
-      duration: 5000,
-    });
   };
 
   return {

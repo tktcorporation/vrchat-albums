@@ -14,15 +14,19 @@ import {
 import { Input } from '@/components/ui/input';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Switch } from '@/components/ui/switch';
-import { VisitHeading } from '@/v2/components/LocationGroupHeader/VisitHeading';
-import { SettingsField } from '@/v2/components/settings/common/SettingsField';
-import { LAYOUT_CONSTANTS } from '@/v2/constants/layoutConstants';
+import {
+  SettingsField,
+  SettingsGroup,
+  SettingsItem,
+} from '@/v2/components/settings/common';
 import { useI18n } from '@/v2/i18n/store';
 import { setRootTheme } from '@/v2/utils/theme';
 
 const samples = ['./visit-0.webp', './visit-1.webp', './visit-2.webp'].map(
   (path) => new URL(path, import.meta.url).href,
 );
+
+const library = new URL('library.webp', import.meta.url).href;
 const tokens = [
   'background',
   'foreground',
@@ -33,6 +37,7 @@ const tokens = [
   'ring',
   'destructive',
 ];
+
 const labels = {
   ja: {
     title: 'デザインシート',
@@ -46,7 +51,7 @@ const labels = {
     active: '表示中',
     hidden: '非表示',
     theme: 'ダークモード',
-    visit: '訪問ごとの写真',
+    visit: '写真とワールドの絵',
     name: 'ワールド名',
     reset: '元に戻す',
     tokens: '色と文字',
@@ -67,7 +72,7 @@ const labels = {
     active: 'Visible',
     hidden: 'Hidden',
     theme: 'Dark mode',
-    visit: 'Photos by visit',
+    visit: 'Photos and world pictures',
     name: 'World name',
     reset: 'Reset',
     tokens: 'Color and type',
@@ -77,8 +82,14 @@ const labels = {
     pending: 'Loading',
   },
 };
+
 const initialName = '夕暮れの駅 / Sunset Station';
-const date = new Date(2025, 1, 22, 17, 36);
+/** 小さい面から大きい面へ、角丸と影を一緒に上げる。 */
+const surfaces = [
+  { name: 'lift / control', className: 'rounded-control shadow-lift' },
+  { name: 'float / panel', className: 'rounded-panel shadow-float' },
+  { name: 'dialog / dialog', className: 'rounded-dialog shadow-dialog' },
+];
 
 /** 開発用の見本。アプリの通信処理を呼ばずに表示部品と状態を確認する。 */
 function Sheet() {
@@ -119,41 +130,39 @@ function Sheet() {
           <section className="min-w-0">
             <h2 className="text-xl font-semibold">{copy.visit}</h2>
 
-            <div
-              className="mt-5 grid grid-cols-3"
-              style={{ gap: LAYOUT_CONSTANTS.GAP }}
-            >
-              {samples.map((src) => (
-                <img
-                  key={src}
-                  alt=""
-                  className="aspect-[4/3] w-full object-cover"
-                  src={src}
-                />
-              ))}
+            {/* 四角は写真、斜めの切れ目とぼけた面はワールドの絵 */}
+            <div className="mt-5 space-y-[3px]">
+              <div className="slanted-group flex h-23 overflow-hidden rounded-media">
+                {[samples[0], library].map((src, index) => (
+                  <div
+                    key={src}
+                    className="slanted relative min-w-0 flex-1 text-sm"
+                  >
+                    <img alt="" className="size-full object-cover" src={src} />
+                    <span className="photo-caption absolute inset-0 flex items-end pb-2.5 pl-4 font-semibold">
+                      {index === 0 ? name.trim() || initialName : copy.empty}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div className="flex h-44 gap-[3px]">
+                {samples.slice(1).map((src) => (
+                  <img
+                    key={src}
+                    alt=""
+                    className="aspect-[4/3] h-full rounded-media object-cover"
+                    src={src}
+                  />
+                ))}
+                <div className="world-fade min-w-0 flex-1 overflow-hidden rounded-media">
+                  <img
+                    alt=""
+                    className="size-full object-cover"
+                    src={library}
+                  />
+                </div>
+              </div>
             </div>
-
-            <VisitHeading
-              title={name.trim() || initialName}
-              date={date}
-              thumbnail={samples[0]}
-              onOpenWorld={() => preview(copy.world)}
-              onShare={() => preview(t('common.share'))}
-            >
-              {participants && (
-                <span className="truncate">Haru · Nao · Rin</span>
-              )}
-            </VisitHeading>
-            <VisitHeading
-              title={copy.empty}
-              date={new Date(2025, 1, 22, 14, 10)}
-              thumbnail={new URL('./library.webp', import.meta.url).href}
-              badges={<Badge variant="secondary">Friends+</Badge>}
-              onShare={() => preview(t('common.share'))}
-              onOpenWorld={() => preview(copy.world)}
-            >
-              <span>{t('locationHeader.noPlayerInfo')}</span>
-            </VisitHeading>
           </section>
           <section className="min-w-0 space-y-5">
             <h2 className="text-xl font-semibold">{copy.controls}</h2>
@@ -163,8 +172,11 @@ function Sheet() {
               value={disabled ? 'disabled' : invalid ? 'invalid' : 'standard'}
               onValueChange={(state) => {
                 setDisabled(state === 'disabled');
-                if (state === 'invalid') setName('');
-                else if (invalid) setName(initialName);
+                if (state === 'invalid') {
+                  setName('');
+                } else if (invalid) {
+                  setName(initialName);
+                }
               }}
             />
             <SettingsField
@@ -194,14 +206,16 @@ function Sheet() {
                 </Button>
               </div>
             </SettingsField>
-            <label className="flex items-center justify-between gap-2 text-sm">
-              {copy.participants}
-              <Switch
-                checked={participants}
-                onCheckedChange={setParticipants}
-                disabled={disabled}
-              />
-            </label>
+            <SettingsGroup>
+              <SettingsItem label={copy.participants} disabled={disabled}>
+                <Switch
+                  aria-label={copy.participants}
+                  checked={participants}
+                  onCheckedChange={setParticipants}
+                  disabled={disabled}
+                />
+              </SettingsItem>
+            </SettingsGroup>
             <div className="flex gap-2">
               <Button
                 disabled={disabled || invalid}
@@ -234,6 +248,16 @@ function Sheet() {
               </div>
             ))}
           </div>
+          <div className="flex flex-wrap gap-8 py-2">
+            {surfaces.map(({ name: label, className }) => (
+              <div
+                key={label}
+                className={`grid h-24 w-48 place-items-center bg-popover text-xs text-muted-foreground ${className}`}
+              >
+                {label}
+              </div>
+            ))}
+          </div>
           <div className="flex flex-wrap items-center gap-6">
             <span className="text-base font-medium">16　{copy.name}</span>
             <span className="text-sm">14　{copy.caption}</span>
@@ -244,9 +268,11 @@ function Sheet() {
           </div>
         </section>
         <Dialog
-          open={!!dialog}
+          open={Boolean(dialog)}
           onOpenChange={(open) => {
-            if (!open) setDialog('');
+            if (!open) {
+              setDialog('');
+            }
           }}
         >
           <DialogContent
@@ -268,5 +294,8 @@ function Sheet() {
     </main>
   );
 }
-const root = document.getElementById('root');
-if (root) createRoot(root).render(<Sheet />);
+
+const root = document.querySelector('#root');
+if (root) {
+  createRoot(root).render(<Sheet />);
+}

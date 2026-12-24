@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { trpcReact } from '@/trpc';
 
+import { THUMBNAIL_WIDTH } from '../../../electron/constants/thumbnail';
 import { logger } from '../lib/logger';
 import { logTRPCFetchError } from '../lib/trpcErrorLogger';
 
@@ -239,7 +240,7 @@ class LRUCache<K, V> {
  *
  * ## 設計意図
  * このキャッシュは**意図的に**モジュールレベルで共有されている。
- * これにより、異なるコンポーネント（PhotoCard, PhotoGallery等）間で
+ * これにより、異なるコンポーネント（PhotoTile, PhotoViewer等）間で
  * サムネイルデータを再利用し、ネットワークリクエストを削減する。
  *
  * ## Hot Reload時の動作
@@ -353,7 +354,7 @@ export function useThumbnailCache(options: UseThumbnailCacheOptions = {}) {
       try {
         const result = await utils.vrchatPhoto.getBatchThumbnails.fetch({
           photoPaths: batchToFetch,
-          width: 256,
+          width: THUMBNAIL_WIDTH,
         });
 
         // 成功したサムネイルをキャッシュに保存 + イベント通知
@@ -477,8 +478,8 @@ export function useThumbnailCache(options: UseThumbnailCacheOptions = {}) {
  */
 export function useThumbnail(photoPath: string, enabled = true) {
   const { getThumbnail, prefetchThumbnails } = useThumbnailCache();
-  const [thumbnail, setThumbnailState] = useState<string | undefined>(() =>
-    getThumbnail(photoPath),
+  const [loaded, setLoaded] = useState<{ path: string; data: string } | null>(
+    null,
   );
 
   // キャッシュから取得を試みる
@@ -489,7 +490,7 @@ export function useThumbnail(photoPath: string, enabled = true) {
 
     const cached = getThumbnail(photoPath);
     if (cached) {
-      setThumbnailState(cached);
+      setLoaded({ path: photoPath, data: cached });
       return;
     }
 
@@ -510,8 +511,11 @@ export function useThumbnail(photoPath: string, enabled = true) {
     }
 
     // キャッシュ更新を待つ
-    return subscribeToCacheUpdate(photoPath, setThumbnailState);
+    return subscribeToCacheUpdate(photoPath, (data) =>
+      setLoaded({ path: photoPath, data }),
+    );
   }, [photoPath, enabled, getThumbnail]);
 
-  return thumbnail;
+  // 別の写真に替わった直後は、前の写真の絵を返さない。
+  return loaded?.path === photoPath ? loaded.data : getThumbnail(photoPath);
 }

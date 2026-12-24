@@ -1,4 +1,4 @@
-import { Database, Play } from 'lucide-react';
+import { Play } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 
@@ -119,10 +119,9 @@ const SqliteConsole: React.FC<SqliteConsoleProps> = ({ isOpen, onClose }) => {
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="w-[800px] h-[80vh] flex flex-col gap-0 p-0 bg-popover">
+      <DialogContent className="flex h-[80vh] w-[min(50rem,100svw-2rem)] flex-col gap-0 p-0">
         <DialogHeader className="px-6 py-4">
-          <DialogTitle className="flex items-center text-xl font-semibold text-foreground">
-            <Database className="h-5 w-5 mr-2 text-info" />
+          <DialogTitle>
             {t('debug.sqliteConsole.title') || 'SQLite Console'}
           </DialogTitle>
         </DialogHeader>
@@ -197,7 +196,7 @@ const SqliteConsole: React.FC<SqliteConsoleProps> = ({ isOpen, onClose }) => {
                 disabled={isExecutingQuery || !query.trim()}
                 className="absolute bottom-2 right-2"
               >
-                <Play className="h-4 w-4 mr-1" />
+                <Play className="size-4" />
                 {t('debug.sqliteConsole.execute') || '実行'}
               </Button>
             </div>
@@ -207,7 +206,7 @@ const SqliteConsole: React.FC<SqliteConsoleProps> = ({ isOpen, onClose }) => {
             <label className="text-sm font-medium text-muted-foreground">
               {t('debug.sqliteConsole.resultLabel') || 'Result'}
             </label>
-            <div className="flex-1 overflow-auto rounded-lg bg-muted">
+            <div className="flex-1 overflow-auto rounded-panel bg-foreground/4">
               <pre className="h-full p-4 font-mono text-sm text-foreground">
                 {result ||
                   t('debug.sqliteConsole.noResult') ||

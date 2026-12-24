@@ -14,8 +14,7 @@ interface SearchComboboxProps {
 }
 
 /**
- * Arc/Slackスタイルの検索トリガーボタン
- * クリック時にオーバーレイ検索モーダルを開く
+ * 操作バーの検索欄。押すと候補付きの検索画面を開く。
  */
 const SearchCombobox = memo(
   ({ searchQuery, onSearch, className }: SearchComboboxProps) => {
@@ -30,14 +29,14 @@ const SearchCombobox = memo(
       <Dialog.Root open={isOverlayOpen} onOpenChange={setIsOverlayOpen}>
         <div
           className={cn(
-            'flex items-center rounded-full bg-muted/85 hover:bg-accent transition-colors',
+            'flex items-center rounded-control bg-foreground/5 transition-colors duration-150 hover:bg-foreground/8',
             className,
           )}
         >
           <Dialog.Trigger asChild>
             <button
               type="button"
-              className="ui-control flex min-w-0 flex-1 items-center gap-2 h-compact px-4 rounded-full"
+              className="ui-control flex min-w-0 flex-1 items-center gap-2 h-tool px-3 rounded-control"
               aria-label={t('common.search.open')}
             >
               <Search
@@ -50,7 +49,7 @@ const SearchCombobox = memo(
                   searchQuery ? 'text-foreground' : 'text-muted-foreground',
                 )}
               >
-                {searchQuery || t('common.search.placeholder')}
+                {searchQuery || t('common.search.trigger')}
               </span>
             </button>
           </Dialog.Trigger>
@@ -60,14 +59,13 @@ const SearchCombobox = memo(
               onClick={() => onSearch('')}
               aria-label={t('common.search.clear')}
               title={t('common.search.clear')}
-              className="ui-control grid size-compact shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="ui-control grid size-tool shrink-0 place-items-center rounded-full text-muted-foreground hover:text-foreground"
             >
               <X aria-hidden className="size-4" />
             </button>
           )}
         </div>
 
-        {/* 検索オーバーレイ */}
         <SearchOverlay
           isOpen={isOverlayOpen}
           onClose={handleCloseOverlay}

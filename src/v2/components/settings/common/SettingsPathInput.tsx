@@ -1,11 +1,9 @@
-import { FolderOpen, Save, Undo2 } from 'lucide-react';
+import { Check, FolderOpen, Undo2 } from 'lucide-react';
 import type { ChangeEvent } from 'react';
 import { memo, useId } from 'react';
 
-import { cn } from '../../../../components/lib/utils';
 import { Button } from '../../../../components/ui/button';
 import { Input } from '../../../../components/ui/input';
-import { TEXT_COLOR } from '../../../constants/ui';
 import { SettingsField } from './SettingsField';
 
 interface SettingsPathInputProps {
@@ -38,12 +36,7 @@ interface SettingsPathInputProps {
   className?: string;
 }
 
-/**
- * 設定画面用のパス入力コンポーネント
- *
- * SettingsField でラベル・入力・エラーの余白を統一。
- * 写真ディレクトリやログファイルのパス設定に使用。
- */
+/** フォルダの場所の入力欄。書き換えると、選ぶボタンが保存と取り消しに変わる。 */
 const SettingsPathInput = memo<SettingsPathInputProps>(
   ({
     label,
@@ -108,22 +101,25 @@ const SettingsPathInput = memo<SettingsPathInputProps>(
               aria-label={saveLabel ?? `保存-${label}`}
               variant="default"
               size="icon"
+              className="rounded-control"
+              title={saveLabel ?? `保存-${label}`}
               onClick={onSave}
               disabled={disabled || !value.trim()}
             >
-              <Save className="h-4 w-4" />
+              <Check className="size-4" />
             </Button>
           ) : (
             <Button
               type="button"
               aria-label={browseLabel ?? `参照-${label}`}
-              variant="ghost"
+              variant="secondary"
               size="icon"
+              className="rounded-control"
+              title={browseLabel ?? `参照-${label}`}
               onClick={onBrowse}
               disabled={disabled ?? readOnly}
-              className={cn(TEXT_COLOR.muted, 'hover:text-foreground')}
             >
-              <FolderOpen className="h-4 w-4" />
+              <FolderOpen className="size-4" />
             </Button>
           )}
         </div>
@@ -135,4 +131,3 @@ const SettingsPathInput = memo<SettingsPathInputProps>(
 SettingsPathInput.displayName = 'SettingsPathInput';
 
 export { SettingsPathInput };
-export type { SettingsPathInputProps };

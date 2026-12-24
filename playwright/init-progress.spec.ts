@@ -268,10 +268,9 @@ test.describe('初期化プログレス表示', () => {
 
     // メインコンテンツへの遷移を確認
     try {
-      await page.waitForSelector(
-        '[data-testid="location-group-header"], .photo-card',
-        { timeout: 30000 },
-      );
+      await page.waitForSelector('[data-testid="gallery-day"]', {
+        timeout: 30000,
+      });
       consola.success('Main content loaded successfully');
     } catch (error) {
       // ページがまだ開いているか確認
@@ -354,7 +353,7 @@ test.describe('初期化プログレス表示', () => {
 
     // メインコンテンツまたはセットアップ画面への遷移を待機
     await page.waitForSelector(
-      '[data-testid="location-group-header"], .photo-card, input[type="text"]',
+      '[data-testid="gallery-day"], input[type="text"]',
       { timeout: 60000 },
     );
 

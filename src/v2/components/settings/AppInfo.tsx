@@ -1,23 +1,15 @@
 import { Effect } from 'effect';
-import { ArrowUpRight, CheckCircle, Download, RefreshCw } from 'lucide-react';
-import type React from 'react';
+import { FolderOpen, RefreshCw } from 'lucide-react';
 import { memo, useCallback, useState } from 'react';
+import { match } from 'ts-pattern';
 
 import { cn } from '@/components/lib/utils';
 import { trpcClient, trpcReact } from '@/trpc';
 
-import packageJson from '../../../../package.json';
 import { Button } from '../../../components/ui/button';
 import { RELEASES_LATEST_URL } from '../../constants/externalLinks';
-import {
-  ICON_SIZE,
-  SPACING,
-  STATUS_COLOR,
-  TEXT_COLOR,
-  TYPOGRAPHY,
-} from '../../constants/ui';
 import { useI18n } from '../../i18n/store';
-import { SettingsSection } from './common';
+import { SettingsGroup, SettingsItem } from './common';
 import SqliteConsole from './SqliteConsole';
 
 /** アップデートチェック時のエラー型 */
@@ -38,9 +30,8 @@ type UpdateCheckState =
   | { status: 'error' };
 
 /**
- * アプリのバージョンやログフォルダを表示する設定項目。
- * SettingsModal 内で使用され、隠し機能として SQL コンソールの起動も行う。
- * アップデートの確認・インストール機能も提供する。
+ * 版の表示と更新の確認。
+ * 版の番号を 7 回押すと、調査用の SQL コンソールを開く。
  */
 const AppInfo = memo(() => {
   const { t } = useI18n();
@@ -52,7 +43,6 @@ const AppInfo = memo(() => {
     status: 'idle',
   });
   const utils = trpcReact.useUtils();
-
   /**
    * アップデートを確認し、結果に応じて状態を更新する。
    * tRPC クライアント呼び出しを Effect.tryPromise でラップし、
@@ -98,7 +88,6 @@ const AppInfo = memo(() => {
           },
         ),
       );
-
     const program = checkEffect.pipe(
       Effect.match({
         onSuccess: (state) => setUpdateState(state),
@@ -111,17 +100,10 @@ const AppInfo = memo(() => {
       utils.updater.getUpdateStatus.invalidate(),
     );
   }, [utils]);
-
   const { mutate: quitAndInstall, isPending: isInstalling } =
     trpcReact.updater.quitAndInstall.useMutation();
   const { mutate: openUrl } =
     trpcReact.electronUtil.openUrlInDefaultBrowser.useMutation();
-
-  /** ログフォルダをエクスプローラーで開く */
-  const handleOpenLog = () => {
-    openLog();
-  };
-
   /** バージョン番号クリックで隠し機能を起動する */
   const handleVersionClick = () => {
     setClickCount((prev) => {
@@ -133,164 +115,91 @@ const AppInfo = memo(() => {
       return newCount;
     });
   };
-
-  /** バージョン要素のキーボード操作を処理する */
-  const handleKeyDown = (event: React.KeyboardEvent) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      handleVersionClick();
-    }
-  };
+  const updateAction = match(updateState)
+    .with({ status: 'available', canAutoInstall: false }, () => (
+      <Button size="sm" onClick={() => openUrl(RELEASES_LATEST_URL)}>
+        {t('settings.info.update.openDownloadPage')}
+      </Button>
+    ))
+    .with({ status: 'downloaded' }, () => (
+      <Button
+        size="sm"
+        onClick={() => quitAndInstall()}
+        disabled={isInstalling}
+      >
+        {t('settings.info.update.installAndRestart')}
+      </Button>
+    ))
+    .otherwise(({ status }) => (
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={handleCheckForUpdates}
+        disabled={status === 'checking'}
+      >
+        <RefreshCw
+          aria-hidden
+          className={cn(
+            'size-4',
+            status === 'checking' && 'animate-spin motion-reduce:animate-none',
+          )}
+        />
+        {t('settings.info.update.checkForUpdates')}
+      </Button>
+    ));
+  const updateMessage = match(updateState)
+    .with({ status: 'idle' }, () => null)
+    .with({ status: 'checking' }, () => t('settings.info.update.checking'))
+    .with({ status: 'up-to-date' }, () => t('settings.info.update.upToDate'))
+    .with({ status: 'available' }, ({ version }) =>
+      t('settings.info.update.available').replace('{version}', version),
+    )
+    .with({ status: 'downloaded' }, () => t('settings.info.update.downloaded'))
+    .with({ status: 'error' }, () => t('settings.info.update.checkFailed'))
+    .exhaustive();
 
   return (
-    <SettingsSection title={t('settings.info.title')}>
-      {/* key-value 行: カードをやめ、subtle divider で控えめに区切る */}
-      <dl>
-        <div className="flex items-center justify-between py-3">
-          <dt className={TEXT_COLOR.secondary}>{t('settings.info.version')}</dt>
-          <dd>
+    <SettingsGroup>
+      <div className="flex min-h-18 items-center justify-between gap-6 px-4 py-3">
+        <div>
+          <div className="font-semibold">VRChat Albums</div>
+          <div className="mt-0.5 flex gap-3 text-xs text-muted-foreground tabular-nums">
             <button
               type="button"
-              className={`font-mono ${TEXT_COLOR.primary} cursor-pointer appearance-none border-none bg-transparent p-0`}
+              className="cursor-default rounded-item focus-visible:outline-2 focus-visible:outline-ring"
               onClick={handleVersionClick}
-              onKeyDown={handleKeyDown}
             >
               {appVersion}
             </button>
-          </dd>
-        </div>
-
-        <div className="flex items-center justify-between py-3">
-          <dt className={TEXT_COLOR.secondary}>{t('settings.info.name')}</dt>
-          <dd className={`font-mono ${TEXT_COLOR.primary}`}>
-            {packageJson.name}
-          </dd>
-        </div>
-
-        {/* dt/dd を直下に保ち <dl> の semantic 構造を維持する */}
-        <div className="flex items-start justify-between py-3">
-          <dt className={TEXT_COLOR.secondary}>
-            {t('settings.info.update.checkForUpdates')}
-          </dt>
-          <dd className={cn('flex flex-col items-end', SPACING.stack.tight)}>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleCheckForUpdates}
-              disabled={updateState.status === 'checking'}
-              aria-label={t('settings.info.update.checkForUpdates')}
-            >
-              <span className="sr-only">
-                {t('settings.info.update.checkForUpdates')}
-              </span>
-              {updateState.status === 'checking' ? (
-                <RefreshCw className={cn(ICON_SIZE.sm.class, 'animate-spin')} />
-              ) : (
-                <RefreshCw className={ICON_SIZE.sm.class} />
+            <span
+              role="status"
+              className={cn(
+                updateState.status === 'error' && 'text-destructive',
               )}
-            </Button>
-
-            {/* アップデートステータス表示 */}
-            {updateState.status === 'checking' && (
-              <p className={TYPOGRAPHY.caption.default}>
-                {t('settings.info.update.checking')}
-              </p>
-            )}
-            {updateState.status === 'up-to-date' && (
-              <div
-                className={cn(
-                  'flex items-center gap-1.5',
-                  TYPOGRAPHY.caption.default,
-                  STATUS_COLOR.success.text,
-                )}
-              >
-                <CheckCircle className={ICON_SIZE.xs.class} />
-                <span>{t('settings.info.update.upToDate')}</span>
-              </div>
-            )}
-            {updateState.status === 'available' && (
-              <div
-                className={cn('flex flex-col items-end', SPACING.stack.tight)}
-              >
-                <div
-                  className={cn(
-                    'flex items-center gap-1.5',
-                    TYPOGRAPHY.caption.default,
-                    STATUS_COLOR.info.text,
-                  )}
-                >
-                  <Download className={ICON_SIZE.xs.class} />
-                  <span>
-                    {t('settings.info.update.available').replace(
-                      '{version}',
-                      updateState.version,
-                    )}
-                  </span>
-                </div>
-                {!updateState.canAutoInstall && (
-                  <Button
-                    variant="default"
-                    size="sm"
-                    onClick={() => openUrl(RELEASES_LATEST_URL)}
-                  >
-                    {t('settings.info.update.openDownloadPage')}
-                  </Button>
-                )}
-              </div>
-            )}
-            {updateState.status === 'downloaded' && (
-              <div
-                className={cn('flex flex-col items-end', SPACING.stack.tight)}
-              >
-                <div
-                  className={cn(
-                    'flex items-center gap-1.5',
-                    TYPOGRAPHY.caption.default,
-                    STATUS_COLOR.success.text,
-                  )}
-                >
-                  <CheckCircle className={ICON_SIZE.xs.class} />
-                  <span>{t('settings.info.update.downloaded')}</span>
-                </div>
-                <Button
-                  variant="default"
-                  size="sm"
-                  onClick={() => quitAndInstall()}
-                  disabled={isInstalling}
-                >
-                  {t('settings.info.update.installAndRestart')}
-                </Button>
-              </div>
-            )}
-            {updateState.status === 'error' && (
-              <p
-                className={cn(
-                  TYPOGRAPHY.caption.default,
-                  STATUS_COLOR.error.text,
-                )}
-              >
-                {t('settings.info.update.checkFailed')}
-              </p>
-            )}
-          </dd>
+            >
+              {updateMessage}
+            </span>
+          </div>
         </div>
-
-        <div className="flex items-center justify-between py-3">
-          <dt className={TEXT_COLOR.secondary}>{t('settings.info.openLog')}</dt>
-          <dd>
-            <Button variant="ghost" size="sm" onClick={handleOpenLog}>
-              <span className="sr-only">{t('settings.info.openLog')}</span>
-              <ArrowUpRight className={ICON_SIZE.sm.class} />
-            </Button>
-          </dd>
-        </div>
-      </dl>
+        {updateAction}
+      </div>
+      <SettingsItem label={t('settings.info.openLog')}>
+        <Button
+          variant="secondary"
+          size="icon-sm"
+          aria-label={t('settings.info.openLog')}
+          title={t('settings.info.openLog')}
+          onClick={() => openLog()}
+        >
+          <FolderOpen aria-hidden className="size-4" />
+        </Button>
+      </SettingsItem>
 
       <SqliteConsole
         isOpen={showSqlConsole}
         onClose={() => setShowSqlConsole(false)}
       />
-    </SettingsSection>
+    </SettingsGroup>
   );
 });
 

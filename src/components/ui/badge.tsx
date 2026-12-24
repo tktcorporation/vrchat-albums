@@ -8,7 +8,7 @@ import { cn } from '../lib/utils';
  * ステータス表示、タグ、ラベルなどに使用
  */
 const badgeVariants = cva(
-  'inline-flex items-center rounded-md px-2.5 py-0.5 text-xs font-medium transition-colors',
+  'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors',
   {
     variants: {
       variant: {
@@ -24,8 +24,6 @@ const badgeVariants = cva(
         error: 'bg-destructive/10 text-destructive',
         /** 情報 - 補足情報 */
         info: 'bg-info/10 text-info',
-        /** Glass - Glass morphism効果 */
-        glass: 'bg-muted/80',
         /** 控えめな補助表示 */
         outline: 'bg-muted text-foreground',
       },
