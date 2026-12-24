@@ -16,7 +16,7 @@ rule:
     - regex: '(^|[\s:])(text|bg|border|ring|outline|fill|stroke|from|via|to|shadow)-\[(#|rgb|hsl|oklch)'
     - regex: '(^|[\s:])rounded(-[trblse]{1,2})?(-(xs|sm|md|lg|xl|[234]xl|\[[0-9.][^\]]*\]))?(\s|$)'
     - regex: '(^|[\s:])(drop-)?shadow(-(2xs|xs|sm|md|lg|xl|2xl|\[[^\]]+\]))?(\s|$)'
-    - regex: '(^|[\s:])(backdrop-|(bg|from|via|to)-(black|white|stage|background|popover|card)/)'
+    - regex: '(^|[\s:])(backdrop-|(bg|from|via|to)-(black|white|stage|background|popover|card|muted|secondary|accent|surface-elevated|surface-sunken)/)'
 files:
   - src/**/*.ts
 ignores:
