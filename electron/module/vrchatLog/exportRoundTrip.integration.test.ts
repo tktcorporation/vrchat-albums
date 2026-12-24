@@ -532,6 +532,26 @@ describe('書き出しと、書き出したものの取り込み', () => {
     expect(readRecords()).toEqual(expected);
   });
 
+  it('次の月にそろった参加が無くても、前の月の終わりの失敗した参加に名前を付けない', async () => {
+    const [idLine] = logLine.worldJoin('2025.04.30 23:59:57', 1);
+    const [, nameLine] = logLine.worldJoin('2025.05.01 00:00:03', 1);
+    const [failedJoin] = logLine.worldJoin('2025.04.30 23:59:59', 9);
+    env.writeRawLog([idLine, nameLine], {
+      fileName: 'output_log_2025-04-30_09-00-00.txt',
+    });
+    await record([failedJoin]);
+    overwriteMonth('2025-04', [idLine, failedJoin]);
+    overwriteMonth('2025-05', [nameLine]);
+    const expected = readRecords();
+    expect(expected.worlds).toHaveLength(1);
+
+    const { exportedFiles } = await exportLogs();
+    env.reset();
+    await caller.importLogStoreFiles({ filePaths: exportedFiles });
+
+    expect(readRecords()).toEqual(expected);
+  });
+
   it('DB に無い参加の名前の行を、名前の行だけを失った古い参加のものにしない', async () => {
     const damaged = logLine.worldJoin('2025.05.10 10:00:00', 1, 'Home');
     const stored = logLine.worldJoin('2025.05.12 10:00:00', 2, 'Home');
@@ -590,7 +610,7 @@ describe('書き出しと、書き出したものの取り込み', () => {
       firstId = 1,
     ): string[] => {
       const lines: string[] = [];
-      let at = new Date(2025, 3, 30, 23, 58, 0).getTime();
+      let at = new Date(2025, 3, 30, 23, 57, random(180)).getTime();
       const tick = () => {
         at += random(3) * 1000;
         return datefns.format(at, 'yyyy.MM.dd HH:mm:ss');

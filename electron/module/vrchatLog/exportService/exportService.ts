@@ -255,21 +255,12 @@ const mergeLines = (
     pushAll(monthLines, added);
     linesByMonth.set(yearMonth, monthLines);
   };
-  /** 月ごとの、最後に書いた参加の 2 行の終わりの位置 */
-  const joinEnds = new Map<string, number>();
-  const addJoin = (
-    yearMonth: string,
-    idLine: string,
-    ...rest: readonly string[]
-  ) => {
-    addLines(yearMonth, [idLine, ...rest]);
-    joinEnds.set(yearMonth, linesByMonth.get(yearMonth)?.length ?? 0);
-  };
   /**
-   * ID の行が別の月か期間の外にある名前の行。失敗した参加の組にならないよう、そろった参加の 2 行の直後に書く。
-   * その月に参加が無ければ、月の先頭に書く
+   * ID の行が前の月か期間の外にある名前の行。月の先頭に書く。取り込む側は月をまたいで続けて読むので、
+   * 失敗した参加の組にならないよう、その参加の 2 行は、前の月の最後に書く
    */
   const detachedLines = new Map<string, string[]>();
+  const lastJoins: { yearMonth: string; lines: readonly string[] }[] = [];
 
   /** 同じ行が 2 回保存されていれば、取り込む側が残す、先の方の位置 */
   const storedIndexes = new Map<string, number>();
@@ -301,6 +292,8 @@ const mergeLines = (
   const joinsByIdIndex = new Map(
     worldJoins.map((join) => [join.idIndex, join]),
   );
+  /** 名前の行が、別の月や期間の外も含めて、どこかに残っている参加 */
+  const namedJoins = new Set(owners.values());
   /** 参加と同じ月・同じ期間にあって、ID の行の直後に並べる、名前の行の位置 */
   const nameIndexes = new Map<WorldJoin, number>();
   for (const [nameIndex, join] of owners) {
@@ -323,13 +316,16 @@ const mergeLines = (
     const owner = owners.get(index);
     if (join) {
       const nameIndex = nameIndexes.get(join);
-      addJoin(
-        yearMonth,
-        line,
-        nameIndex === undefined
-          ? toWorldNameLine(line, join.name)
-          : lines[nameIndex],
-      );
+      if (nameIndex !== undefined) {
+        addLines(yearMonth, [line, lines[nameIndex]]);
+      } else if (namedJoins.has(join)) {
+        lastJoins.push({
+          yearMonth,
+          lines: [line, toWorldNameLine(line, join.name)],
+        });
+      } else {
+        addLines(yearMonth, [line, toWorldNameLine(line, join.name)]);
+      }
     } else if (owner && !nameIndexes.has(owner)) {
       detachedLines.set(yearMonth, [
         ...(detachedLines.get(yearMonth) ?? []),
@@ -337,7 +333,7 @@ const mergeLines = (
       ]);
     } else if (owner) {
       if (owner.idIndex === null) {
-        addJoin(yearMonth, owner.idLine, line);
+        addLines(yearMonth, [owner.idLine, line]);
         restoredIdLines.add(owner.idLine);
       }
     } else {
@@ -365,20 +361,17 @@ const mergeLines = (
       !restoredIdLines.has(record[0]) &&
       isWithin(record[0]) === true
     ) {
-      const [idLine, ...rest] = record;
-      if (rest.length > 0) {
-        addJoin(yearMonthOf(idLine), idLine, ...rest);
-      } else {
-        addLines(yearMonthOf(idLine), record);
-      }
+      addLines(yearMonthOf(record[0]), record);
     }
   }
+  for (const { yearMonth, lines: joinLines } of lastJoins) {
+    addLines(yearMonth, joinLines);
+  }
   for (const [yearMonth, detached] of detachedLines) {
-    const monthLines = linesByMonth.get(yearMonth) ?? [];
-    linesByMonth.set(
-      yearMonth,
-      monthLines.toSpliced(joinEnds.get(yearMonth) ?? 0, 0, ...detached),
-    );
+    linesByMonth.set(yearMonth, [
+      ...detached,
+      ...(linesByMonth.get(yearMonth) ?? []),
+    ]);
   }
   return linesByMonth;
 };
