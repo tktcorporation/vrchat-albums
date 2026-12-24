@@ -1,17 +1,16 @@
 import { useMemo } from 'react';
 
-import { useI18n } from '../../i18n/store';
 import type { Visit } from '../PhotoGallery/dayGroups';
 import { useDetailsReady } from './detailsReady';
 import { useSessionPlayers } from './hooks/useSessionPlayers';
-import { useWorldInfo } from './useWorldInfo';
+import { useWorldInfo, useWorldName } from './useWorldInfo';
 
 /** 訪問 1 件の表示に要る情報（ワールド名・種別・いた人）をまとめて返す。 */
 export const useVisit = ({
   worldInfo,
   joinDateTime,
 }: Pick<Visit, 'worldInfo' | 'joinDateTime'>) => {
-  const { t } = useI18n();
+  const name = useWorldName(worldInfo);
   const world = useWorldInfo(worldInfo?.worldId ?? null);
   const ready = useDetailsReady();
   const sessionPlayers = useSessionPlayers(
@@ -32,11 +31,7 @@ export const useVisit = ({
   );
 
   return {
-    name:
-      world.data?.name ||
-      worldInfo?.worldName ||
-      worldInfo?.worldId ||
-      t('locationHeader.ungrouped'),
+    name,
     world,
     players,
     playerCount: players?.length ?? null,

@@ -5,9 +5,12 @@ import type { GalleryDay } from '../dayGroups';
 import {
   DAY_GAP,
   DAY_HEADING_HEIGHT,
+  headingColumns,
   layoutDay,
   PHOTO_GAP,
+  rowHeight,
   VISIT_ROW_HEIGHT,
+  visitSpans,
 } from '../dayLayout';
 
 /** 訪問ごとの写真の枚数から 1 日を作る。 */
@@ -86,7 +89,7 @@ describe('layoutDay', () => {
       }));
       const { rows, listHeight } = layoutDay(day, 1232);
       const bottom =
-        rows.reduce((sum, { height }) => sum + height + PHOTO_GAP, 0) -
+        rows.reduce((sum, row) => sum + rowHeight(row) + PHOTO_GAP, 0) -
         PHOTO_GAP;
       expect(listHeight - bottom).toBeLessThan(70);
     },
@@ -112,7 +115,7 @@ describe('layoutDay', () => {
   it('日の高さは、左の一覧と右の写真の高いほうに合わせる', () => {
     const { height, rows } = layoutDay(dayOf([1, 0, 0, 0, 0, 0, 0, 0]), 1280);
     const right =
-      rows.reduce((sum, row) => sum + row.height, 0) +
+      rows.reduce((sum, row) => sum + rowHeight(row), 0) +
       PHOTO_GAP * (rows.length - 1);
     const left = DAY_HEADING_HEIGHT + 8 * VISIT_ROW_HEIGHT;
     expect(height).toBeCloseTo(Math.max(left, right) + DAY_GAP);
@@ -133,5 +136,59 @@ describe('layoutDay', () => {
       const { listWidth } = layoutDay(dayOf([3]), width);
       expect(width - listWidth).toBeGreaterThan(listWidth);
     }
+  });
+
+  it('ワールドが変わる行にだけ、見出しの場所を空ける', () => {
+    const { rows } = layoutDay(dayOf([30, 1]), 1280);
+    const starts = rows.map(({ photos }) =>
+      photos.some(({ isFirstOfVisit }) => isFirstOfVisit),
+    );
+    expect(starts).toContain(false);
+    expect(rows.map(({ headingHeight }) => headingHeight > 0)).toEqual(starts);
+  });
+});
+
+describe('ワールドの見出し', () => {
+  it('続く写真を訪問ごとにまとめ、前の行からの続きを見分ける', () => {
+    const { rows } = layoutDay(dayOf([5, 2, 3]), 1280);
+    for (const row of rows) {
+      const spans = visitSpans(row);
+      expect(new Set(spans.map(({ visitIndex }) => visitIndex)).size).toBe(
+        spans.length,
+      );
+      const total =
+        spans.reduce((sum, { width }) => sum + width, 0) +
+        PHOTO_GAP * (spans.length - 1);
+      expect(total).toBeCloseTo(rowWidth({ ...row, filler: null }));
+    }
+    const starts = rows.flatMap((row) =>
+      visitSpans(row).filter(({ isStart }) => isStart),
+    );
+    expect(starts.map(({ visitIndex }) => visitIndex)).toEqual([0, 1, 2]);
+  });
+
+  it('細い写真の見出しは名前の長さまで広げ、続きの線は縮めてよい', () => {
+    const { template } = headingColumns(
+      [
+        { visitIndex: 0, width: 300, isStart: false },
+        { visitIndex: 1, width: 80, isStart: true },
+        { visitIndex: 2, width: 400, isStart: true },
+      ],
+      786,
+    );
+    expect(template).toBe(
+      'minmax(0, 300px) minmax(min-content, 80px) minmax(168px, 400px)',
+    );
+  });
+
+  it('細い写真ばかりの行でも、見出しは行からはみ出さない', () => {
+    const spans = Array.from({ length: 9 }, (_, visitIndex) => ({
+      visitIndex,
+      width: 99,
+      isStart: true,
+    }));
+    const width = 99 * 9 + PHOTO_GAP * 8;
+    const { maxLabelWidth } = headingColumns(spans, width);
+    expect(maxLabelWidth * 9 + PHOTO_GAP * 8).toBeLessThanOrEqual(width);
   });
 });

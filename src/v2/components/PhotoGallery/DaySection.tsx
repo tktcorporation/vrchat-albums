@@ -11,6 +11,7 @@ import type { Photo } from '../../types/photo';
 import { PhotoTile } from '../PhotoTile';
 import { DetailsReadyContext, useSettled } from '../Visit/detailsReady';
 import { useVisit } from '../Visit/useVisit';
+import { useWorldName } from '../Visit/useWorldInfo';
 import { VisitCardTrigger } from '../Visit/VisitCard';
 import { VisitMeta } from '../Visit/VisitMeta';
 import { WorldImage } from '../Visit/WorldImage';
@@ -20,9 +21,13 @@ import {
   DAY_HEADING_HEIGHT,
   type DayLayout,
   type Filler,
+  headingColumns,
   PHOTO_GAP,
   type PhotoRow,
+  rowHeight,
   VISIT_ROW_HEIGHT,
+  type VisitSpan,
+  visitSpans,
 } from './dayLayout';
 
 /** 写真の選択と表示の操作。一覧全体で共有する。 */
@@ -74,10 +79,13 @@ const DayHeading = ({ date }: { date: Date }) => {
 /** 左の一覧の 1 行。写真を撮らなかった訪問も同じ形のまま、薄い文字で並べる。 */
 const VisitRow = ({
   visit,
+  isPointed,
   onHoverChange,
   onOpenChange,
 }: {
   visit: Visit;
+  /** この訪問の写真にマウスが載っている */
+  isPointed: boolean;
   onHoverChange: (hovered: boolean) => void;
   onOpenChange: (open: boolean) => void;
 }) => {
@@ -92,6 +100,7 @@ const VisitRow = ({
         onOpenChange={onOpenChange}
         className={cn(
           '-ml-2 flex w-[calc(100%+0.5rem)] items-center gap-2.5 rounded-item px-2 text-left transition-colors duration-100 hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-ring aria-expanded:bg-foreground/8',
+          isPointed && 'bg-foreground/8',
         )}
       >
         <WorldImage
@@ -153,6 +162,83 @@ const FillerImages = ({
     .exhaustive();
 };
 
+/** 見出し 1 つ。前の行からの続きには線だけを引く。 */
+const WorldHeading = ({
+  visit,
+  span,
+  maxLabelWidth,
+  isDimmed,
+}: {
+  visit: Visit;
+  span: VisitSpan;
+  maxLabelWidth: number;
+  isDimmed: boolean;
+}) => (
+  <div
+    className={cn(
+      'flex min-w-0 items-center gap-2 pr-2 transition-opacity duration-200 motion-reduce:transition-none',
+      isDimmed && 'opacity-25',
+    )}
+    style={span.width < maxLabelWidth ? { maxWidth: maxLabelWidth } : undefined}
+  >
+    {span.isStart && <WorldLabel visit={visit} />}
+    <span className="h-px flex-1 bg-foreground/12" />
+  </div>
+);
+
+const WorldLabel = ({ visit }: { visit: Visit }) => (
+  <>
+    <WorldImage
+      worldId={visit.worldInfo?.worldId ?? null}
+      size="small"
+      className="size-4.5 shrink-0 rounded-full"
+    />
+    <span className="truncate text-xs font-medium">
+      {useWorldName(visit.worldInfo)}
+    </span>
+  </>
+);
+
+/** 写真の行の上に、どこからどのワールドかを示す見出しを並べる。名前は左の一覧でも読めるため、読み上げからは外す。 */
+const WorldHeadings = ({
+  visits,
+  row,
+  rowWidth,
+  highlightedVisit,
+}: {
+  visits: Visit[];
+  row: PhotoRow;
+  rowWidth: number;
+  highlightedVisit: number | null;
+}) => {
+  const spans = visitSpans(row);
+  const { template, maxLabelWidth } = headingColumns(spans, rowWidth);
+  return (
+    <div
+      aria-hidden
+      data-testid="world-headings"
+      className="grid"
+      style={{
+        height: row.headingHeight,
+        gridTemplateColumns: template,
+        columnGap: PHOTO_GAP,
+      }}
+    >
+      {spans.map((span) => (
+        <WorldHeading
+          key={visits[span.visitIndex].key}
+          visit={visits[span.visitIndex]}
+          span={span}
+          maxLabelWidth={maxLabelWidth}
+          isDimmed={
+            highlightedVisit !== null && highlightedVisit !== span.visitIndex
+          }
+        />
+      ))}
+    </div>
+  );
+};
+
 /** 写真 1 行の描画を、画面に近づくまで遅らせる単位 */
 const ROWS_PER_CHUNK = 6;
 /** 写真の多い日でも一度に全部は描かない。高さは配置の計算で分かっているため、場所だけ先に取る。 */
@@ -172,75 +258,90 @@ const LazyChunk = ({
   );
 };
 
-const PhotoRows = ({
-  visits,
-  rows,
-  interaction,
-  highlightedVisit,
-}: {
-  visits: Visit[];
-  rows: PhotoRow[];
-  interaction: PhotoInteraction;
-  highlightedVisit: number | null;
-}) => {
-  const { selectionOrder } = interaction;
-  const renderRow = (row: PhotoRow, index: number) => (
-    <div
-      key={row.photos[0]?.photo.id ?? index}
-      className="flex"
-      style={{
-        height: row.height,
-        gap: PHOTO_GAP,
-        marginBottom: PHOTO_GAP,
-      }}
-    >
-      {row.photos.map(({ photo, visitIndex, isFirstOfVisit, width }) => (
-        <PhotoTile
-          key={photo.id}
-          photo={photo}
-          visitKey={visits[visitIndex].worldInfo && visits[visitIndex].key}
-          width={width}
-          height={row.height}
-          selectionOrder={selectionOrder.get(photo.id) ?? 0}
-          selectedCount={selectionOrder.size}
-          isMultiSelectMode={interaction.isMultiSelectMode}
-          onOpenInViewer={interaction.onOpenInViewer}
-          onToggleSelect={interaction.onToggleSelect}
-          onCopySelected={interaction.onCopySelected}
-          dimmed={highlightedVisit !== null && highlightedVisit !== visitIndex}
-        >
-          {isFirstOfVisit && (
-            <WorldImage
-              worldId={visits[visitIndex].worldInfo?.worldId ?? null}
-              size="small"
-              className="pointer-events-none absolute bottom-2 left-2 size-6.5 rounded-full ring-2 ring-white/85"
+/** 右側の写真。写真を指しても描き直さないように memo にする。 */
+const PhotoRows = memo(
+  ({
+    visits,
+    rows,
+    width,
+    interaction,
+    highlightedVisit,
+  }: {
+    visits: Visit[];
+    rows: PhotoRow[];
+    width: number;
+    interaction: PhotoInteraction;
+    highlightedVisit: number | null;
+  }) => {
+    const { selectionOrder } = interaction;
+    const renderRow = (row: PhotoRow, index: number) => (
+      <div
+        key={row.photos[0]?.photo.id ?? index}
+        style={{ height: rowHeight(row), marginBottom: PHOTO_GAP }}
+      >
+        {row.headingHeight > 0 && (
+          <WorldHeadings
+            visits={visits}
+            row={row}
+            rowWidth={width}
+            highlightedVisit={highlightedVisit}
+          />
+        )}
+        <div className="flex" style={{ height: row.height, gap: PHOTO_GAP }}>
+          {row.photos.map(({ photo, visitIndex, width: photoWidth }) => (
+            <PhotoTile
+              key={photo.id}
+              photo={photo}
+              visitKey={visits[visitIndex].key}
+              hasWorld={visits[visitIndex].worldInfo !== null}
+              width={photoWidth}
+              height={row.height}
+              selectionOrder={selectionOrder.get(photo.id) ?? 0}
+              selectedCount={selectionOrder.size}
+              isMultiSelectMode={interaction.isMultiSelectMode}
+              onOpenInViewer={interaction.onOpenInViewer}
+              onToggleSelect={interaction.onToggleSelect}
+              onCopySelected={interaction.onCopySelected}
+              dimmed={
+                highlightedVisit !== null && highlightedVisit !== visitIndex
+              }
             />
-          )}
-        </PhotoTile>
-      ))}
-      {row.filler && <FillerImages visits={visits} filler={row.filler} />}
-    </div>
-  );
+          ))}
+          {row.filler && <FillerImages visits={visits} filler={row.filler} />}
+        </div>
+      </div>
+    );
 
-  if (rows.length <= ROWS_PER_CHUNK * 2) {
-    return rows.map(renderRow);
-  }
-  return Array.from(
-    { length: Math.ceil(rows.length / ROWS_PER_CHUNK) },
-    (_, chunk) => {
-      const start = chunk * ROWS_PER_CHUNK;
-      const part = rows.slice(start, start + ROWS_PER_CHUNK);
-      return (
-        <LazyChunk
-          key={part[0].photos[0]?.photo.id ?? chunk}
-          height={part.reduce((sum, row) => sum + row.height + PHOTO_GAP, 0)}
-        >
-          {() => part.map((row, index) => renderRow(row, start + index))}
-        </LazyChunk>
-      );
-    },
-  );
-};
+    if (rows.length <= ROWS_PER_CHUNK * 2) {
+      return rows.map(renderRow);
+    }
+    return Array.from(
+      { length: Math.ceil(rows.length / ROWS_PER_CHUNK) },
+      (_, chunk) => {
+        const start = chunk * ROWS_PER_CHUNK;
+        const part = rows.slice(start, start + ROWS_PER_CHUNK);
+        return (
+          <LazyChunk
+            key={part[0].photos[0]?.photo.id ?? chunk}
+            height={part.reduce(
+              (sum, row) => sum + rowHeight(row) + PHOTO_GAP,
+              0,
+            )}
+          >
+            {() => part.map((row, index) => renderRow(row, start + index))}
+          </LazyChunk>
+        );
+      },
+    );
+  },
+);
+PhotoRows.displayName = 'PhotoRows';
+
+/** 指した場所にある写真の訪問。写真でなければ null */
+const visitKeyOf = (target: EventTarget): string | null =>
+  (target instanceof Element &&
+    target.closest<HTMLElement>('[data-photo-visit]')?.dataset.photoVisit) ||
+  null;
 
 /**
  * 一覧の中で今指している訪問。番号は絞り込みで変わるので、訪問の key で持つ。
@@ -267,6 +368,7 @@ const usePointedVisit = (visits: readonly Visit[]) => {
 const DayContent = ({ day, layout, interaction }: DaySectionProps) => {
   const [hovered, setHovered] = usePointedVisit(day.visits);
   const [opened, setOpened] = usePointedVisit(day.visits);
+  const [photoVisitKey, setPhotoVisitKey] = useState<string | null>(null);
   // 載っている行を優先し、離れたらカードを開いている訪問に戻る。
   const active = hovered ?? opened;
   const highlighted =
@@ -292,6 +394,7 @@ const DayContent = ({ day, layout, interaction }: DaySectionProps) => {
               <VisitRow
                 key={visit.key}
                 visit={visit}
+                isPointed={visit.key === photoVisitKey}
                 onHoverChange={(on) => setHovered(visit.key, on)}
                 onOpenChange={(on) => setOpened(visit.key, on)}
               />
@@ -299,10 +402,22 @@ const DayContent = ({ day, layout, interaction }: DaySectionProps) => {
           </ul>
         </div>
       </div>
-      <div className="min-w-0 flex-1">
+      <div
+        className="min-w-0 flex-1"
+        onMouseOver={({ target }) => setPhotoVisitKey(visitKeyOf(target))}
+        onMouseLeave={() => setPhotoVisitKey(null)}
+        onFocus={({ target }) => {
+          // 押した後に残るフォーカスでは光らせず、キーボードで移ったときだけにする。
+          if (target.matches(':focus-visible')) {
+            setPhotoVisitKey(visitKeyOf(target));
+          }
+        }}
+        onBlur={() => setPhotoVisitKey(null)}
+      >
         <PhotoRows
           visits={day.visits}
           rows={layout.rows}
+          width={layout.photoWidth}
           interaction={interaction}
           highlightedVisit={highlighted}
         />
