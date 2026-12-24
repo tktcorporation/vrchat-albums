@@ -38,8 +38,16 @@ export const rememberPlacement = (
     if (window.isDestroyed() || !window.isVisible() || isCovered()) {
       return;
     }
+    // 最大化したまま別の画面へ移したら、覚えている位置もその画面へ移す
     state = window.isMaximized()
-      ? { ...state, maximized: true }
+      ? {
+          ...fitToWorkArea(
+            state,
+            screen.getDisplayMatching(window.getBounds()).workArea,
+            min,
+          ),
+          maximized: true,
+        }
       : { ...window.getNormalBounds(), maximized: false };
   };
   let settle: ReturnType<typeof setTimeout> | undefined;

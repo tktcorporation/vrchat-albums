@@ -116,6 +116,16 @@ describe('rememberPlacement', () => {
     expect(read()).toEqual({ ...normal, maximized: true });
   });
 
+  it('最大化したまま 2 台目の画面へ移したら、2 台目の画面の中の位置を覚える', () => {
+    const { state, window, asWindow } = createWindow();
+    const read = rememberPlacement(asWindow, { maximized: true, min });
+    window.show();
+    state.bounds = { x: 1920, y: 0, width: 1280, height: 984 };
+    window.emit('move');
+    vi.advanceTimersByTime(1000);
+    expect(read()).toEqual({ ...normal, x: 1920, maximized: true });
+  });
+
   it('表示する前に終了しても、前回の状態を失わない', () => {
     const { asWindow } = createWindow();
     const read = rememberPlacement(asWindow, { maximized: true, min });
