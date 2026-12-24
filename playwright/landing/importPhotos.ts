@@ -43,6 +43,13 @@ const originals = fs
   .filter((file) => /\.png$/i.test(file))
   .toSorted((a, b) => path.basename(a).localeCompare(path.basename(b)));
 
+if (originals.length === 0) {
+  consola.error('PNG の写真が見つかりません');
+  process.exit(1);
+}
+
+// 途中の写真で失敗したときに半端な結果を残さないよう、全部そろってから書き出す
+const photos: { name: string; photo: Buffer }[] = [];
 const rows = [];
 for (const [index, file] of originals.entries()) {
   consola.info(file);
@@ -60,7 +67,7 @@ for (const [index, file] of originals.entries()) {
     process.exit(1);
   }
   const name = `${String(index + 1).padStart(2, '0')}.jpg`;
-  fs.writeFileSync(path.join(output, name), photo);
+  photos.push({ name, photo });
 
   const taken = TAKEN_AT.exec(path.basename(file));
   rows.push({
@@ -70,5 +77,8 @@ for (const [index, file] of originals.entries()) {
     ワールド: readVrcXmp(original)?.worldDisplayName ?? '読めません',
     大きさ: `${width}x${height}`,
   });
+}
+for (const { name, photo } of photos) {
+  fs.writeFileSync(path.join(output, name), photo);
 }
 console.table(rows);

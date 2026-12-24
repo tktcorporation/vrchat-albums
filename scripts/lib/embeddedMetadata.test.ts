@@ -70,4 +70,27 @@ describe('findEmbeddedMetadata', () => {
     }
     expect(findEmbeddedMetadata(Buffer.alloc(0))).toEqual(['読めない形式']);
   });
+
+  it('詰め物や区切りをはさんだ正しい画像を読み違えない', async () => {
+    const jpeg = await plain().jpeg(80);
+    const insert = (offset: number, hex: string) =>
+      Buffer.concat([
+        jpeg.subarray(0, offset),
+        Buffer.from(hex, 'hex'),
+        jpeg.subarray(offset),
+      ]);
+    const end = jpeg.length - 2;
+    expect(findEmbeddedMetadata(insert(2, 'fffe00046869'))).toEqual([
+      'コメント',
+    ]);
+    expect(findEmbeddedMetadata(insert(2, 'ffffe10004abcd'))).toEqual(['APP1']);
+    expect(findEmbeddedMetadata(insert(end, 'ffd0'))).toEqual([]);
+
+    const webp = await plain().webp(80);
+    const odd = Buffer.from('ICCP\u0001\0\0\0a\0', 'latin1');
+    const xmp = Buffer.from('XMP \u0002\0\0\0ab', 'latin1');
+    expect(findEmbeddedMetadata(Buffer.concat([webp, odd, xmp]))).toEqual([
+      'XMP',
+    ]);
+  });
 });

@@ -41,7 +41,7 @@ const problems = files.flatMap((file) => {
 
 if (problems.length > 0) {
   consola.error(
-    `公開する画像に付帯情報が残っています。pnpm import:landing-photos で作り直してください。\n${problems.join('\n')}`,
+    `公開する画像に付帯情報が残っているか、読めない画像があります。VRChat の写真は pnpm import:landing-photos で作り直し、ほかの画像は付帯情報を消した PNG・JPEG・WebP にしてください。\n${problems.join('\n')}`,
   );
   process.exit(1);
 }
