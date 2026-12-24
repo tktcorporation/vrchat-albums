@@ -1,6 +1,0 @@
-[failed] http://localhost:3000/assets/index-Bv21mvCp.js
-after double click 1 {"max":true,"full":false,"b":{"x":-8,"y":-8,"width":1296,"height":768},"n":{"x":120,"y":90,"width":850,"height":610}}
-after double click 2 {"max":true,"full":false,"b":{"x":-8,"y":-8,"width":1296,"height":768},"n":{"x":120,"y":90,"width":850,"height":610}}
-after button {"max":false,"full":false,"b":{"x":120,"y":90,"width":850,"height":610},"n":{"x":120,"y":90,"width":850,"height":610}}
-after after min/restore {"max":true,"full":false,"b":{"x":-8,"y":-8,"width":1296,"height":768},"n":{"x":120,"y":90,"width":850,"height":610}}
-after saved {"x":120,"y":90,"width":850,"height":610,"maximized":true}
