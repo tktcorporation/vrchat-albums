@@ -1,14 +1,21 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { openInPhotoApp, validatePath, readAgain, thumbnail, viewport } =
-  vi.hoisted(() => ({
-    openInPhotoApp: vi.fn(),
-    validatePath: vi.fn(),
-    readAgain: vi.fn(),
-    thumbnail: { hasFailed: false },
-    viewport: { isNear: false },
-  }));
+const {
+  openInPhotoApp,
+  validatePath,
+  readAgain,
+  requestThumbnail,
+  thumbnail,
+  viewport,
+} = vi.hoisted(() => ({
+  openInPhotoApp: vi.fn(),
+  validatePath: vi.fn(),
+  readAgain: vi.fn(),
+  requestThumbnail: vi.fn(),
+  thumbnail: { hasFailed: false },
+  viewport: { isNear: false },
+}));
 
 vi.mock('@/trpc', () => ({
   trpcReact: {
@@ -35,7 +42,10 @@ vi.mock('../hooks/useIntersectionObserver', () => ({
   useIntersectionObserver: () => viewport.isNear,
 }));
 vi.mock('../hooks/useThumbnailCache', () => ({
-  useThumbnailState: () => ({ data: undefined, ...thumbnail }),
+  useThumbnailState: (path: string, enabled: boolean) => {
+    requestThumbnail(path, enabled);
+    return { data: undefined, ...thumbnail };
+  },
 }));
 
 import { VRChatPhotoPathSchema } from '../../valueObjects';
@@ -117,6 +127,19 @@ describe('一覧の写真を押したとき', () => {
   });
 });
 
+describe('サムネイルを頼むとき', () => {
+  afterEach(() => {
+    viewport.isNear = false;
+    vi.clearAllMocks();
+  });
+
+  it.each([true, false])('画面の近くにあるか（%s）を伝える', (isNear) => {
+    viewport.isNear = isNear;
+    renderTile();
+    expect(requestThumbnail).toHaveBeenLastCalledWith(photoPath.value, isNear);
+  });
+});
+
 describe('サムネイルを読めなかったとき', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -141,6 +164,14 @@ describe('サムネイルを読めなかったとき', () => {
     thumbnail.hasFailed = true;
     renderTile();
     void act(() => vi.advanceTimersByTime(1000));
+    expect(readAgain).not.toHaveBeenCalled();
+  });
+
+  it('画面から離れた写真は読み直さない', () => {
+    thumbnail.hasFailed = true;
+    viewport.isNear = false;
+    renderTile();
+    void act(() => vi.advanceTimersByTime(5000));
     expect(readAgain).not.toHaveBeenCalled();
   });
 

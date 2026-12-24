@@ -74,6 +74,26 @@ describe('useThumbnail', () => {
     expect(requestedPaths()).toStrictEqual([path]);
   });
 
+  it('頼む前に画面から離れた写真は頼まない', async () => {
+    const release: (() => void)[] = [];
+    query.mockImplementation(async (input: { photoPaths: string[] }) => {
+      await new Promise<void>((resolve) => release.push(resolve));
+      return succeed(input);
+    });
+    const busy = Array.from({ length: 6 }, newPath);
+    for (const path of busy) {
+      renderHook(() => useThumbnail(path));
+    }
+    const passed = newPath();
+    const { rerender } = renderHook(
+      ({ enabled }) => useThumbnail(passed, enabled),
+      { initialProps: { enabled: true } },
+    );
+    rerender({ enabled: false });
+    await act(async () => release.forEach((resolve) => resolve()));
+    expect(requestedPaths()).toStrictEqual(busy);
+  });
+
   it('別の写真に替わった直後は、前の写真の絵を返さない', async () => {
     const [before, after] = [newPath(), newPath()];
     const { result, rerender } = renderHook(({ path }) => useThumbnail(path), {
