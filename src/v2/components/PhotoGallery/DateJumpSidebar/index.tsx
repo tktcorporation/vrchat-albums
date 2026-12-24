@@ -5,6 +5,7 @@ import {
   type MouseEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -15,23 +16,19 @@ import { cn } from '@/components/lib/utils';
 
 import { useI18n } from '../../../i18n/store';
 import type { GalleryDay } from '../dayGroups';
+import {
+  layoutTimelineMarks,
+  TIMELINE_INSET,
+  type TimelineMark,
+  timelineIndexAt,
+  timelineY,
+} from './timelineMarks';
 
-interface DateSummary {
-  /** `yyyy-MM-dd` */
-  date: string;
-  photoCount: number;
-}
-
-interface MonthSummary {
-  yearMonth: string; // 'YYYY-MM'
-  year: string;
-  month: string;
-  label: string; // 'M月'
-  photoCount: number;
-  dateCount: number;
-  firstDateIndex: number; // dateSummaries内の最初の日付のインデックス
-  isFirstOfYear: boolean;
-}
+const TICK_WIDTH = {
+  year: 'w-3.5 bg-foreground/60',
+  month: 'w-2.5 bg-foreground/35',
+  day: 'w-1.5 bg-foreground/35',
+} as const satisfies Record<TimelineMark['kind'], string>;
 
 interface DateJumpSidebarProps {
   /** 一覧に並んでいる順の日 */
@@ -50,16 +47,30 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
   scrollContainer,
 }) => {
   const { t, language } = useI18n();
-  const formatDay = (key: string, style: 'short' | 'long') => {
-    const date = parseISO(key);
-    return language === 'ja'
-      ? format(date, style === 'long' ? 'yyyy年M月d日' : 'M月d日（E）', {
-          locale: ja,
-        })
-      : format(date, style === 'long' ? 'MMMM d, yyyy' : 'EEE, MMM d');
-  };
+  const formatDay = (key: string) =>
+    language === 'ja'
+      ? format(parseISO(key), 'yyyy年M月d日（E）', { locale: ja })
+      : format(parseISO(key), 'EEE, MMM d, yyyy');
+  const formatMark = ({ key, kind }: TimelineMark) =>
+    match({ kind, language })
+      .with({ kind: 'year' }, () => key.slice(0, 4))
+      .with({ language: 'ja' }, () => `${Number(key.slice(5, 7))}月`)
+      .with({ language: 'en' }, () => format(parseISO(key), 'MMM'))
+      .exhaustive();
   const sidebarRef = useRef<HTMLDivElement>(null);
-  const [hoveredDate, setHoveredDate] = useState<string | null>(null);
+  const [height, setHeight] = useState(0);
+  useLayoutEffect(() => {
+    const element = sidebarRef.current;
+    if (!element) {
+      return;
+    }
+    const measure = () => setHeight(element.clientHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [isHovering, setIsHovering] = useState(false);
   const [isScrolling, setIsScrolling] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -91,127 +102,33 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
     };
   }, [scrollContainer]);
 
-  const dateSummaries = useMemo<DateSummary[]>(
-    () => days.map(({ key, photoCount }) => ({ date: key, photoCount })),
-    [days],
+  const dayKeys = useMemo(() => days.map(({ key }) => key), [days]);
+  const marks = useMemo(
+    () => layoutTimelineMarks(dayKeys, height),
+    [dayKeys, height],
   );
-  // 月サマリーを生成（月単位のセグメント表示用）
-  const monthSummaries = useMemo<MonthSummary[]>(() => {
-    const monthMap = new Map<
-      string,
-      { photoCount: number; dateIndices: number[] }
-    >();
-
-    dateSummaries.forEach((summary, index) => {
-      const yearMonth = summary.date.slice(0, 7); // 'YYYY-MM'
-      const existing = monthMap.get(yearMonth) ?? {
-        photoCount: 0,
-        dateIndices: [],
-      };
-      existing.photoCount += summary.photoCount;
-      existing.dateIndices.push(index);
-      monthMap.set(yearMonth, existing);
-    });
-
-    let lastYear: string | null = null;
-    const sortedYearMonths = [...monthMap.keys()].toSorted().toReversed();
-
-    return sortedYearMonths.flatMap((yearMonth) => {
-      const [year, month] = yearMonth.split('-');
-      const data = monthMap.get(yearMonth);
-      if (!data) {
-        return [];
-      }
-
-      const isFirstOfYear = year !== lastYear;
-      lastYear = year;
-
-      return [
-        {
-          yearMonth,
-          year,
-          month,
-          label:
-            language === 'ja'
-              ? `${Number.parseInt(month, 10)}月`
-              : format(parseISO(`${yearMonth}-01`), 'MMM'),
-          photoCount: data.photoCount,
-          dateCount: data.dateIndices.length,
-          firstDateIndex: Math.min(...data.dateIndices),
-          isFirstOfYear,
-        },
-      ];
-    });
-  }, [dateSummaries, language]);
-  // 現在表示中の日付
   const currentDate =
-    currentIndex === undefined ? null : (days[currentIndex]?.key ?? null);
-  // 水平ラインインジケーターの位置（currentDateと同期）
-  const indicatorPosition = useMemo(() => {
-    if (!currentDate) {
-      return 10;
-    }
-    const index = dateSummaries.findIndex((s) => s.date === currentDate);
-    if (index === -1) {
-      return 10;
-    }
-    if (dateSummaries.length <= 1) {
-      return 50;
-    }
-    const paddingPercent = 10;
-    const usableRange = 100 - paddingPercent * 2;
-    return paddingPercent + (index / (dateSummaries.length - 1)) * usableRange;
-  }, [currentDate, dateSummaries]);
-  // 日付の位置を計算（パディングを考慮した配置）
-  const getDatePosition = useCallback(
-    (index: number) => {
-      if (dateSummaries.length <= 1) {
-        return 50;
-      }
-      const paddingPercent = 10;
-      const usableRange = 100 - paddingPercent * 2;
-      return (
-        paddingPercent + (index / (dateSummaries.length - 1)) * usableRange
-      );
-    },
-    [dateSummaries.length],
-  );
+    currentIndex === undefined ? null : (dayKeys[currentIndex] ?? null);
+  const yOf = (index: number) => timelineY(index, dayKeys.length, height);
   // Y座標から最も近い日付インデックスを取得
   const getClosestDateIndex = useCallback(
     (clientY: number) => {
-      if (!sidebarRef.current || dateSummaries.length === 0) {
-        return 0;
-      }
-
-      const rect = sidebarRef.current.getBoundingClientRect();
-      const clickY = clientY - rect.top;
-      const clickPercent = (clickY / rect.height) * 100;
-
-      let closestIndex = 0;
-      let minDistance = Number.POSITIVE_INFINITY;
-
-      dateSummaries.forEach((_, index) => {
-        const datePercent = getDatePosition(index);
-        const distance = Math.abs(datePercent - clickPercent);
-        if (distance < minDistance) {
-          minDistance = distance;
-          closestIndex = index;
-        }
-      });
-
-      return closestIndex;
+      const rect = sidebarRef.current?.getBoundingClientRect();
+      return rect
+        ? timelineIndexAt(clientY - rect.top, dayKeys.length, rect.height)
+        : 0;
     },
-    [dateSummaries, getDatePosition],
+    [dayKeys.length],
   );
   // スクラブ操作（ドラッグ中の位置更新）
   const handleScrub = useCallback(
     (clientY: number) => {
       const closestIndex = getClosestDateIndex(clientY);
-      if (dateSummaries[closestIndex]) {
+      if (dayKeys[closestIndex]) {
         onJumpToDate(closestIndex);
       }
     },
-    [dateSummaries, getClosestDateIndex, onJumpToDate],
+    [dayKeys, getClosestDateIndex, onJumpToDate],
   );
   // ドラッグ開始（マウス）
   const handleMouseDown = useCallback(
@@ -236,9 +153,10 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
       if (sidebarRef.current) {
         const rect = sidebarRef.current.getBoundingClientRect();
         setHoverY(touch.clientY - rect.top);
+        setHoveredIndex(getClosestDateIndex(touch.clientY));
       }
     },
-    [handleScrub],
+    [getClosestDateIndex, handleScrub],
   );
 
   // ドラッグ・タッチ中の移動（グローバル）
@@ -252,6 +170,7 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
       if (sidebarRef.current) {
         const rect = sidebarRef.current.getBoundingClientRect();
         setHoverY(e.clientY - rect.top);
+        setHoveredIndex(getClosestDateIndex(e.clientY));
       }
     };
     const handleTouchMove = (e: TouchEvent) => {
@@ -263,15 +182,24 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
       if (sidebarRef.current) {
         const rect = sidebarRef.current.getBoundingClientRect();
         setHoverY(touch.clientY - rect.top);
+        setHoveredIndex(getClosestDateIndex(touch.clientY));
       }
     };
-    const handleMouseUp = () => {
+    const handleMouseUp = (e: globalThis.MouseEvent) => {
       setIsDragging(false);
+      // バーの外で離したときは mouseleave が来ないので、ここで畳む。
+      if (
+        !(e.target instanceof Node && sidebarRef.current?.contains(e.target))
+      ) {
+        setIsHovering(false);
+        setHoveredIndex(null);
+        setHoverY(null);
+      }
     };
     const handleTouchEnd = () => {
       setIsDragging(false);
       setIsHovering(false);
-      setHoveredDate(null);
+      setHoveredIndex(null);
       setHoverY(null);
     };
 
@@ -288,7 +216,7 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
       document.removeEventListener('touchend', handleTouchEnd);
       document.removeEventListener('touchcancel', handleTouchEnd);
     };
-  }, [isDragging, handleScrub]);
+  }, [isDragging, handleScrub, getClosestDateIndex]);
 
   // クリック位置から最も近い日付を見つける
   const handleSidebarClick = useCallback(
@@ -299,7 +227,7 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
       }
 
       const closestIndex = getClosestDateIndex(e.clientY);
-      if (dateSummaries[closestIndex]) {
+      if (dayKeys[closestIndex]) {
         onJumpToDate(closestIndex);
       }
 
@@ -309,21 +237,23 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
       }
       setIsScrolling(false);
     },
-    [dateSummaries, getClosestDateIndex, isDragging, onJumpToDate],
+    [dayKeys, getClosestDateIndex, isDragging, onJumpToDate],
   );
   // 展開状態（ホバー、スクロール、ドラッグのいずれか）
   const isExpanded = isHovering || isScrolling || isDragging;
+  const hoveredDate =
+    hoveredIndex === null ? null : (dayKeys[hoveredIndex] ?? null);
   // 現在のインデックス（キーボードナビゲーション用）
   const currentDateIndex = useMemo(() => {
     if (!currentDate) {
       return 0;
     }
-    return dateSummaries.findIndex((s) => s.date === currentDate);
-  }, [currentDate, dateSummaries]);
+    return dayKeys.indexOf(currentDate);
+  }, [currentDate, dayKeys]);
   // キーボードナビゲーション
   const handleKeyNavigation = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
-      if (dateSummaries.length === 0) {
+      if (dayKeys.length === 0) {
         return;
       }
 
@@ -336,10 +266,7 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
         })
         .with('ArrowDown', () => {
           e.preventDefault();
-          targetIndex = Math.min(
-            dateSummaries.length - 1,
-            currentDateIndex + 1,
-          );
+          targetIndex = Math.min(dayKeys.length - 1, currentDateIndex + 1);
         })
         .with('Home', () => {
           e.preventDefault();
@@ -347,7 +274,7 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
         })
         .with('End', () => {
           e.preventDefault();
-          targetIndex = dateSummaries.length - 1;
+          targetIndex = dayKeys.length - 1;
         })
         .with('Enter', ' ', () => {
           e.preventDefault();
@@ -362,20 +289,20 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
         .otherwise(() => {});
 
       if (targetIndex !== null) {
-        if (dateSummaries[targetIndex]) {
+        if (dayKeys[targetIndex]) {
           onJumpToDate(targetIndex);
         }
       }
     },
-    [currentDateIndex, dateSummaries, handleSidebarClick, onJumpToDate],
+    [currentDateIndex, dayKeys, handleSidebarClick, onJumpToDate],
   );
   // スクロールバーのARIA値（パーセント）
   const ariaValueNow = useMemo(() => {
-    if (dateSummaries.length <= 1) {
+    if (dayKeys.length <= 1) {
       return 0;
     }
-    return Math.round((currentDateIndex / (dateSummaries.length - 1)) * 100);
-  }, [currentDateIndex, dateSummaries.length]);
+    return Math.round((currentDateIndex / (dayKeys.length - 1)) * 100);
+  }, [currentDateIndex, dayKeys.length]);
 
   return (
     <div
@@ -383,7 +310,7 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
       className={cn(
         'fixed right-0 top-13 bottom-0 transition-all duration-300 z-10',
         'focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
-        isExpanded ? 'w-24' : 'w-6',
+        isExpanded ? 'w-18' : 'w-6',
         isDragging ? 'cursor-row-resize' : 'cursor-pointer',
         className,
       )}
@@ -397,18 +324,18 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
       aria-valuenow={ariaValueNow}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuetext={currentDate ? formatDay(currentDate, 'long') : undefined}
+      aria-valuetext={currentDate ? formatDay(currentDate) : undefined}
       tabIndex={0}
       onMouseEnter={() => setIsHovering(true)}
       onMouseLeave={() => {
         if (!isDragging) {
           setIsHovering(false);
-          setHoveredDate(null);
+          setHoveredIndex(null);
           setHoverY(null);
         }
       }}
       onMouseMove={(e) => {
-        if (!sidebarRef.current || dateSummaries.length === 0) {
+        if (!sidebarRef.current || dayKeys.length === 0) {
           return;
         }
 
@@ -417,114 +344,72 @@ export const DateJumpSidebar: FC<DateJumpSidebarProps> = ({
         setHoverY(mouseY);
 
         // マウス位置に最も近い日付を見つける
-        const closestIndex = getClosestDateIndex(e.clientY);
-        setHoveredDate(dateSummaries[closestIndex]?.date || null);
+        setHoveredIndex(getClosestDateIndex(e.clientY));
       }}
     >
-      {/* スクロール位置インジケーター - 常時表示 */}
       <div
+        aria-hidden
         className={cn(
-          'absolute right-1 rounded-full',
-          'transition-all duration-200 ease-out',
-          isExpanded ? 'h-1 w-8 bg-primary' : 'h-4 w-1 bg-muted-foreground/50',
-        )}
-        style={{
-          top: `${indicatorPosition}%`,
-          transform: 'translateY(-50%)',
-        }}
-      />
-
-      {/* タイムライン - スライドイン + 透明度アニメーション */}
-      <div
-        className={cn(
-          'absolute right-0 w-24 h-full py-12',
-          'transition-all duration-300 ease-out',
-          isExpanded
-            ? 'opacity-100 translate-x-0'
-            : 'opacity-0 translate-x-2 pointer-events-none',
+          'album-rail pointer-events-none absolute inset-y-0 right-0 w-18 transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-none',
+          !isExpanded && 'translate-x-2 opacity-0',
         )}
       >
-        {/* 月セグメントと年ラベル - Google Photo風 */}
-        {monthSummaries.map((monthSummary) => (
+        {marks.map((mark) => (
           <div
-            key={`month-${monthSummary.yearMonth}`}
-            className="absolute left-0 right-0 z-10 pointer-events-none"
-            style={{ top: `${getDatePosition(monthSummary.firstDateIndex)}%` }}
+            key={mark.key}
+            data-testid={`timeline-${mark.kind}`}
+            className="absolute right-1.5 flex h-0 items-center gap-2"
+            style={{ top: mark.y }}
           >
-            {isExpanded && (
-              <div
-                className="absolute right-3 -translate-y-1/2 flex items-center gap-1"
-                style={{ top: '50%' }}
-              >
-                {/* 年ラベル（年の最初の月のみ表示） */}
-                {monthSummary.isFirstOfYear && (
-                  <span className="album-glass rounded-full px-2 py-0.5 text-xs font-medium text-foreground tabular-nums">
-                    {monthSummary.year}
-                  </span>
+            {mark.labelled && (
+              <span
+                className={cn(
+                  'text-xs tabular-nums',
+                  mark.kind === 'year'
+                    ? 'font-semibold text-foreground'
+                    : 'text-muted-foreground',
                 )}
-                {/* 月ラベル */}
-                <span className="text-xs text-muted-foreground">
-                  {monthSummary.label}
-                </span>
-              </div>
+              >
+                {formatMark(mark)}
+              </span>
             )}
+            <span className="flex w-3.5 justify-end">
+              <span className={cn('h-px', TICK_WIDTH[mark.kind])} />
+            </span>
           </div>
         ))}
-
-        {/* 各日付のビジュアル表現 */}
-        {dateSummaries.map((summary, index) => {
-          const isCurrentDate = currentDate === summary.date;
-          const isHovered = hoveredDate === summary.date;
-
-          return (
-            <div
-              key={summary.date}
-              className="absolute right-2 z-20 pointer-events-none"
-              style={{
-                top: `${getDatePosition(index)}%`,
-                transform: 'translateY(-50%)',
-              }}
-            >
-              {/* 日付のドット - Google Photo風の均一サイズ */}
-              <div className="relative">
-                <div
-                  className={cn(
-                    'w-1 h-1 rounded-full transition-all duration-300',
-                    (() => {
-                      if (isCurrentDate) {
-                        return 'bg-primary scale-150';
-                      }
-                      if (isHovered) {
-                        return 'bg-foreground/80 scale-125';
-                      }
-                      return 'bg-foreground/30';
-                    })(),
-                  )}
-                />
-              </div>
-            </div>
-          );
-        })}
-
-        {/* ホバー時の日付ラベル - マウス位置に追従 */}
-        {isExpanded && hoveredDate && hoverY !== null && (
+        {hoveredIndex !== null && (
           <div
-            className={cn(
-              'absolute right-6 z-30 pointer-events-none',
-              'album-glass rounded-full px-3 py-1.5 text-sm font-medium text-foreground tabular-nums',
-              'whitespace-nowrap',
-
-              'transition-opacity duration-100',
-            )}
-            style={{
-              top: hoverY,
-              transform: 'translateY(-50%)',
-            }}
-          >
-            {formatDay(hoveredDate, 'short')}
-          </div>
+            className="absolute right-1.5 h-0.5 w-3.5 -translate-y-1/2 bg-foreground"
+            style={{ top: yOf(hoveredIndex) }}
+          />
         )}
       </div>
+
+      {/* 今見ている日。広げていない間も残す。 */}
+      {currentDate !== null && (
+        <div
+          aria-hidden
+          className={cn(
+            'pointer-events-none absolute right-1.5 -translate-y-1/2 rounded-full transition-[width,height,background-color] duration-200 ease-out motion-reduce:transition-none',
+            isExpanded ? 'h-0.75 w-4 bg-primary' : 'h-7 w-1 bg-foreground/35',
+          )}
+          style={{ top: yOf(currentDateIndex) }}
+        />
+      )}
+
+      {/* 日付はマウスに付いて動く。目盛りの文字に重ならない左側に出す。 */}
+      {hoveredDate && hoverY !== null && (
+        <div
+          aria-hidden
+          className="album-glass pointer-events-none absolute right-19 -translate-y-1/2 rounded-item px-2.5 py-1.5 text-sm font-medium whitespace-nowrap text-foreground tabular-nums"
+          style={{
+            top: `clamp(${TIMELINE_INSET}px, ${hoverY}px, calc(100% - ${TIMELINE_INSET}px))`,
+          }}
+        >
+          {formatDay(hoveredDate)}
+        </div>
+      )}
     </div>
   );
 };

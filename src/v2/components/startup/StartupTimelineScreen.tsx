@@ -120,12 +120,7 @@ export const StartupTimelineScreen = ({
   );
   const geometry = useMemo(() => ringGeometry(rings.length), [rings.length]);
 
-  // メインプロセスの進捗は数秒届かないことも、まとめて届くこともある。届いた値を超えない範囲で
-  // 表示値を数え上げ、待っている間も処理が続いていると分かる動きを足す
   const reducedMotion = usePrefersReducedMotion();
-  const shownProgress = useCountUp(overallProgress, {
-    disabled: reducedMotion,
-  });
   const running = match(runStage)
     .with(P.union('completed', 'error'), () => false)
     .with(
@@ -143,6 +138,10 @@ export const StartupTimelineScreen = ({
     .exhaustive();
   // 動きを減らす設定では、光と待ちの帯を出さず静止したバーだけにする
   const animating = running && !reducedMotion;
+  // メインプロセスの進捗は数秒届かないことも、まとめて届くこともある。届いた値を超えない範囲で
+  // 表示値を数え上げ、待っている間も処理が続いていると分かる動きを足す
+  // 終わったら待たずに揃え、「完了」と途中の数字が並ばないようにする
+  const shownProgress = useCountUp(overallProgress, { disabled: !animating });
   const stalled = useStalled(overallProgress, { active: animating });
   const centerYear = centerYearOf(rings, highlightMonth);
 

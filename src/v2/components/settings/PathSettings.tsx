@@ -257,7 +257,6 @@ const PathSettingsComponent = memo((props: PathSettingsProps) => {
                 title={t('settings.paths.removeExtraDirectory')}
                 variant="secondary"
                 size="icon"
-                className="rounded-control"
               >
                 <Trash2 aria-hidden className="size-4" />
               </Button>

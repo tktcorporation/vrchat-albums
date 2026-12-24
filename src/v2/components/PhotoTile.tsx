@@ -120,9 +120,11 @@ export const PhotoTile = memo(
                   decoding="async"
                   onLoad={() => setLoaded(true)}
                   className={cn(
-                    'size-full object-cover transition-[opacity,scale,border-radius] duration-200 motion-reduce:transition-none',
+                    'size-full object-cover transition-[opacity,clip-path] duration-200 motion-reduce:transition-none',
                     loaded ? 'opacity-100' : 'opacity-0',
-                    isSelected && 'scale-90 rounded-item',
+                    isSelected
+                      ? '[clip-path:inset(10px_round_var(--radius-item))]'
+                      : '[clip-path:inset(0_round_var(--radius-media))]',
                   )}
                 />
               )}

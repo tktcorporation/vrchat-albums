@@ -38,7 +38,6 @@ function App() {
       <TrpcWrapper>
         <ThemeProvider>
           <div className="h-screen flex flex-col overflow-hidden">
-            <ToasterWrapper />
             <AppEntry />
           </div>
         </ThemeProvider>
@@ -47,11 +46,25 @@ function App() {
   );
 }
 
+/** 起動の流れの段階を、画面と通知の両方へ渡す。 */
+const AppEntry = () => {
+  const flow = useEntryFlow();
+  return (
+    <>
+      <ToasterWrapper phase={flow.state.phase} />
+      <EntryScreen {...flow} />
+    </>
+  );
+};
+
 /**
  * 起動の流れの段階（`useEntryFlow`）に応じて画面を出し分ける。どの画面を出すかはここだけで決まる。
  */
-const AppEntry = () => {
-  const { state, acceptTerms, retry } = useEntryFlow();
+const EntryScreen = ({
+  state,
+  acceptTerms,
+  retry,
+}: ReturnType<typeof useEntryFlow>) => {
   return (
     match(state)
       .with({ phase: 'checkingTerms' }, () => <HeaderOnlyScreen />)
@@ -171,7 +184,11 @@ function getToastVariant(
  * トーストイベントを購読して `Toaster` コンポーネントを表示するラッパー。
  * 構造化エラー情報に基づいて適切なトーストvariantを選択する。
  */
-const ToasterWrapper = () => {
+const ToasterWrapper = ({
+  phase,
+}: {
+  phase: ReturnType<typeof useEntryFlow>['state']['phase'];
+}) => {
   const { t } = useI18n();
   const { toast } = useToast();
   trpcReact.subscribeToast.useSubscription(undefined, {
@@ -182,6 +199,14 @@ const ToasterWrapper = () => {
           (c): c is StructuredToastMessage =>
             typeof c === 'object' && c !== null && 'message' in c,
           (structuredMessage) => {
+            // 起動中にフォルダが見つからないときは、初期設定の画面がその欄に出す。
+            if (
+              phase !== 'ready' &&
+              structuredMessage.errorInfo?.category ===
+                ERROR_CATEGORIES.SETUP_REQUIRED
+            ) {
+              return;
+            }
             const variant = getToastVariant(
               structuredMessage.errorInfo?.category,
             );
