@@ -40,7 +40,7 @@ jobs:
       # test:playwright:ci は playwright test 実行のみ。
       # build と browsers/OS deps install は前段ステップで完了しているので二重実行しない。
       - name: Run Playwright tests
-        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x960x24" -- pnpm test:playwright:ci
+        run: xvfb-run --auto-servernum --server-args="-screen 0 2880x1800x24" -- pnpm test:playwright:ci
 
       - name: upload screenshot
         id: upload-screenshot

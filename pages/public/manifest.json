@@ -1,16 +1,10 @@
 {
   "name": "VRChat Albums",
   "short_name": "VRChat Albums",
-  "description": "VRChatで撮影した写真を自動的にワールド別・日付別に整理するデスクトップアプリケーション",
-  "start_url": "/vrchat-albums/",
-  "display": "standalone",
-  "theme_color": "#5865F2",
-  "background_color": "#FFFFFF",
-  "icons": [
-    {
-      "src": "/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml"
-    }
-  ]
+  "description": "VRChatの写真をワールドごとに見返せるアプリ",
+  "start_url": "./",
+  "display": "browser",
+  "theme_color": "#0c0c0f",
+  "background_color": "#0c0c0f",
+  "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }]
 }

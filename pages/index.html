@@ -2,25 +2,195 @@
 <html lang="ja">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>VRChat Albums - VRChatの写真を自動整理</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VRChat Albums - VRChatの写真をワールドごとに見返せるアプリ</title>
     <meta
       name="description"
-      content="VRChatで撮影した写真を自動的にワールド別・日付別に整理するデスクトップアプリケーション"
+      content="VRChatで撮った写真を、ワールドごとに自動で分けるアプリです。一緒にいた人もわかります。ワールド名や人の名前で検索もできます。無料で、Windows、Mac、Linuxに対応しています。"
+    />
+    <link
+      rel="canonical"
+      href="https://tktcorporation.github.io/vrchat-albums/"
+    />
+    <meta property="og:type" content="website" />
+    <meta
+      property="og:url"
+      content="https://tktcorporation.github.io/vrchat-albums/"
     />
     <meta property="og:title" content="VRChat Albums" />
     <meta
       property="og:description"
-      content="VRChatで撮影した写真を自動的にワールド別・日付別に整理するデスクトップアプリケーション"
+      content="VRChatで撮った写真を、ワールドごとに自動で分けるアプリです。無料で使えます。"
     />
-    <meta property="og:image" content="./Screenshot.jpg" />
-    <meta property="og:type" content="website" />
-    <link rel="manifest" href="/manifest.json" />
-    <meta name="theme-color" content="#5865F2" />
+    <meta
+      property="og:image"
+      content="https://tktcorporation.github.io/vrchat-albums/screenshots/og.jpg"
+    />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0c0c0f" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="stylesheet" href="./src/style.css" />
+    <script type="module" src="./src/main.ts"></script>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <header class="site-header wrap">
+      <a class="brand" href="./">
+        <img src="./icon.svg" alt="" width="32" height="32" />
+        VRChat Albums
+      </a>
+      <a href="https://github.com/tktcorporation/vrchat-albums">GitHub</a>
+    </header>
+
+    <main>
+      <section class="hero wrap">
+        <div class="hero-copy">
+          <h1>VRChatの写真を<wbr />ワールドごとに<wbr />見返せます</h1>
+          <div class="hero-action">
+            <p>どのワールドで撮ったかは、VRChatのログから自動で調べます。</p>
+            <a
+              class="button"
+              data-primary-download
+              href="https://github.com/tktcorporation/vrchat-albums/releases/latest"
+              >Windows版をダウンロード</a
+            >
+            <p class="fine" data-primary-note>無料</p>
+          </div>
+        </div>
+        <picture class="window">
+          <source
+            media="(max-width: 640px)"
+            srcset="./screenshots/library-narrow.webp"
+            width="1600"
+            height="1600"
+          />
+          <img
+            src="./screenshots/library.webp"
+            alt="12月19日に訪れたワールドが左に、その日の写真が右に並ぶ一覧の画面"
+            width="2560"
+            height="1600"
+            fetchpriority="high"
+          />
+        </picture>
+      </section>
+
+      <section class="feature feature-right">
+        <div class="feature-copy">
+          <h2>一緒にいた人も<wbr />わかります</h2>
+          <p>ワールド名を押すと、同じインスタンスにいた人の名前が出ます。</p>
+        </div>
+        <img
+          class="feature-shot"
+          src="./screenshots/visit.webp"
+          alt="夕凪駅というワールドのカード。入った時刻と、いた6人の名前が並ぶ"
+          width="1800"
+          height="1040"
+          loading="lazy"
+        />
+      </section>
+
+      <section class="feature feature-left">
+        <div class="feature-copy">
+          <h2>ワールド名や<wbr />人の名前で<wbr />検索できます</h2>
+        </div>
+        <img
+          class="feature-shot"
+          src="./screenshots/search.webp"
+          alt="検索欄にmと入れると、ワールドとプレイヤーの候補が並ぶ"
+          width="1800"
+          height="1040"
+          loading="lazy"
+        />
+      </section>
+
+      <section class="viewer wrap">
+        <img
+          class="window"
+          src="./screenshots/viewer.webp"
+          alt="夕暮れの駅の写真を大きく開いた画面。下に前後の写真が並ぶ"
+          width="2560"
+          height="1600"
+          loading="lazy"
+        />
+      </section>
+
+      <section class="closing" id="download">
+        <ul class="worlds" aria-hidden="true">
+          <li>
+            <img src="./screenshots/worlds/cafe.webp" alt="" loading="lazy" />
+          </li>
+          <li>
+            <img src="./screenshots/worlds/snow.webp" alt="" loading="lazy" />
+          </li>
+          <li>
+            <img src="./screenshots/worlds/shrine.webp" alt="" loading="lazy" />
+          </li>
+          <li>
+            <img src="./screenshots/worlds/aqua.webp" alt="" loading="lazy" />
+          </li>
+          <li>
+            <img
+              src="./screenshots/worlds/library.webp"
+              alt=""
+              loading="lazy"
+            />
+          </li>
+          <li>
+            <img src="./screenshots/worlds/hill.webp" alt="" loading="lazy" />
+          </li>
+        </ul>
+        <div class="wrap closing-body">
+          <div>
+            <h2>ダウンロード</h2>
+            <p>写真が外部に送られることはありません。</p>
+          </div>
+          <ul class="downloads">
+            <li>
+              <a
+                data-platform="windows"
+                href="https://github.com/tktcorporation/vrchat-albums/releases/latest"
+              >
+                <strong>Windows</strong><span>10・11（64ビット）</span>
+              </a>
+            </li>
+            <li>
+              <a
+                data-platform="mac"
+                href="https://github.com/tktcorporation/vrchat-albums/releases/latest"
+              >
+                <strong>Mac</strong><span>Appleシリコン</span>
+              </a>
+            </li>
+            <li>
+              <a
+                data-platform="linux"
+                href="https://github.com/tktcorporation/vrchat-albums/releases/latest"
+              >
+                <strong>Linux</strong><span>AppImage</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+      </section>
+    </main>
+
+    <footer class="wrap site-footer">
+      <nav aria-label="関連ページ">
+        <a href="https://github.com/tktcorporation/vrchat-albums"
+          >ソースコード</a
+        >
+        <a href="https://github.com/tktcorporation/vrchat-albums/releases"
+          >更新履歴</a
+        >
+        <a href="https://github.com/tktcorporation/vrchat-albums/issues"
+          >不具合の報告</a
+        >
+      </nav>
+      <p>個人で作っているアプリです。VRChat Inc. とは関係ありません。</p>
+    </footer>
+    <p class="toast" role="status" data-toast></p>
   </body>
 </html>
