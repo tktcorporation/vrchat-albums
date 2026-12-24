@@ -1,0 +1,32 @@
+name: tmp window probe
+on:
+  push:
+    branches: ['claude/window-edge-glass-rpwmo3']
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-2022, macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --no-save --prefix "$RUNNER_TEMP/e" electron@45.8.2
+        shell: bash
+      - run: |
+          cd "$RUNNER_TEMP/e"
+          npx install-electron || true
+          npx electron "$GITHUB_WORKSPACE/.probe/probe.cjs" "$GITHUB_WORKSPACE/out"
+        shell: bash
+        timeout-minutes: 4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-${{ matrix.os }}
+          path: out
