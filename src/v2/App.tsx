@@ -15,6 +15,7 @@ import PathSettings from './components/settings/PathSettings';
 import { StartupTimelineScreen } from './components/startup/StartupTimelineScreen';
 import { TermsModal } from './components/TermsModal';
 import { ThemeProvider } from './contexts/ThemeContext';
+import { type EntryState, isShownByEntryScreen } from './entryFlow/entryFlow';
 import { useEntryFlow } from './entryFlow/useEntryFlow';
 import { useToast } from './hooks/use-toast';
 import { useInitProgress } from './hooks/useInitProgress';
@@ -184,11 +185,7 @@ function getToastVariant(
  * トーストイベントを購読して `Toaster` コンポーネントを表示するラッパー。
  * 構造化エラー情報に基づいて適切なトーストvariantを選択する。
  */
-const ToasterWrapper = ({
-  phase,
-}: {
-  phase: ReturnType<typeof useEntryFlow>['state']['phase'];
-}) => {
+const ToasterWrapper = ({ phase }: { phase: EntryState['phase'] }) => {
   const { t } = useI18n();
   const { toast } = useToast();
   trpcReact.subscribeToast.useSubscription(undefined, {
@@ -199,11 +196,8 @@ const ToasterWrapper = ({
           (c): c is StructuredToastMessage =>
             typeof c === 'object' && c !== null && 'message' in c,
           (structuredMessage) => {
-            // 起動中にフォルダが見つからないときは、初期設定の画面がその欄に出す。
             if (
-              phase !== 'ready' &&
-              structuredMessage.errorInfo?.category ===
-                ERROR_CATEGORIES.SETUP_REQUIRED
+              isShownByEntryScreen(phase, structuredMessage.errorInfo?.category)
             ) {
               return;
             }

@@ -7,7 +7,7 @@ const LABEL_GAP = 18;
 const TICK_GAP = 6;
 
 export interface TimelineMark {
-  /** `yyyy`・`yyyy-MM`・`yyyy-MM-dd` */
+  /** 置いた日の `yyyy-MM-dd` */
   key: string;
   kind: 'year' | 'month' | 'day';
   y: number;
@@ -65,17 +65,35 @@ export const layoutTimelineMarks = (
   const marks: TimelineMark[] = [];
   const hasRoom = (placed: readonly TimelineMark[], y: number, gap: number) =>
     placed.every((mark) => Math.abs(mark.y - y) >= gap);
+  const hasLabelRoom = (y: number) =>
+    hasRoom(
+      marks.filter((mark) => mark.labelled),
+      y,
+      LABEL_GAP,
+    ) && hasRoom(marks, y, TICK_GAP);
+
+  // 年の最初の日に文字を置けないとき（年が明けた直後など）は、その年で次に置ける月へ送る。
+  // 年の文字を抜かすと、下に続く月が隣の年のものに読める。
+  const years = Map.groupBy(
+    candidates.filter(({ kind }) => kind !== 'day'),
+    ({ key }) => key.slice(0, 4),
+  );
+  for (const starts of years.values()) {
+    const start = starts.find(({ y }) => hasLabelRoom(y));
+    if (start) {
+      marks.push({ key: start.key, y: start.y, kind: 'year', labelled: true });
+    }
+  }
   for (const kind of kinds) {
     const group = candidates.filter((candidate) => candidate.kind === kind);
-    // 文字の付く目盛りを先に置き、線だけの目盛りは残った隙間に入れる。
-    if (kind !== 'day') {
+    if (kind === 'month') {
       for (const { key, y } of group) {
-        const labels = marks.filter((mark) => mark.labelled);
-        if (hasRoom(labels, y, LABEL_GAP) && hasRoom(marks, y, TICK_GAP)) {
+        if (hasLabelRoom(y)) {
           marks.push({ key, kind, y, labelled: true });
         }
       }
     }
+    // 線だけの目盛りは、文字の付く目盛りの後で残った隙間に入れる。
     for (const { key, y } of group) {
       if (hasRoom(marks, y, TICK_GAP)) {
         marks.push({ key, kind, y, labelled: false });

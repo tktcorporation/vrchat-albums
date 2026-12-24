@@ -8,9 +8,11 @@ import {
 } from './timelineMarks';
 
 /** 新しい順に、step 日おきの日付を count 日ぶん作る */
-const daysOf = (count: number, step: number): string[] =>
+const daysOf = (count: number, step: number, newest = 22): string[] =>
   Array.from({ length: count }, (_, index) =>
-    new Date(Date.UTC(2026, 11, 22 - index * step)).toISOString().slice(0, 10),
+    new Date(Date.UTC(2026, 11, newest - index * step))
+      .toISOString()
+      .slice(0, 10),
   );
 
 const gapsOf = (ys: number[]): number[] => {
@@ -54,6 +56,24 @@ describe('layoutTimelineMarks', () => {
     expect(labelled.length).toBeGreaterThan(0);
     expect(Math.min(...gapsOf(labelled.map(({ y }) => y)))).toBeGreaterThan(17);
     expect(Math.min(...gapsOf(marks.map(({ y }) => y)))).toBeGreaterThan(5);
+  });
+
+  it('年が明けた直後でも、月の文字は自分の年の文字より下に並ぶ', () => {
+    for (const height of [280, 548, 748]) {
+      for (let newest = 1; newest <= 400; newest += 3) {
+        const labelled = layoutTimelineMarks(
+          daysOf(470, 3, newest),
+          height,
+        ).filter((mark) => mark.labelled);
+        let year = '';
+        for (const { key, kind } of labelled) {
+          if (kind === 'year') {
+            year = key.slice(0, 4);
+          }
+          expect(key.slice(0, 4)).toBe(year);
+        }
+      }
+    }
   });
 
   it('日が少なければ日の目盛りも出し、多ければ省く', () => {

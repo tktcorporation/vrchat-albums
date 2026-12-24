@@ -8,7 +8,7 @@ note: |
   - 角丸: rounded-media / item / control / panel / dialog / full
   - 文字の入る部品（px-* を持つもの）に rounded-full は使わない
   - 影: shadow-lift / float / dialog
-  - 半透明の面: album-toolbar / album-glass / photo-scrim
+  - 半透明の面: album-toolbar / album-rail / album-glass / photo-scrim
   写真の上に載せる文字や操作だけは white / black を使えます。使い分けは DESIGN.md を参照。
 rule:
   kind: string_fragment
