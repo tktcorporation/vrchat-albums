@@ -1,6 +1,7 @@
 import { Cause, Effect, Exit, Option } from 'effect';
 import { describe, expect, it } from 'vitest';
 
+import { convertLogLinesToWorldAndPlayerJoinLogInfos } from '.';
 import { VRChatLogLineSchema } from '../model';
 import { extractWorldJoinInfoFromLogs } from './worldJoinParser';
 
@@ -39,6 +40,35 @@ describe('worldJoinParser', () => {
 
       expect(failed.type).toBe('WORLD_NAME_NOT_FOUND');
       expect(next.worldName).toBe('Next World');
+    });
+
+    it.each([
+      'Joining wrld_test',
+      '[Behaviour] Joining wrld_12345678-1234-1234-1234-123456789abd:1',
+    ])('ログの行に似た名前「%s」のワールドも、1回の参加として読む', (name) => {
+      const logLines = [
+        '2023.10.08 15:30:45 Log        -  [Behaviour] Joining wrld_12345678-1234-1234-1234-123456789abc:12345',
+        `2023.10.08 15:30:46 Log        -  [Behaviour] Joining or Creating Room: ${name}`,
+      ].map((line) => VRChatLogLineSchema.parse(line));
+
+      const { logInfos, errors } =
+        convertLogLinesToWorldAndPlayerJoinLogInfos(logLines);
+
+      expect(errors).toEqual([]);
+      expect(logInfos).toHaveLength(1);
+      expect(logInfos[0]).toMatchObject({ worldName: name });
+    });
+
+    it('参加した人の名前がワールドの行に似ていても、ワールド名を見つける', () => {
+      const logLines = [
+        '2023.10.08 15:30:45 Log        -  [Behaviour] Joining wrld_12345678-1234-1234-1234-123456789abc:12345',
+        '2023.10.08 15:30:45 Log        -  [Behaviour] OnPlayerJoined Joining wrld_',
+        '2023.10.08 15:30:46 Log        -  [Behaviour] Joining or Creating Room: Test World',
+      ].map((line) => VRChatLogLineSchema.parse(line));
+
+      const info = Effect.runSync(extractWorldJoinInfoFromLogs(logLines, 0));
+
+      expect(info.worldName).toBe('Test World');
     });
 
     it('ワールド名が見つからない場合はエラーを返す', () => {

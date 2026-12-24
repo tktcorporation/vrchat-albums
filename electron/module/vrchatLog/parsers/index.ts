@@ -12,6 +12,7 @@ import {
 } from './playerActionParser';
 import {
   extractWorldJoinInfoFromLogs,
+  isWorldIdLine,
   type VRChatWorldJoinLog,
   type WorldJoinParseError,
 } from './worldJoinParser';
@@ -96,7 +97,7 @@ export const convertLogLinesToWorldAndPlayerJoinLogInfos = (
     // }
 
     // ワールド参加ログ
-    if (l.includes('Joining wrld_')) {
+    if (isWorldIdLine(l)) {
       const exit = Effect.runSyncExit(
         extractWorldJoinInfoFromLogs(logLines, index),
       );

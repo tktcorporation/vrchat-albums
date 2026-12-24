@@ -41,11 +41,12 @@ export type WorldJoinParseError =
 // 実測値: 通常は 2-5行以内に出現。20行は安全マージンを含んだ上限値。
 // VRChat のログ形式が変わり、20行以上離れるケースが発生した場合は上限を引き上げること。
 const WORLD_NAME_SEARCH_LIMIT = 20;
-const WORLD_NAME_REGEX = /\[Behaviour\] Joining or Creating Room: (.+)/;
-const WORLD_ID_EVENT = 'Joining wrld_';
+// 行の最初の [Behaviour] だけを見る。ワールドや人の名前は自由に付けられ、ログの行に似た文字列を含みうるため。
+const WORLD_NAME_REGEX = /^[^[]*\[Behaviour\] Joining or Creating Room: (.+)/;
+const WORLD_ID_REGEX = /^[^[]*\[Behaviour\] (?=Joining wrld_)/;
 
 export const isWorldIdLine = (line: string): boolean =>
-  line.includes(WORLD_ID_EVENT);
+  WORLD_ID_REGEX.test(line);
 
 /** ワールド名の行から名前を取り出す。ほかの行では null を返す */
 export const extractWorldName = (line: string): string | null =>
@@ -53,7 +54,7 @@ export const extractWorldName = (line: string): string | null =>
 
 /** ワールド ID の行と同じ日時の、ワールド名の行を作る */
 export const toWorldNameLine = (idLine: string, worldName: string): string =>
-  `${idLine.slice(0, idLine.indexOf(WORLD_ID_EVENT))}Joining or Creating Room: ${worldName}`;
+  `${WORLD_ID_REGEX.exec(idLine)?.[0] ?? ''}Joining or Creating Room: ${worldName}`;
 
 /**
  * ワールド ID の行（`Joining wrld_`）と組になる、ワールド名の行の位置を返す。
