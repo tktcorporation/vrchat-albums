@@ -268,6 +268,24 @@ export const click = async (sel) => {
   await wait(1500);
 };
 
+const top = (y) =>
+  page.evaluate((v) => {
+    document.querySelector('[data-testid="gallery-scroll"]').scrollTop = v;
+  }, y);
+if (fs.existsSync(path.join(out, '..', 'shots')))
+  for (const t of ['dark', 'light']) {
+    await theme(t);
+    for (const bn of ['photo', 'black', 'white']) {
+      await back(backs[bn]);
+      await top(0);
+      await wait(6000);
+      shot(`${tag}-${t}-${bn}`);
+    }
+    await back(backs.photo);
+    await top(330);
+    await wait(4000);
+    shot(`${tag}-${t}-scrolled`);
+  }
 await theme('dark');
 await back(backs.photo);
 await wait(8000);
@@ -291,14 +309,10 @@ if (tag === 'after') {
       e.textContent = c;
       document.head.append(e);
     }, css);
-  await style('body::after { display: none !important }');
-  await measure('after-noline');
-  await style('[data-under-toolbar] { mask-image: none !important }');
-  await measure('after-nomask');
   await style(
-    'html[data-glass], html[data-glass].dark { --glass-tint: 100% !important }',
+    '[data-under-toolbar] { clip-path: none !important; mask-image: linear-gradient(transparent 42px, black 64px) !important }',
   );
-  await measure('after-opaque');
+  await measure('after-mask');
   await style('');
   await measure('after-again');
   await inMain(({ nativeTheme }) => {
@@ -311,6 +325,14 @@ if (tag === 'after') {
     .click({ timeout: 3000 })
     .catch((e) => console.log(e.message));
   await wait(3500);
+  await inMain(({ BrowserWindow }) => {
+    for (const w of BrowserWindow.getAllWindows())
+      if (w.webContents.getURL().includes('#viewer'))
+        w.setBounds({ x: 300, y: 330, width: 700, height: 400 });
+      else if (w !== globalThis.backdrop) w.hide();
+  });
+  await wait(1500);
+  shot('after-viewer-light');
   execFileSync('open', ['-a', 'Finder', '/']);
   await wait(2500);
   shot('after-viewer-light-inactive');

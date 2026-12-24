@@ -35,9 +35,11 @@ jobs:
       - name: Shoot
         timeout-minutes: 20
         run: |
+          if [ ${{ matrix.n }} = 1 ]; then mkdir shots; fi
           for r in 1 2 3; do
             node .probe/app.mjs ../old out-$r-before before
             node .probe/app.mjs . out-$r-after after
+            rm -rf shots
           done
           mkdir out && mv out-* out/
       - uses: actions/upload-artifact@v4
