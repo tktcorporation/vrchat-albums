@@ -112,13 +112,19 @@ const start = async (init: InitMessage): Promise<BackendRuntime> => {
   const { drainDBQueues } = await import('../lib/dbQueue');
   initRDBClient({ db_url: resolveDatabasePath(info) });
 
-  const [{ router }, { eventEmitter }, backgroundTimer, cleanupScheduler] =
-    await Promise.all([
-      import('../api'),
-      import('../trpc'),
-      import('../module/logSync/backgroundTimer'),
-      import('../module/vrchatPhoto/thumbnailCacheCleanupScheduler'),
-    ]);
+  const [
+    { router },
+    { eventEmitter },
+    { UPDATE_STATUS_CHANNEL },
+    backgroundTimer,
+    cleanupScheduler,
+  ] = await Promise.all([
+    import('../api'),
+    import('../trpc'),
+    import('../module/updater/router'),
+    import('../module/logSync/backgroundTimer'),
+    import('../module/vrchatPhoto/thumbnailCacheCleanupScheduler'),
+  ]);
   cleanupScheduler.startThumbnailCacheCleanupScheduler();
 
   const connections = new Map<string, () => void>();
@@ -136,6 +142,9 @@ const start = async (init: InitMessage): Promise<BackendRuntime> => {
     closeConnection: (connectionId) => {
       connections.get(connectionId)?.();
       connections.delete(connectionId);
+    },
+    publishUpdateStatus: (status) => {
+      eventEmitter.emit(UPDATE_STATUS_CHANNEL, status);
     },
     setBackgroundSync: (enabled) => {
       if (enabled) {

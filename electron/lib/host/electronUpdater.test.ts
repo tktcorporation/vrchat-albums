@@ -12,6 +12,7 @@ import {
   createElectronUpdater,
   FORCE_QUIT_AFTER_INSTALL_MS,
 } from './electronUpdater';
+import type { HostUpdateStatus } from './types';
 
 type Listener = (...args: unknown[]) => void;
 
@@ -20,6 +21,27 @@ const noPrepare = {
   prepareQuit: async () => {},
   forceQuit: () => {},
   schedule: () => {},
+};
+
+const noop = () => {};
+
+const checkResult = (
+  isUpdateAvailable: boolean,
+  downloadPromise?: Promise<string[]>,
+): UpdateCheckResult => {
+  const updateInfo = {
+    version: '1.2.3',
+    releaseDate: '2026-01-01T00:00:00.000Z',
+    files: [],
+    path: 'app.exe',
+    sha512: 'hash',
+  };
+  return {
+    isUpdateAvailable,
+    updateInfo,
+    versionInfo: updateInfo,
+    downloadPromise,
+  };
 };
 
 /** イベントの購読を記録し、テストからイベントを起こせる偽物の autoUpdater */
@@ -59,96 +81,168 @@ describe('createElectronUpdater', () => {
     vi.clearAllMocks();
   });
 
-  it('自動インストールできない場合は自動ダウンロードと終了時インストールを無効にする', async () => {
+  it('自動インストールできない場合は自動ダウンロードと終了時インストールを無効にする', () => {
     const { fake, autoUpdater } = createFakeAutoUpdater();
-    const updater = createElectronUpdater(autoUpdater, noPrepare, false);
+    createElectronUpdater(autoUpdater, noPrepare, noop, false);
 
     expect(fake.autoDownload).toBe(false);
     expect(fake.autoInstallOnAppQuit).toBe(false);
-    expect((await updater.getStatus()).canAutoInstall).toBe(false);
   });
 
-  it('自動インストールできる場合は自動ダウンロードと終了時インストールを有効にする', async () => {
+  it('自動インストールできる場合は自動ダウンロードと終了時インストールを有効にする', () => {
     const { fake, autoUpdater } = createFakeAutoUpdater();
-    const updater = createElectronUpdater(autoUpdater, noPrepare, true);
+    createElectronUpdater(autoUpdater, noPrepare, noop, true);
 
     expect(fake.autoDownload).toBe(true);
     expect(fake.autoInstallOnAppQuit).toBe(true);
-    expect((await updater.getStatus()).canAutoInstall).toBe(true);
   });
 
-  it('update-available を受けると利用可能なバージョンを保持する', async () => {
-    const { autoUpdater, emit } = createFakeAutoUpdater();
-    const updater = createElectronUpdater(autoUpdater, noPrepare, false);
-    expect((await updater.getStatus()).availableVersion).toBeNull();
-
-    emit('update-available', { version: '1.2.3' });
-
-    expect((await updater.getStatus()).availableVersion).toBe('1.2.3');
-  });
-
-  it('update-downloaded を受けるとダウンロード済みになる', async () => {
-    const { autoUpdater, emit } = createFakeAutoUpdater();
-    const updater = createElectronUpdater(autoUpdater, noPrepare, true);
-
-    emit('update-downloaded');
-
-    expect((await updater.getStatus()).updateDownloaded).toBe(true);
-  });
-
-  it('error を受けるとログに残す', async () => {
-    const { autoUpdater, emit } = createFakeAutoUpdater();
-    const updater = createElectronUpdater(autoUpdater, noPrepare, true);
-
-    emit('error', new Error('download failed'));
-
-    expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringContaining('download failed'),
-    );
-    expect((await updater.getStatus()).updateDownloaded).toBe(false);
-  });
-
-  it('確認結果から、プロセスの間で受け渡せる値だけを返す', async () => {
-    const { fake, autoUpdater } = createFakeAutoUpdater();
-    const updateInfo = {
-      version: '2.0.0',
-      releaseDate: '2026-01-01T00:00:00.000Z',
-      releaseName: 'v2.0.0',
-      releaseNotes: 'notes',
-      files: [],
-      path: 'app.exe',
-      sha512: 'hash',
+  describe('更新の状態', () => {
+    const setupStatus = (canAutoInstall: boolean) => {
+      const env = createFakeAutoUpdater();
+      const onStatusChange = vi.fn<(status: HostUpdateStatus) => void>();
+      const updater = createElectronUpdater(
+        env.autoUpdater,
+        noPrepare,
+        onStatusChange,
+        canAutoInstall,
+      );
+      return {
+        ...env,
+        updater,
+        /** これまでに知らせた状態。届いた順 */
+        reported: () => onStatusChange.mock.calls.map(([status]) => status),
+      };
     };
-    fake.checkForUpdates.mockResolvedValue({
-      isUpdateAvailable: true,
-      updateInfo,
-      versionInfo: updateInfo,
-      downloadPromise: Promise.resolve([]),
-    });
-    const updater = createElectronUpdater(autoUpdater, noPrepare, true);
 
-    await expect(updater.checkForUpdates()).resolves.toEqual({
-      isUpdateAvailable: true,
-      updateInfo: {
-        version: '2.0.0',
-        releaseDate: '2026-01-01T00:00:00.000Z',
-        releaseName: 'v2.0.0',
-        releaseNotes: 'notes',
-      },
+    it('見つかった版のダウンロードの進み具合と完了を、変わるたびに知らせる', async () => {
+      const { updater, emit, reported } = setupStatus(true);
+      await expect(updater.getStatus()).resolves.toEqual({ status: 'none' });
+
+      emit('update-available', { version: '1.2.3' });
+      emit('download-progress', { percent: 41.8 });
+      emit('download-progress', { percent: 41.9 });
+      emit('download-progress', { percent: 100 });
+      emit('update-downloaded', { version: '1.2.3' });
+
+      expect(reported()).toEqual([
+        { status: 'downloading', version: '1.2.3', percent: 0 },
+        { status: 'downloading', version: '1.2.3', percent: 41 },
+        { status: 'downloading', version: '1.2.3', percent: 100 },
+        { status: 'downloaded', version: '1.2.3' },
+      ]);
+      await expect(updater.getStatus()).resolves.toEqual({
+        status: 'downloaded',
+        version: '1.2.3',
+      });
+    });
+
+    it('自動インストールできない環境では、見つかった版を配布ページで入手できる状態にする', () => {
+      const { emit, reported } = setupStatus(false);
+
+      emit('update-available', { version: '1.2.3' });
+
+      expect(reported()).toEqual([{ status: 'available', version: '1.2.3' }]);
+    });
+
+    it('ダウンロード中や済みのときに同じ版を確認し直しても、表示を戻さない', () => {
+      const { emit, reported } = setupStatus(true);
+      emit('update-available', { version: '1.2.3' });
+      emit('download-progress', { percent: 50 });
+      emit('update-available', { version: '1.2.3' });
+      emit('update-downloaded', { version: '1.2.3' });
+      emit('update-available', { version: '1.2.3' });
+
+      expect(reported()).toEqual([
+        { status: 'downloading', version: '1.2.3', percent: 0 },
+        { status: 'downloading', version: '1.2.3', percent: 50 },
+        { status: 'downloaded', version: '1.2.3' },
+      ]);
+    });
+
+    it('ダウンロード済みの版より新しい版が見つかったら、そのダウンロードを表示する', () => {
+      const { emit, reported } = setupStatus(true);
+      emit('update-downloaded', { version: '1.2.3' });
+      emit('update-available', { version: '1.3.0' });
+
+      expect(reported().at(-1)).toEqual({
+        status: 'downloading',
+        version: '1.3.0',
+        percent: 0,
+      });
+    });
+
+    it('ダウンロードに失敗したら知らせ、確認し直すとダウンロード中に戻る', async () => {
+      const { fake, updater, emit, reported } = setupStatus(true);
+      let failDownload: (error: Error) => void = noop;
+      fake.checkForUpdates.mockImplementation(async () => {
+        emit('update-available', { version: '1.2.3' });
+        return checkResult(
+          true,
+          new Promise((_resolve, reject) => {
+            failDownload = reject;
+          }),
+        );
+      });
+
+      // 確認はダウンロードの完了を待たずに終わる
+      await expect(updater.checkForUpdates()).resolves.toBe(true);
+      failDownload(new Error('connection reset'));
+      await vi.waitFor(() =>
+        expect(reported().at(-1)).toEqual({
+          status: 'failed',
+          version: '1.2.3',
+        }),
+      );
+
+      await updater.checkForUpdates();
+      expect(reported().at(-1)).toEqual({
+        status: 'downloading',
+        version: '1.2.3',
+        percent: 0,
+      });
+    });
+
+    it('ダウンロード中に別の確認だけが失敗しても、ダウンロードの表示は続ける', () => {
+      const { emit, reported } = setupStatus(true);
+      emit('update-available', { version: '1.2.3' });
+
+      emit('error', new Error('network down'));
+
+      expect(reported()).toHaveLength(1);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('network down'),
+      );
+    });
+
+    it('失敗した版の配布が取り下げられたら、未検出に戻す', async () => {
+      const { fake, updater, emit, reported } = setupStatus(true);
+      fake.checkForUpdates.mockImplementation(async () => {
+        emit('update-available', { version: '1.2.3' });
+        return checkResult(true, Promise.reject(new Error('404')));
+      });
+      await updater.checkForUpdates();
+      await vi.waitFor(() => expect(reported().at(-1)?.status).toBe('failed'));
+
+      emit('update-not-available', { version: '1.0.0' });
+
+      expect(reported().at(-1)).toEqual({ status: 'none' });
     });
   });
 
-  it('更新の仕組みが動かない環境では null を返す', async () => {
+  it('更新が無いとき、更新の仕組みが動かない環境では、見つからなかったと返す', async () => {
     const { fake, autoUpdater } = createFakeAutoUpdater();
-    fake.checkForUpdates.mockResolvedValue(null);
-    const updater = createElectronUpdater(autoUpdater, noPrepare, true);
+    const updater = createElectronUpdater(autoUpdater, noPrepare, noop, true);
 
-    await expect(updater.checkForUpdates()).resolves.toBeNull();
+    fake.checkForUpdates.mockResolvedValueOnce(checkResult(false));
+    await expect(updater.checkForUpdates()).resolves.toBe(false);
+    fake.checkForUpdates.mockResolvedValueOnce(null);
+    await expect(updater.checkForUpdates()).resolves.toBe(false);
   });
 
   it('quitAndInstall は autoUpdater の quitAndInstall を呼ぶ', async () => {
     const { fake, autoUpdater } = createFakeAutoUpdater();
-    const updater = createElectronUpdater(autoUpdater, noPrepare, true);
+    const updater = createElectronUpdater(autoUpdater, noPrepare, noop, true);
 
     await updater.quitAndInstall();
 
@@ -175,6 +269,7 @@ describe('createElectronUpdater', () => {
     const updater = createElectronUpdater(
       autoUpdater,
       { ...noPrepare, prepareQuit },
+      noop,
       true,
     );
 
@@ -207,6 +302,7 @@ describe('createElectronUpdater', () => {
       const updater = createElectronUpdater(
         autoUpdater,
         { ...noPrepare, forceQuit, schedule },
+        noop,
         true,
       );
 
@@ -226,6 +322,7 @@ describe('createElectronUpdater', () => {
       const updater = createElectronUpdater(
         autoUpdater,
         { ...noPrepare, forceQuit },
+        noop,
         true,
       );
 
@@ -238,7 +335,12 @@ describe('createElectronUpdater', () => {
     it('インストールを頼む前の error（更新の確認の失敗など）ではアプリを終えない', () => {
       const { autoUpdater, emit } = createFakeAutoUpdater();
       const forceQuit = vi.fn();
-      createElectronUpdater(autoUpdater, { ...noPrepare, forceQuit }, true);
+      createElectronUpdater(
+        autoUpdater,
+        { ...noPrepare, forceQuit },
+        noop,
+        true,
+      );
 
       emit('error', new Error('network down'));
 

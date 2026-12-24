@@ -11,7 +11,7 @@
  */
 import { z } from 'zod';
 
-import type { HostInfo } from '../host/types';
+import type { HostInfo, HostUpdateStatus } from '../host/types';
 import { ViewerWindowStateSchema } from '../settingsFile';
 
 const HostInfoSchema = z.object({
@@ -26,6 +26,18 @@ const HostInfoSchema = z.object({
   isPackaged: z.boolean(),
   resourcesPath: z.string(),
 }) satisfies z.ZodType<HostInfo>;
+
+const HostUpdateStatusSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('none') }),
+  z.object({ status: z.literal('available'), version: z.string() }),
+  z.object({
+    status: z.literal('downloading'),
+    version: z.string(),
+    percent: z.number(),
+  }),
+  z.object({ status: z.literal('downloaded'), version: z.string() }),
+  z.object({ status: z.literal('failed'), version: z.string() }),
+]) satisfies z.ZodType<HostUpdateStatus>;
 
 /** main から処理本体へ送るメッセージ */
 export const MainToBackendSchema = z.discriminatedUnion('kind', [
@@ -50,6 +62,14 @@ export const MainToBackendSchema = z.discriminatedUnion('kind', [
     /** 画面の文書が入れ替わったので、前の接続を閉じる */
     kind: z.literal('disconnect'),
     connectionId: z.string().min(1),
+  }),
+  z.object({
+    /**
+     * アプリの更新の状態が変わった。画面へ送る。
+     * 処理本体が止まっている間に失われても、画面は接続し直したときに今の状態を問い合わせる
+     */
+    kind: z.literal('updateStatus'),
+    status: HostUpdateStatusSchema,
   }),
   z.object({
     /**

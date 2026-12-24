@@ -122,14 +122,11 @@ export const useEntryFlow = () => {
       return;
     }
     initRendererSentry();
-    // 確認に失敗しても使い続けられる。次回起動時に確認し直す
-    // 確認で見つかった新バージョンをヘッダーへ出すため、確認後にアップデート状態を取り直す
-    void trpcClient.updater.checkForUpdates
-      .mutate()
-      .then(() => utilsRef.current.updater.getUpdateStatus.invalidate())
-      .catch((error: unknown) => {
-        console.warn('Failed to check for updates:', error);
-      });
+    // 確認に失敗しても使い続けられる。次回起動時に確認し直す。
+    // 見つかった版とダウンロードの進み具合は、更新の状態の購読で操作バーと設定に届く
+    void trpcClient.updater.checkForUpdates.mutate().catch((error: unknown) => {
+      console.warn('Failed to check for updates:', error);
+    });
   }, [consented]);
 
   const acceptTerms = useCallback(() => {

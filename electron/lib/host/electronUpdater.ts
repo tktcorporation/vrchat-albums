@@ -1,8 +1,8 @@
-import type { AppUpdater, UpdateCheckResult } from 'electron-updater';
-import { BehaviorSubject } from 'rxjs';
+import type { AppUpdater } from 'electron-updater';
+import { match } from 'ts-pattern';
 
 import { logger } from '../logger';
-import type { HostUpdateCheckResult, HostUpdater } from './types';
+import type { HostUpdater, HostUpdateStatus } from './types';
 
 /**
  * このプラットフォームでアップデートを自動でダウンロード・インストールできるか。
@@ -47,26 +47,10 @@ export interface UpdaterQuitControl {
 }
 
 /**
- * electron-updater の確認結果を、処理本体へ渡す素のデータへ写す。
- * ダウンロードの Promise や中断用のトークンはプロセスの間で受け渡せず、処理本体も使わないので落とす。
- */
-const toHostUpdateCheckResult = (
-  result: UpdateCheckResult,
-): HostUpdateCheckResult => ({
-  isUpdateAvailable: result.isUpdateAvailable,
-  updateInfo: {
-    version: result.updateInfo.version,
-    releaseDate: result.updateInfo.releaseDate,
-    releaseName: result.updateInfo.releaseName ?? null,
-    releaseNotes: result.updateInfo.releaseNotes ?? null,
-  },
-});
-
-/**
  * electron-updater で自動更新を動かす殻の実装。
  *
- * 更新の状態（見つかった版・ダウンロードの完了）は electron-updater のイベントでしか届かないため、
- * 作った時点でイベントを購読して殻の側に保持し、処理本体からの問い合わせに答える。
+ * 更新の状態は electron-updater のイベントと、確認の結果に付くダウンロードの Promise から組み立てて殻の側に保持し、
+ * 変わるたびに `onStatusChange` で知らせる。進み具合は electron-updater がおよそ 1 秒に 1 度に間引いて届ける。
  * main プロセスで 1 度だけ作る。作るたびにイベントの購読が増える。
  *
  * `quitAndInstall` は、先に `prepareQuit` で処理本体を終わらせてから electron-updater に渡す。
@@ -81,11 +65,13 @@ const toHostUpdateCheckResult = (
  * 残しても利用者は何もできない。次の起動で更新は改めて見つかる。
  *
  * @param quitControl インストールの前後のアプリの終了の扱い
+ * @param onStatusChange 更新の状態が変わるたびに、新しい状態を受け取る
  * @param canAutoInstall 自動ダウンロードと終了時の自動インストールを有効にするか
  */
 export const createElectronUpdater = (
   autoUpdater: AutoUpdaterSource,
   quitControl: UpdaterQuitControl,
+  onStatusChange: (status: HostUpdateStatus) => void,
   canAutoInstall = canAutoInstallUpdates(),
 ): HostUpdater => {
   const schedule =
@@ -95,22 +81,55 @@ export const createElectronUpdater = (
     });
   /** インストールを electron-updater に渡した後か。その後の `error` はインストールの失敗として扱う */
   let installRequested = false;
-  const updateDownloaded = new BehaviorSubject<boolean>(false);
-  const availableVersion = new BehaviorSubject<string | null>(null);
+  let current: HostUpdateStatus = { status: 'none' };
+  const setStatus = (next: HostUpdateStatus): void => {
+    current = next;
+    onStatusChange(next);
+  };
 
   autoUpdater.autoDownload = canAutoInstall;
   autoUpdater.autoInstallOnAppQuit = canAutoInstall;
 
-  autoUpdater.on('update-available', (info) => {
-    availableVersion.next(info.version);
+  // 確認のたびに届く。自動ダウンロードはこの直後に始まる
+  autoUpdater.on('update-available', ({ version }) => {
+    if (!canAutoInstall) {
+      setStatus({ status: 'available', version });
+      return;
+    }
+    match(current)
+      // ダウンロード中の確認では、electron-updater は始めていたダウンロードを続ける
+      .with({ status: 'downloading' }, () => {})
+      .with({ status: 'downloaded', version }, () => {})
+      .otherwise(() =>
+        setStatus({ status: 'downloading', version, percent: 0 }),
+      );
   });
 
-  autoUpdater.on('update-downloaded', () => {
-    updateDownloaded.next(true);
+  // 見つかっていた版の配布が取り下げられた。ダウンロード中・済みの版はそのまま入れられる
+  autoUpdater.on('update-not-available', () => {
+    if (current.status === 'available' || current.status === 'failed') {
+      setStatus({ status: 'none' });
+    }
   });
 
-  // ダウンロードやインストールの失敗はイベントでしか届かないため、ここでログに残す。
-  // 確認の失敗もこのイベントに届くので、処理本体が残す確認の失敗ログと重複して残る
+  autoUpdater.on('download-progress', (progress) => {
+    // ダウンロード済みの版の確認で、保存したファイルが壊れていればダウンロードし直すので、済みからも戻る
+    if (current.status !== 'downloading' && current.status !== 'downloaded') {
+      return;
+    }
+    const percent = Math.min(100, Math.max(0, Math.floor(progress.percent)));
+    if (current.status === 'downloading' && current.percent === percent) {
+      return;
+    }
+    setStatus({ status: 'downloading', version: current.version, percent });
+  });
+
+  autoUpdater.on('update-downloaded', ({ version }) => {
+    setStatus({ status: 'downloaded', version });
+  });
+
+  // 確認・ダウンロード・インストールの失敗が、区別なくここに届く。
+  // ダウンロードの失敗を画面に出す判断は、確認の結果に付く Promise で行う
   autoUpdater.on('error', (error) => {
     logger.warn(`アップデート処理中にエラーが発生しました: ${error.message}`);
     if (installRequested) {
@@ -121,7 +140,13 @@ export const createElectronUpdater = (
   return {
     checkForUpdates: async () => {
       const result = await autoUpdater.checkForUpdates();
-      return result === null ? null : toHostUpdateCheckResult(result);
+      // 失敗の内容は error イベントでログに残る
+      result?.downloadPromise?.catch(() => {
+        if (current.status === 'downloading') {
+          setStatus({ status: 'failed', version: current.version });
+        }
+      });
+      return result?.isUpdateAvailable ?? false;
     },
     quitAndInstall: async () => {
       await quitControl.prepareQuit();
@@ -134,10 +159,6 @@ export const createElectronUpdater = (
       }, FORCE_QUIT_AFTER_INSTALL_MS);
       autoUpdater.quitAndInstall();
     },
-    getStatus: async () => ({
-      updateDownloaded: updateDownloaded.value,
-      availableVersion: availableVersion.value,
-      canAutoInstall,
-    }),
+    getStatus: async () => current,
   };
 };

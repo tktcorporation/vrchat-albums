@@ -67,9 +67,7 @@ describe('host RPC', () => {
       client.shell.showOpenDialog(['openDirectory']),
     ).resolves.toEqual({ canceled: false, filePaths: ['/a', '/b'] });
     await expect(client.updater.getStatus()).resolves.toEqual({
-      updateDownloaded: false,
-      availableVersion: null,
-      canAutoInstall: false,
+      status: 'none',
     });
     expect(openPath).toHaveBeenCalledWith('/x');
     expect(showOpenDialog).toHaveBeenCalledWith(['openDirectory']);

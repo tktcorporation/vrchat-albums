@@ -1,5 +1,5 @@
 import '../index.css';
-import { RotateCcw } from 'lucide-react';
+import { ArrowDown, RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { ProgressBar, ProgressRing } from '@/components/ui/progress';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Switch } from '@/components/ui/switch';
 import {
@@ -259,6 +260,10 @@ function Sheet() {
               {participants ? copy.active : copy.hidden}
             </Badge>
             <Badge variant="secondary">{copy.pending}</Badge>
+            <ProgressBar label={copy.pending} value={42} className="w-32" />
+            <ProgressRing label={copy.pending} value={42}>
+              <ArrowDown aria-hidden />
+            </ProgressRing>
           </div>
         </section>
         <Dialog

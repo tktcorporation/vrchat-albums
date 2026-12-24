@@ -16,6 +16,7 @@ import type { MessagePortMain } from 'electron';
 import { match } from 'ts-pattern';
 
 import type { MainToBackendMessage } from '../lib/backendProcess/protocol';
+import type { HostUpdateStatus } from '../lib/host/types';
 import type { ViewerWindowState } from '../lib/settingsFile';
 
 export type InitMessage = Extract<MainToBackendMessage, { kind: 'init' }>;
@@ -28,6 +29,7 @@ export interface BackendRuntime {
     port: MessagePortMain,
   ) => void;
   readonly closeConnection: (connectionId: string) => void;
+  readonly publishUpdateStatus: (status: HostUpdateStatus) => void;
   readonly setBackgroundSync: (enabled: boolean) => void;
   readonly setWindowBounds: (bounds: {
     x: number;
@@ -99,6 +101,9 @@ export const createBackendController = (
       })
       .with({ kind: 'disconnect' }, ({ connectionId }) => {
         runtime.closeConnection(connectionId);
+      })
+      .with({ kind: 'updateStatus' }, ({ status }) => {
+        runtime.publishUpdateStatus(status);
       })
       .with({ kind: 'setBackgroundSync' }, ({ enabled }) => {
         runtime.setBackgroundSync(enabled);

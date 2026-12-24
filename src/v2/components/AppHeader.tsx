@@ -1,14 +1,12 @@
-import { Copy, Download, RefreshCw, Settings, X } from 'lucide-react';
+import { Copy, RefreshCw, Settings, X } from 'lucide-react';
 import type React from 'react';
-import { useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 
-import { trpcReact as trpc } from '../../trpc';
-import { RELEASES_LATEST_URL } from '../constants/externalLinks';
 import type { UseLoadingStateResult } from '../hooks/useLoadingState';
 import { LOG_SYNC_MODE, useLogSync } from '../hooks/useLogSync';
 import { useI18n } from '../i18n/store';
+import { HeaderUpdateAction } from './HeaderUpdateAction';
 import SearchCombobox from './SearchCombobox';
 import {
   maximizeOnDoubleClick,
@@ -49,23 +47,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   showGalleryControls = false,
 }) => {
   const { t } = useI18n();
-  const [updateDownloaded, setUpdateDownloaded] = useState(false);
-
-  const { data: updateStatus } = trpc.updater.getUpdateStatus.useQuery(
-    undefined,
-    {
-      refetchInterval: 1000 * 60 * 60 * 24 * 2,
-    },
-  );
-
-  const quitAndInstall = trpc.updater.quitAndInstall.useMutation();
-  const openUrl = trpc.electronUtil.openUrlInDefaultBrowser.useMutation();
-
-  // 自動インストールできない環境では、新バージョンを配布ページへの誘導で知らせる
-  const manualUpdateVersion =
-    updateStatus && !updateStatus.canAutoInstall
-      ? updateStatus.availableVersion
-      : null;
 
   const { sync: syncLogs, isLoading: isSyncing } = useLogSync({
     onSuccess: () => {
@@ -77,12 +58,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     },
   });
 
-  useEffect(() => {
-    if (updateStatus) {
-      setUpdateDownloaded(updateStatus.updateDownloaded);
-    }
-  }, [updateStatus]);
-
   /** ログ同期をトリガーしてギャラリーを更新する */
   const handleRefresh = async () => {
     if (!loadingState || loadingState.isRefreshing || isSyncing) {
@@ -92,20 +67,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     await syncLogs(LOG_SYNC_MODE.INCREMENTAL);
   };
   const isRefreshing = loadingState?.isRefreshing ?? isSyncing;
-  const updateAction = updateDownloaded
-    ? {
-        label: t('settings.info.update.installUpdate'),
-        run: () => quitAndInstall.mutate(),
-      }
-    : manualUpdateVersion
-      ? {
-          label: t('settings.info.update.availableOpenDownloadPage').replace(
-            '{version}',
-            manualUpdateVersion,
-          ),
-          run: () => openUrl.mutate(RELEASES_LATEST_URL),
-        }
-      : null;
 
   return (
     <div
@@ -147,15 +108,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       )}
 
       <div className="window-no-drag flex shrink-0 items-center gap-0.5">
-        {updateAction && (
-          <ToolbarButton
-            label={updateAction.label}
-            onClick={updateAction.run}
-            className="text-success hover:text-success"
-          >
-            <Download />
-          </ToolbarButton>
-        )}
+        <HeaderUpdateAction />
         {showGalleryControls && (
           <>
             <ToolbarButton
