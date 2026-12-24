@@ -1,7 +1,15 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+interface MigrationOptions {
+  onError: (error: Error) => void;
+  onSuccess: (result: {
+    details: { database: boolean; logStore: boolean; settings: boolean };
+  }) => void;
+}
+
 const markShown = vi.fn();
+const migrate = vi.fn();
 // 取得結果は、再描画しても同じオブジェクトのまま変わらない
 const migrationStatus = { data: { migrationNeeded: true }, refetch: vi.fn() };
 vi.mock('@/trpc', () => ({
@@ -15,9 +23,9 @@ vi.mock('@/trpc', () => ({
       },
       setMigrationNoticeShown: { useMutation: () => ({ mutate: markShown }) },
       performMigration: {
-        useMutation: (options: { onError: (error: Error) => void }) => ({
+        useMutation: (options: MigrationOptions) => ({
           mutate: () => {
-            options.onError(new Error('EIO'));
+            migrate(options);
           },
         }),
       },
@@ -43,7 +51,22 @@ describe('旧アプリからの移行の案内', () => {
     expect(markShown).toHaveBeenCalledOnce();
   });
 
+  it('移行すると閉じて、次の起動では案内しない', () => {
+    migrate.mockImplementation(({ onSuccess }: MigrationOptions) => {
+      onSuccess({
+        details: { database: false, logStore: true, settings: true },
+      });
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'データを移行する' }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(markShown).toHaveBeenCalledOnce();
+  });
+
   it('移行に失敗した後に閉じると、次の起動でもう一度案内する', () => {
+    migrate.mockImplementation(({ onError }: MigrationOptions) => {
+      onError(new Error('EIO'));
+    });
     fireEvent.click(screen.getByRole('button', { name: 'データを移行する' }));
     fireEvent.click(screen.getByRole('button', { name: 'スキップ' }));
 

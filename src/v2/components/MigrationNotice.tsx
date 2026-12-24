@@ -57,15 +57,10 @@ export const MigrationNotice = () => {
     isInitializing,
   ]);
 
-  const handleMigrationComplete = async () => {
-    // Mark the notice as shown after successful migration
-    await setMigrationNoticeShown.mutateAsync();
-
-    // Refetch migration status to update UI
-    await refetchMigrationStatus();
-
-    // Close the dialog
+  const handleMigrationComplete = () => {
     setShowMigrationDialog(false);
+    setMigrationNoticeShown.mutate();
+    void refetchMigrationStatus();
   };
 
   const handleMigrationCancel = () => {
@@ -81,7 +76,7 @@ export const MigrationNotice = () => {
     <MigrationDialog
       open={showMigrationDialog}
       onClose={handleMigrationCancel}
-      onMigrationComplete={() => void handleMigrationComplete()}
+      onMigrationComplete={handleMigrationComplete}
       onMigrationFailed={() => {
         hasFailedRef.current = true;
       }}
