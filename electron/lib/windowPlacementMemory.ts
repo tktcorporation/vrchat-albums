@@ -66,6 +66,12 @@ export const rememberPlacement = (
       state = { ...state, maximized: false };
     }
   });
+  // 最大化していなければ、最小化した直後の getNormalBounds はどの OS でも最小化する前の位置を返す
+  window.on('minimize', () => {
+    if (!state.maximized && !window.isFullScreen()) {
+      state = { ...window.getNormalBounds(), maximized: false };
+    }
+  });
 
   if (maximized) {
     window.once('show', () => {

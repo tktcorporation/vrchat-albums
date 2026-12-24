@@ -127,6 +127,30 @@ describe('rememberPlacement', () => {
     expect(read()).toEqual({ ...normal, maximized: false });
   });
 
+  it('動かした直後に最小化して閉じても、動かした先の位置を覚える', () => {
+    const { state, window, asWindow } = createWindow();
+    const read = rememberPlacement(asWindow, { maximized: false, min });
+    window.show();
+    const moved = { ...normal, x: 300 };
+    state.bounds = moved;
+    window.emit('move');
+    vi.advanceTimersByTime(100);
+    state.minimized = true;
+    window.emit('minimize');
+    vi.advanceTimersByTime(1000);
+    expect(read()).toEqual({ ...moved, maximized: false });
+  });
+
+  it('最大化した直後に最小化しても、最大化した大きさを元の大きさとして覚えない', () => {
+    const { state, window, asWindow } = createWindow();
+    const read = rememberPlacement(asWindow, { maximized: false, min });
+    window.show();
+    window.maximize();
+    state.minimized = true;
+    window.emit('minimize');
+    expect(read()).toEqual({ ...normal, maximized: true });
+  });
+
   it('最大化から全画面や最小化へ移るときの解除の知らせでは、最大化を忘れない', () => {
     const { state, window, asWindow } = createWindow();
     const read = rememberPlacement(asWindow, { maximized: true, min });
