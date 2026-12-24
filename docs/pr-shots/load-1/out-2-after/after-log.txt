@@ -1,0 +1,22 @@
+reduced false
+{"2d_canvas":"enabled","direct_rendering_display_compositor":"disabled_off_ok","gpu_compositing":"enabled","multiple_raster_threads":"disabled_off","opengl":"enabled_on","rasterization":"enabled","raw_draw":"disabled_off_ok","skia_graphite":"enabled_on","trees_in_viz":"disabled_off","video_decode":"enabled","video_encode":"enabled","webgl":"enabled","webgpu":"enabled","webnn":"disabled_off"}
+after 0.88 1.46
+after 0.86 1.59
+after 1.12 2.04
+after 1.06 1.71
+after-noline 1.09 1.83
+after-noline 0.91 1.50
+after-noline 1.08 1.77
+after-noline 0.86 1.51
+after-nomask 0.94 1.41
+after-nomask 0.95 1.38
+after-nomask 0.93 1.41
+after-nomask 1.02 1.51
+after-opaque 0.69 1.15
+after-opaque 0.77 1.25
+after-opaque 0.91 1.58
+after-opaque 0.91 1.46
+after-again 0.98 1.58
+after-again 0.90 1.49
+after-again 1.16 1.85
+after-again 1.02 1.83
