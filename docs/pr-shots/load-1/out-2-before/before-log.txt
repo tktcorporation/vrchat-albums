@@ -1,0 +1,6 @@
+reduced false
+{"2d_canvas":"enabled","direct_rendering_display_compositor":"disabled_off_ok","gpu_compositing":"enabled","multiple_raster_threads":"disabled_off","opengl":"enabled_on","rasterization":"enabled","raw_draw":"disabled_off_ok","skia_graphite":"enabled_on","trees_in_viz":"disabled_off","video_decode":"enabled","video_encode":"enabled","webgl":"enabled","webgpu":"enabled","webnn":"disabled_off"}
+before 1.39 2.07
+before 1.38 2.22
+before 1.27 1.90
+before 1.29 1.80

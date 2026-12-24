@@ -1,0 +1,7 @@
+[failed] http://localhost:3000/assets/index-uZGO5nsv.js
+reduced false
+{"2d_canvas":"enabled","direct_rendering_display_compositor":"disabled_off_ok","gpu_compositing":"enabled","multiple_raster_threads":"disabled_off","opengl":"enabled_on","rasterization":"enabled","raw_draw":"disabled_off_ok","skia_graphite":"enabled_on","trees_in_viz":"disabled_off","video_decode":"enabled","video_encode":"enabled","webgl":"enabled","webgpu":"enabled","webnn":"disabled_off"}
+before 0.78 1.02
+before 0.78 0.95
+before 0.78 1.07
+before 0.79 0.93
