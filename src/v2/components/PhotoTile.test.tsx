@@ -21,7 +21,9 @@ vi.mock('../hooks/usePhotoActions', () => ({
 vi.mock('../hooks/useIntersectionObserver', () => ({
   useIntersectionObserver: () => false,
 }));
-vi.mock('../hooks/useThumbnailCache', () => ({ useThumbnail: () => null }));
+vi.mock('../hooks/useThumbnailCache', () => ({
+  useThumbnailState: () => ({ data: undefined, hasFailed: false }),
+}));
 
 import { VRChatPhotoPathSchema } from '../../valueObjects';
 import { usePhotoOpenMode } from '../stores/photoOpenMode';

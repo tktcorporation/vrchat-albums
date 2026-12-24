@@ -14,8 +14,7 @@ import { trpcReact } from '@/trpc';
 
 import { useIntersectionObserver } from '../hooks/useIntersectionObserver';
 import { usePhotoActions } from '../hooks/usePhotoActions';
-import { useStalled } from '../hooks/useStalled';
-import { useThumbnail } from '../hooks/useThumbnailCache';
+import { useThumbnailState } from '../hooks/useThumbnailCache';
 import { useI18n } from '../i18n/store';
 import { usePhotoOpenMode } from '../stores/photoOpenMode';
 import { isPhotoLoaded, type Photo } from '../types/photo';
@@ -60,13 +59,12 @@ export const PhotoTile = memo(
     const path = isPhotoLoaded(photo) ? photo.photoPath.value : '';
     const actions = usePhotoActions(path || null);
     const { openMode } = usePhotoOpenMode();
-    const cached = useThumbnail(path, isNear && path !== '');
-    // まとめて読む側が返さなかった写真だけを、1 枚ずつ読んで理由を確かめる。
-    const isOverdue = useStalled(0, { active: isNear && !cached });
+    const { data: thumbnail, hasFailed } = useThumbnailState(path, isNear);
+    // 読めなかった写真だけを読み直して、理由を確かめる。
     const { data } = trpcReact.vrchatPhoto.getVRChatPhotoItemData.useQuery(
       path,
       {
-        enabled: isOverdue && path !== '',
+        enabled: hasFailed && isNear && path !== '',
         staleTime: 1000 * 60 * 5,
       },
     );
@@ -79,7 +77,7 @@ export const PhotoTile = memo(
       }
     }, [isMissing, path, validatePath]);
 
-    const src = cached ?? data?.data ?? null;
+    const src = thumbnail ?? data?.data ?? null;
     const [loaded, setLoaded] = useState(false);
     const isSelected = selectionOrder > 0;
     const name = isPhotoLoaded(photo) ? photo.fileNameWithExt.value : photo.id;

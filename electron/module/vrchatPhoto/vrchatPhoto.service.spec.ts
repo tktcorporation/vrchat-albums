@@ -426,20 +426,42 @@ describe('vrchatPhoto.service', () => {
       expect(result.failed.length).toBe(2);
     });
 
-    it('PARALLEL_LIMIT を超えるパスでも全て処理する', async () => {
+    it('別々の頼みが重なっても、同時に作る枚数を抑えて全部返す', async () => {
       const { getBatchThumbnails } = await import('./vrchatPhoto.service');
+      let running = 0;
+      let mostRunning = 0;
+      mockWebp.mockImplementation(async () => {
+        running++;
+        mostRunning = Math.max(mostRunning, running);
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 1);
+        });
+        running--;
+        return Buffer.from('thumbnail');
+      });
 
-      // PARALLEL_LIMIT = 8 なので、16個のパスを渡す
-      const paths = Array.from(
-        { length: 16 },
-        (_, i) =>
-          `/path/to/VRChat_2024-01-15_${String(i).padStart(2, '0')}-00-00.000_1920x1080.png`,
+      const results = await Promise.all(
+        Array.from({ length: 16 }, (_, i) =>
+          getBatchThumbnails([`/path/to/photo-${i}.png`], 256),
+        ),
       );
 
-      const result = await getBatchThumbnails(paths, 256);
+      expect(results.every(({ success }) => success.size === 1)).toBe(true);
+      expect(mostRunning).toBe(3);
+    });
 
-      expect(result.success.size).toBe(16);
-      expect(result.failed.length).toBe(0);
+    it('同じ写真を同時に頼まれても 1 回だけ作る', async () => {
+      const { getBatchThumbnails } = await import('./vrchatPhoto.service');
+      mockWebp.mockClear();
+      const photoPath = '/path/to/same.png';
+
+      const results = await Promise.all([
+        getBatchThumbnails([photoPath], 256),
+        getBatchThumbnails([photoPath], 256),
+      ]);
+
+      expect(results.every(({ success }) => success.has(photoPath))).toBe(true);
+      expect(mockWebp).toHaveBeenCalledTimes(1);
     });
   });
 

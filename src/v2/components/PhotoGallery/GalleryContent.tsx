@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button';
 
 import { useContainerWidth } from '../../hooks/useContainerWidth';
 import type { UseLoadingStateResult } from '../../hooks/useLoadingState';
-import { useThumbnailCache } from '../../hooks/useThumbnailCache';
+import { prefetchThumbnails } from '../../hooks/useThumbnailCache';
 import { useI18n } from '../../i18n/store';
 import {
   type GalleryLayout,
@@ -152,7 +152,6 @@ const DayList = memo(
     const [scrollElement, setScrollElement] = useState<HTMLElement | null>(
       null,
     );
-    const { prefetchThumbnails } = useThumbnailCache();
     // 見積もりと描画に同じ配置を使うため、全日分を 1 度だけ計算して持つ。
     const layouts = useMemo(
       () => days.map((day) => layoutDay(day, width, layout)),
@@ -239,10 +238,9 @@ const DayList = memo(
         .flatMap((photo) =>
           isPhotoLoaded(photo) ? photo.photoPath.value : [],
         );
-      if (paths.length > 0) {
-        prefetchThumbnails(paths);
-      }
-    }, [days, prefetchFrom, lastIndex, prefetchThumbnails]);
+      prefetchThumbnails(paths);
+      return () => prefetchThumbnails([]);
+    }, [days, prefetchFrom, lastIndex]);
 
     const isHeadingHidden =
       topItem !== undefined &&

@@ -84,7 +84,11 @@ const DEFAULT_CONFIG: MemoryMonitorConfig = {
  */
 export const PARALLEL_LIMITS = {
   sharpMetadata: 3,
-  thumbnail: 5,
+  /**
+   * サムネイルの生成と、作り済みサムネイルの読み込みは、どちらも libuv のスレッド（既定で 4 本）を使う。
+   * 生成が全部を塞ぐと作り済みの写真まで待たされるため、1 本空けておく。
+   */
+  thumbnail: 3,
 } as const;
 
 /**
