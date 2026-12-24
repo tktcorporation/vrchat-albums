@@ -31,27 +31,58 @@ const ALLOWED_WEBP_CHUNKS = new Set([
   'ICCP',
 ]);
 
+/** 終わりまで読み切れなければ、読めなかった所に付帯情報が残っているかもしれない */
+const UNREADABLE = '読めない部分';
+
 const JPEG_SCAN = 0xda;
+const JPEG_END = 0xd9;
 const JPEG_COMMENT = 0xfe;
+
+/** 画素のデータを読み飛ばし、次の区画の始まりを返す。無ければ末尾を返す。 */
+const skipJpegScan = (data: Buffer, start: number): number => {
+  let offset = start;
+  while (offset + 1 < data.length) {
+    const next = data[offset + 1];
+    const isPixelData = next === 0x00 || (next >= 0xd0 && next <= 0xd7);
+    if (data[offset] === 0xff && next !== 0xff && !isPixelData) {
+      return offset;
+    }
+    offset += 1;
+  }
+  return data.length;
+};
 
 const jpegSegments = (data: Buffer): string[] => {
   const found: string[] = [];
   let offset = 2;
-  while (offset + 4 <= data.length && data[offset] === 0xff) {
+  while (offset + 2 <= data.length && data[offset] === 0xff) {
     const marker = data[offset + 1];
-    if (marker === JPEG_SCAN) {
+    if (marker === 0xff) {
+      // 区画の前には詰め物の 0xff を置ける
+      offset += 1;
+      continue;
+    }
+    if (marker === JPEG_END) {
+      return offset + 2 === data.length ? found : [...found, UNREADABLE];
+    }
+    if (offset + 4 > data.length) {
       break;
     }
-    const isApp = marker >= 0xe0 && marker <= 0xef;
-    if (
-      marker === JPEG_COMMENT ||
-      (isApp && !ALLOWED_JPEG_SEGMENTS.has(marker))
+    if (marker === JPEG_COMMENT) {
+      found.push('コメント');
+    } else if (
+      marker >= 0xe0 &&
+      marker <= 0xef &&
+      !ALLOWED_JPEG_SEGMENTS.has(marker)
     ) {
-      found.push(marker === JPEG_COMMENT ? 'コメント' : `APP${marker - 0xe0}`);
+      found.push(`APP${marker - 0xe0}`);
     }
     offset += 2 + data.readUInt16BE(offset + 2);
+    if (marker === JPEG_SCAN) {
+      offset = skipJpegScan(data, offset);
+    }
   }
-  return found;
+  return [...found, UNREADABLE];
 };
 
 const pngChunks = (data: Buffer): string[] => {
@@ -64,7 +95,7 @@ const pngChunks = (data: Buffer): string[] => {
     }
     offset += 12 + data.readUInt32BE(offset);
   }
-  return found;
+  return offset === data.length ? found : [...found, UNREADABLE];
 };
 
 const webpChunks = (data: Buffer): string[] => {
@@ -78,11 +109,11 @@ const webpChunks = (data: Buffer): string[] => {
     const size = data.readUInt32LE(offset + 4);
     offset += 8 + size + (size % 2);
   }
-  return found;
+  return offset === data.length ? found : [...found, UNREADABLE];
 };
 
 const containerMetadata = (data: Buffer): string[] => {
-  if (data.readUInt16BE(0) === 0xffd8) {
+  if (data.toString('latin1', 0, 2) === '\u00ff\u00d8') {
     return jpegSegments(data);
   }
   if (data.toString('latin1', 1, 4) === 'PNG') {

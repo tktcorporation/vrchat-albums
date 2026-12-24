@@ -32,14 +32,20 @@ if (!path.relative(REPOSITORY, source).startsWith('..')) {
   process.exit(1);
 }
 fs.mkdirSync(output, { recursive: true });
+// 前に書き出した写真が残っていると、選び直して外した写真が混ざる
+if (fs.readdirSync(output).length > 0) {
+  consola.error('書き出し先は、空のフォルダにしてください');
+  process.exit(1);
+}
 
 const originals = fs
   .readdirSync(source, { recursive: true, encoding: 'utf8' })
-  .filter((file) => /\.(?:png|jpe?g)$/i.test(file))
+  .filter((file) => /\.png$/i.test(file))
   .toSorted((a, b) => path.basename(a).localeCompare(path.basename(b)));
 
 const rows = [];
 for (const [index, file] of originals.entries()) {
+  consola.info(file);
   const original = path.join(source, file);
   const image = new Transformer(fs.readFileSync(original));
   const { width, height } = await image.metadata();

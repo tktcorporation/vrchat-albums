@@ -16,23 +16,22 @@ import consola from 'consola';
 import { findEmbeddedMetadata } from './lib/embeddedMetadata';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const PUBLISHED = ['pages/public', 'playwright/landing/photos'];
+const IMAGE = /\.(?:png|jpe?g|webp|avif|gif|heic|heif|tiff?|bmp)$/i;
+const ALLOWED = new Set([
+  // 埋め込まれた情報の読み取りを確かめるための見本
+  'packages/exif-native/tests/fixtures/VRChat_2026-04-11_xmp_sample.png',
+  // 残っているのは画像の向きと解像度だけ
+  'README-image/new-join-list.jpg',
+]);
 
 // コミットする前にも気付けるよう、まだ追加していないファイルも見る
 const files = execFileSync(
   'git',
-  [
-    'ls-files',
-    '-z',
-    '--cached',
-    '--others',
-    '--exclude-standard',
-    ...PUBLISHED,
-  ],
+  ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
   { cwd: ROOT, encoding: 'utf8' },
 )
   .split('\0')
-  .filter((file) => /\.(?:png|jpe?g|webp)$/i.test(file))
+  .filter((file) => IMAGE.test(file) && !ALLOWED.has(file))
   .filter((file) => fs.existsSync(path.join(ROOT, file)));
 
 const problems = files.flatMap((file) => {
