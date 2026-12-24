@@ -1,0 +1,10 @@
+reduced false
+{"2d_canvas":"enabled","direct_rendering_display_compositor":"disabled_off_ok","gpu_compositing":"enabled","multiple_raster_threads":"disabled_off","opengl":"enabled_on","rasterization":"enabled","raw_draw":"disabled_off_ok","skia_graphite":"enabled_on","trees_in_viz":"disabled_off","video_decode":"enabled","video_encode":"enabled","webgl":"enabled","webgpu":"enabled","webnn":"disabled_off"}
+100 0.84 3.80
+30 0.88 2.09
+100 0.93 2.10
+30 0.90 2.11
+100 0.84 1.93
+30 0.83 1.79
+100 0.76 1.75
+30 0.79 1.75
