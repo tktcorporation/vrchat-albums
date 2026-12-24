@@ -25,8 +25,21 @@ export class ImportFileAccessFailed extends Data.TaggedError(
   cause: unknown;
 }> {}
 
+/** 取り込む前に、VRChat のログを読めなかった。何も取り込んでいない */
+export class ImportSyncFailed extends Data.TaggedError('ImportSyncFailed')<{
+  message: string;
+}> {}
+
+/** logStore か DB に足す途中で失敗した。足した分は元に戻せる */
+export class ImportInterrupted extends Data.TaggedError('ImportInterrupted')<{
+  message: string;
+  cause: unknown;
+}> {}
+
 /** インポートエラーの Union 型 */
 export type ImportServiceError =
   | ImportNoFilesFound
   | ImportBackupFailed
-  | ImportFileAccessFailed;
+  | ImportFileAccessFailed
+  | ImportSyncFailed
+  | ImportInterrupted;

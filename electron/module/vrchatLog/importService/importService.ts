@@ -18,6 +18,7 @@ import {
   toLogRecordKey,
 } from '../../logInfo/logRecords';
 import {
+  isRawLogMissing,
   LOG_SYNC_MODE,
   syncLogsHoldingLock,
   withLogSyncLock,
@@ -28,7 +29,7 @@ import {
   type ImportBackupMetadata,
 } from '../backupService/backupService';
 import {
-  appendLoglinesToFile,
+  appendLinesByMonth,
   findUnstoredLines,
 } from '../fileHandlers/logStorageManager';
 import { castToVRChatLogLine, type VRChatLogLine } from '../model';
@@ -36,8 +37,10 @@ import { convertLogLinesToWorldAndPlayerJoinLogInfos } from '../parsers';
 import {
   ImportBackupFailed,
   ImportFileAccessFailed,
+  ImportInterrupted,
   ImportNoFilesFound,
   type ImportServiceError,
+  ImportSyncFailed,
 } from './errors';
 
 /**
@@ -56,6 +59,15 @@ export const getImportErrorMessage = (error: ImportServiceError): string =>
     .with(
       { _tag: 'ImportFileAccessFailed' },
       (e) => `ファイルにアクセスできません: ${e.path} (${e.message})`,
+    )
+    .with(
+      { _tag: 'ImportSyncFailed' },
+      (e) => `VRChatのログを読めないため、取り込みませんでした: ${e.message}`,
+    )
+    .with(
+      { _tag: 'ImportInterrupted' },
+      (e) =>
+        `途中で止まりました。履歴の「元に戻す」で、足した分を取り除けます: ${e.message}`,
     )
     .exhaustive();
 
@@ -146,8 +158,8 @@ export class ImportService {
           logLines,
           content
             .split('\n')
-            .map((line) => castToVRChatLogLine(line.trim()))
-            .filter((line) => line !== ''),
+            .map((line) => castToVRChatLogLine(line.replace(/\r$/, '')))
+            .filter((line) => line.trim() !== ''),
         );
       }
       return { logLines, processedFiles: filePaths };
@@ -162,29 +174,41 @@ export class ImportService {
     return withLogSyncLock((lock) =>
       Effect.gen(function* () {
         // 取り込む記録の方が新しいと、次の差分同期は、まだ読んでいない VRChat のログを読み飛ばす。
-        // VRChat のログが無い PC への取り込みもあるので、同期の失敗では止めない
-        const syncResult = yield* Effect.result(
-          syncLogsHoldingLock(lock, LOG_SYNC_MODE.INCREMENTAL),
+        // VRChat のログが無い PC への取り込みでは、読むものが無いので続ける
+        const rawLogsRead = yield* syncLogsHoldingLock(
+          lock,
+          LOG_SYNC_MODE.INCREMENTAL,
+        ).pipe(
+          Effect.as(true),
+          Effect.catchIf(isRawLogMissing, () => Effect.succeed(false)),
+          Effect.mapError(
+            (error) => new ImportSyncFailed({ message: error.message }),
+          ),
         );
-        if (Result.isFailure(syncResult)) {
-          logger.warn(
-            `Log sync before import failed: ${syncResult.failure.message}`,
-          );
-        }
 
-        const { logInfos } =
-          convertLogLinesToWorldAndPlayerJoinLogInfos(logLines);
+        const unstoredLines = yield* findUnstoredLines(logLines).pipe(
+          Effect.mapError(
+            (error) => new ImportBackupFailed({ message: error.message }),
+          ),
+        );
         const backup = yield* backupService
           .createBackup({
             sourceFiles,
             journal: {
               version: 1,
               addedLines: Object.fromEntries(
-                [...(yield* findUnstoredLines(logLines))].map(
-                  ([yearMonth, lines]) => [yearMonth, [...lines]],
-                ),
+                [...unstoredLines].map(([yearMonth, lines]) => [
+                  yearMonth,
+                  [...lines],
+                ]),
               ),
-              addedRecords: findUnregistered(logInfos.map(toLogRecordKey)),
+              // 既に保存してある行から登録する出来事は含めない。行が残るので、元に戻しても DB に残す
+              addedRecords: findUnregistered(
+                convertLogLinesToWorldAndPlayerJoinLogInfos(
+                  [...unstoredLines.values()].flat(),
+                ).logInfos.map(toLogRecordKey),
+              ),
+              rawLogsRead,
             },
           })
           .pipe(
@@ -196,11 +220,23 @@ export class ImportService {
             ),
           );
 
-        yield* appendLoglinesToFile({ logLines });
-        // DBQueueError は Error ではない値なので、defect にする前に Error に変換する
-        yield* getDBQueue()
-          .transaction((tx) => insertLogInfos(tx, logInfos), 'import.insert')
-          .pipe(Effect.catch((error) => Effect.die(toError(error))));
+        const { logInfos } =
+          convertLogLinesToWorldAndPlayerJoinLogInfos(logLines);
+        yield* appendLinesByMonth(unstoredLines).pipe(
+          Effect.andThen(
+            getDBQueue()
+              .transaction(
+                (tx) => insertLogInfos(tx, logInfos),
+                'import.insert',
+              )
+              .pipe(Effect.orDie),
+          ),
+          Effect.catchDefect((cause) =>
+            Effect.fail(
+              new ImportInterrupted({ message: toError(cause).message, cause }),
+            ),
+          ),
+        );
         return backup;
       }),
     );

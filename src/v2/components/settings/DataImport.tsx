@@ -107,9 +107,16 @@ const DataImport = memo(() => {
 
     setSelectedPaths(filePaths);
   };
+  // 途中で失敗しても一部は変わっているので、結果にかかわらず読み直す
+  const refreshAfterChange = () => {
+    void refetchHistory();
+    void invalidatePhotoGalleryQueries(utils);
+    void utils.logInfo.invalidate();
+  };
   // インポート実行
   const { mutate: importFiles, isPending: isImporting } =
     trpcReact.vrchatLog.importLogStoreFiles.useMutation({
+      onSettled: refreshAfterChange,
       onSuccess: (result) => {
         toast({
           title: t('settings.import.done'),
@@ -120,8 +127,6 @@ const DataImport = memo(() => {
           duration: 5000,
         });
         setSelectedPaths([]);
-        void refetchHistory();
-        void invalidatePhotoGalleryQueries(utils);
       },
       onError: (error) => {
         toast({
@@ -135,12 +140,11 @@ const DataImport = memo(() => {
   // ロールバック実行
   const { mutate: rollbackToBackup, isPending: isRollingBack } =
     trpcReact.vrchatLog.rollbackToBackup.useMutation({
+      onSettled: refreshAfterChange,
       onSuccess: () => {
         toast({
           title: t('settings.import.rollbackDone'),
         });
-        void refetchHistory();
-        void invalidatePhotoGalleryQueries(utils);
       },
       onError: (error) => {
         toast({
@@ -263,7 +267,7 @@ const DataImport = memo(() => {
                     .filter(Boolean)
                     .join('  ')}
                 >
-                  {backup.status === 'completed' ? (
+                  {backup.undoable && (
                     <Button
                       variant="secondary"
                       size="sm"
@@ -273,7 +277,8 @@ const DataImport = memo(() => {
                       <Undo2 aria-hidden className="size-4" />
                       {t('settings.import.rollback')}
                     </Button>
-                  ) : (
+                  )}
+                  {backup.status === 'rolled_back' && (
                     <span className="text-sm text-muted-foreground">
                       {t('settings.import.rolledBack')}
                     </span>

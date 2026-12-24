@@ -1,12 +1,14 @@
-import * as path from 'node:path';
-
 import { Effect } from 'effect';
 import { match } from 'ts-pattern';
 
 import { toError } from '../../../lib/errorMapping';
 import { logger } from '../../../lib/logger';
 import { deleteLogRecords } from '../../logInfo/logRecords';
-import { withLogSyncLock } from '../../logSync/service';
+import {
+  isRawLogMissing,
+  reloadRawLogsHoldingLock,
+  withLogSyncLock,
+} from '../../logSync/service';
 import { removeLogLines } from '../fileHandlers/logStorageManager';
 import {
   backupService,
@@ -14,14 +16,11 @@ import {
   type ImportBackupMetadata,
 } from './backupService';
 import {
-  type BackupServiceError,
-  RollbackBackupAccessFailed,
-  RollbackDataNotFound,
-  RollbackLogStoreWriteFailed,
+  RollbackNotUndoable,
+  RollbackReloadFailed,
   type RollbackServiceError,
+  RollbackStatusNotSaved,
 } from './errors';
-import { deriveJournalFromFullCopy } from './fullCopyBackup';
-import type { ImportJournal } from './importJournal';
 
 /**
  * RollbackServiceError からユーザー向けメッセージを取得
@@ -29,18 +28,26 @@ import type { ImportJournal } from './importJournal';
 export const getRollbackErrorMessage = (error: RollbackServiceError): string =>
   match(error)
     .with(
-      { _tag: 'RollbackDataNotFound' },
-      (e) => `取り込み前に戻すためのデータがありません: ${e.path}`,
+      { _tag: 'RollbackNotUndoable' },
+      () =>
+        'この取り込みは元に戻せません。元に戻せるのは、まだ戻していない、いちばん新しい取り込みだけです',
     )
-    .with({ _tag: 'RollbackBackupAccessFailed' }, (e) => e.message)
     .with(
-      { _tag: 'RollbackLogStoreWriteFailed' },
-      (e) => `ログの書き換えに失敗しました: ${e.message}`,
+      { _tag: 'LogStoreAccessFailed' },
+      (e) =>
+        `ログを書き換えられませんでした。もう一度「元に戻す」を押すと続きから戻します: ${e.message}`,
     )
-    .exhaustive();
-
-const toBackupAccessFailed = (error: BackupServiceError) =>
-  new RollbackBackupAccessFailed({ message: getBackupErrorMessage(error) });
+    .with(
+      { _tag: 'RollbackReloadFailed' },
+      (e) =>
+        `VRChatのログを読み直せませんでした。もう一度「元に戻す」を押すと続きから戻します: ${e.message}`,
+    )
+    .with(
+      { _tag: 'RollbackStatusNotSaved' },
+      (e) =>
+        `取り込みは元に戻しましたが、履歴に記録できませんでした。もう一度「元に戻す」を押すと記録し直します: ${e.message}`,
+    )
+    .otherwise(getBackupErrorMessage);
 
 /**
  * 取り込みを元に戻すサービス
@@ -55,65 +62,48 @@ export class RollbackService {
    * もう一度実行すると続きから取り除く。
    */
   rollbackToBackup(
-    backup: ImportBackupMetadata,
-  ): Effect.Effect<void, RollbackServiceError> {
-    return withLogSyncLock(() =>
-      Effect.gen({ self: this }, function* () {
-        logger.info(`Starting rollback to backup: ${backup.id}`);
+    backupId: string,
+  ): Effect.Effect<ImportBackupMetadata, RollbackServiceError> {
+    return withLogSyncLock((lock) =>
+      Effect.gen(function* () {
+        // 待っている間に別の取り込みや「元に戻す」が終わることがあるので、排他の中で履歴を読む
+        const { undoable, ...backup } =
+          yield* backupService.getBackup(backupId);
+        if (!undoable) {
+          return yield* new RollbackNotUndoable({ backupId });
+        }
 
-        const journal = yield* this.loadJournal(backup);
-        yield* removeLogLines(new Map(Object.entries(journal.addedLines))).pipe(
-          Effect.mapError(
-            (error) =>
-              new RollbackLogStoreWriteFailed({ message: error.message }),
-          ),
-        );
+        const journal = yield* backupService.readJournal(backup);
+        yield* removeLogLines(new Map(Object.entries(journal.addedLines)));
         // DBQueueError は Error ではない値なので、defect にする前に Error に変換する
         yield* deleteLogRecords(journal.addedRecords).pipe(
           Effect.catch((error) => Effect.die(toError(error))),
         );
-        yield* backupService
-          .saveMetadata({ ...backup, status: 'rolled_back' })
-          .pipe(Effect.mapError(toBackupAccessFailed));
+        if (!journal.rawLogsRead) {
+          yield* reloadRawLogsHoldingLock(lock).pipe(
+            Effect.catchIf(isRawLogMissing, () => Effect.void),
+            Effect.mapError(
+              (error) => new RollbackReloadFailed({ message: error.message }),
+            ),
+          );
+        }
+        const rolledBack: ImportBackupMetadata = {
+          ...backup,
+          status: 'rolled_back',
+        };
+        yield* backupService.saveMetadata(rolledBack).pipe(
+          Effect.mapError(
+            (error) =>
+              new RollbackStatusNotSaved({
+                message: getBackupErrorMessage(error),
+              }),
+          ),
+        );
 
-        logger.info(`Rollback completed successfully: ${backup.id}`);
+        logger.info(`Rollback completed successfully: ${backupId}`);
+        return rolledBack;
       }),
     );
-  }
-
-  /**
-   * 取り除くものの一覧を読む。一覧が無いバックアップでは、写しから求めて保存してから返す。
-   * 先に保存するのは、取り除いた行をバックアップのフォルダに残すため。
-   */
-  private loadJournal(
-    backup: ImportBackupMetadata,
-  ): Effect.Effect<ImportJournal, RollbackServiceError> {
-    return Effect.gen(function* () {
-      const saved = yield* backupService
-        .readJournal(backup)
-        .pipe(Effect.mapError(toBackupAccessFailed));
-      if (saved !== null) {
-        return saved;
-      }
-
-      const backupPath = path.join(
-        backupService.getBackupBasePath(),
-        backup.exportFolderPath,
-      );
-      const derived = yield* Effect.promise(() =>
-        deriveJournalFromFullCopy({
-          backupPath,
-          backupTimestamp: backup.backupTimestamp,
-        }),
-      );
-      if (derived === null) {
-        return yield* new RollbackDataNotFound({ path: backupPath });
-      }
-      yield* backupService
-        .writeJournal(backup, derived)
-        .pipe(Effect.mapError(toBackupAccessFailed));
-      return derived;
-    });
   }
 }
 

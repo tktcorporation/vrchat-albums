@@ -60,10 +60,22 @@ export interface ImportBackupMetadata {
   sourceFiles: string[];
   status: 'completed' | 'rolled_back';
   importTimestamp: Date;
-  /** 取り込みで増えた行数。取り込み前の写しを持つバックアップ（v0.34.0 以前の版が作ったもの）では、写しの行数 */
+  /** 取り込みで増えた行数。v0.34.0 以前の版が作ったものでは、取り込み前の写しの行数 */
   totalLogLines: number;
   /** 取り込み前の写しのファイル。写しを持たないバックアップでは空 */
   exportedFiles: string[];
+}
+
+/** 取り込みの履歴の 1 件 */
+export interface ImportHistoryEntry extends ImportBackupMetadata {
+  /**
+   * 元に戻せるか。まだ戻していない取り込みのうち、いちばん新しい 1 件だけを戻せる。
+   * 古い方を先に戻すと、新しい取り込みにも入っていた行まで消えるため。
+   *
+   * 増えたものの一覧が無いバックアップ（v0.34.0 以前の版が作ったもの）は戻せない。取り込み前の写しは
+   * DB から作られていて、どの行が取り込みで増えたのかを決められないため。写しは取り込み元としては読める。
+   */
+  undoable: boolean;
 }
 
 /**
@@ -84,10 +96,19 @@ export class BackupService {
   }): Effect.Effect<ImportBackupMetadata, BackupServiceError> {
     return Effect.gen({ self: this }, function* () {
       const now = new Date();
+      const [newest] = yield* this.getBackupHistory();
+      // 履歴はこの日時の順に並び、元に戻せる 1 件もこの順で決まる。時計が戻っても、必ず最後の取り込みにする
+      const backupTimestamp =
+        newest === undefined
+          ? now
+          : datefns.max([
+              now,
+              datefns.addMilliseconds(newest.backupTimestamp, 1),
+            ]);
       const metadata: ImportBackupMetadata = {
-        id: `backup_${datefns.format(now, 'yyyyMMdd_HHmmss_SSS')}`,
-        backupTimestamp: now,
-        exportFolderPath: `vrchat-albums-export_${datefns.format(now, 'yyyy-MM-dd_HH-mm-ss-SSS')}`,
+        id: `backup_${datefns.format(backupTimestamp, 'yyyyMMdd_HHmmss_SSS')}`,
+        backupTimestamp,
+        exportFolderPath: `vrchat-albums-export_${datefns.format(backupTimestamp, 'yyyy-MM-dd_HH-mm-ss-SSS')}`,
         sourceFiles: props.sourceFiles,
         status: 'completed',
         importTimestamp: now,
@@ -98,7 +119,7 @@ export class BackupService {
         exportedFiles: [],
       };
 
-      const folderPath = this.folderPathOf(metadata);
+      const folderPath = this.folderPathOf(metadata.exportFolderPath);
       yield* Effect.tryPromise({
         try: () => fs.mkdir(folderPath, { recursive: true }),
         catch: (e) =>
@@ -107,7 +128,7 @@ export class BackupService {
             message: toError(e).message,
           }),
       });
-      yield* this.writeJournal(metadata, props.journal);
+      yield* this.writeBackupFile(metadata, JOURNAL_FILE_NAME, props.journal);
       // 履歴に出すのはメタデータのあるフォルダだけなので、最後に書く
       yield* this.saveMetadata(metadata);
 
@@ -123,47 +144,39 @@ export class BackupService {
     return this.writeBackupFile(metadata, METADATA_FILE_NAME, metadata);
   }
 
-  writeJournal(
-    backup: ImportBackupMetadata,
-    journal: ImportJournal,
-  ): Effect.Effect<void, BackupServiceError> {
-    return this.writeBackupFile(backup, JOURNAL_FILE_NAME, journal);
-  }
-
-  /** 取り込みで増えたものの一覧を読む。一覧を持たないバックアップなら null */
+  /** 取り込みで増えたものの一覧を読む */
   readJournal(
     backup: ImportBackupMetadata,
-  ): Effect.Effect<ImportJournal | null, BackupServiceError> {
-    const journalPath = path.join(this.folderPathOf(backup), JOURNAL_FILE_NAME);
-    const toUnreadable = (e: unknown) =>
-      new BackupJournalUnreadable({
-        path: journalPath,
-        message: toError(e).message,
-      });
-    return Effect.gen(function* () {
-      const exists = yield* pathExistsAsync(journalPath).pipe(
-        Effect.mapError(toUnreadable),
-      );
-      if (!exists) {
-        return null;
-      }
-      return yield* Effect.tryPromise({
-        try: async () =>
-          ImportJournalSchema.parse(
-            JSON.parse(await fs.readFile(journalPath, 'utf8')),
-          ),
-        catch: toUnreadable,
-      });
+  ): Effect.Effect<ImportJournal, BackupServiceError> {
+    const journalPath = this.journalPathOf(backup.exportFolderPath);
+    return Effect.tryPromise({
+      try: async () =>
+        ImportJournalSchema.parse(
+          JSON.parse(await fs.readFile(journalPath, 'utf8')),
+        ),
+      catch: (e) =>
+        new BackupJournalUnreadable({
+          path: journalPath,
+          message: toError(e).message,
+        }),
     });
+  }
+
+  private hasJournal(
+    folderName: string,
+  ): Effect.Effect<boolean, BackupServiceError> {
+    return pathExistsAsync(this.journalPathOf(folderName)).pipe(
+      Effect.mapError(
+        (error) =>
+          new BackupHistoryReadFailed({ message: error.message, cause: error }),
+      ),
+    );
   }
 
   /**
    * バックアップ履歴を取得
    */
-  getBackupHistory(): Effect.Effect<
-    ImportBackupMetadata[],
-    BackupServiceError
-  > {
+  getBackupHistory(): Effect.Effect<ImportHistoryEntry[], BackupServiceError> {
     return Effect.gen({ self: this }, function* () {
       const backupBasePath = this.getBackupBasePath();
 
@@ -198,6 +211,7 @@ export class BackupService {
         .map((entry) => entry.name);
 
       const backups: ImportBackupMetadata[] = [];
+      let hasUnreadableImport = false;
 
       for (const folderName of backupFolders) {
         const metadataPath = path.join(
@@ -216,6 +230,7 @@ export class BackupService {
           logger.warn(
             `Failed to read backup metadata for ${folderName}: ${String(readExit.failure)}`,
           );
+          hasUnreadableImport ||= yield* this.hasJournal(folderName);
           continue;
         }
 
@@ -242,6 +257,13 @@ export class BackupService {
                 : new Error(String(parseExit.failure)),
             details: { folderName, metadataPath },
           });
+          hasUnreadableImport ||= yield* this.hasJournal(folderName);
+          continue;
+        }
+
+        // ユーザーがフォルダを複製したものは、同じ取り込みを 2 件に見せるので履歴に入れない
+        if (parseExit.success.exportFolderPath !== folderName) {
+          logger.warn(`Skipping copied backup folder: ${folderName}`);
           continue;
         }
 
@@ -253,7 +275,18 @@ export class BackupService {
         datefns.compareDesc(a.backupTimestamp, b.backupTimestamp),
       );
 
-      return backups;
+      const newestLive = backups.find(({ status }) => status === 'completed');
+      // 履歴を読めない取り込みは、どれより新しいか分からないので、1 件でもあれば何も戻せないとみなす
+      const undoableId =
+        newestLive !== undefined &&
+        !hasUnreadableImport &&
+        (yield* this.hasJournal(newestLive.exportFolderPath))
+          ? newestLive.id
+          : null;
+      return backups.map((backup) => ({
+        ...backup,
+        undoable: backup.id === undoableId,
+      }));
     });
   }
 
@@ -262,7 +295,7 @@ export class BackupService {
    */
   getBackup(
     backupId: string,
-  ): Effect.Effect<ImportBackupMetadata, BackupServiceError> {
+  ): Effect.Effect<ImportHistoryEntry, BackupServiceError> {
     return Effect.gen({ self: this }, function* () {
       const history = yield* this.getBackupHistory();
 
@@ -282,8 +315,12 @@ export class BackupService {
     return path.join(getHost().info.paths.userData, 'backups');
   }
 
-  private folderPathOf(backup: ImportBackupMetadata): string {
-    return path.join(this.getBackupBasePath(), backup.exportFolderPath);
+  private folderPathOf(folderName: string): string {
+    return path.join(this.getBackupBasePath(), folderName);
+  }
+
+  private journalPathOf(folderName: string): string {
+    return path.join(this.folderPathOf(folderName), JOURNAL_FILE_NAME);
   }
 
   private writeBackupFile(
@@ -292,7 +329,7 @@ export class BackupService {
     content: ImportBackupMetadata | ImportJournal,
   ): Effect.Effect<void, BackupServiceError> {
     return replaceFile(
-      path.join(this.folderPathOf(backup), fileName),
+      path.join(this.folderPathOf(backup.exportFolderPath), fileName),
       JSON.stringify(content, null, 2),
     ).pipe(
       Effect.mapError(

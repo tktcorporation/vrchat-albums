@@ -6,6 +6,8 @@
 
 import { Data } from 'effect';
 
+import type { LogStoreAccessFailed } from '../fileHandlers/logStorageManager';
+
 // --- Backup errors ---
 
 /** バックアップのファイルの書き込みに失敗 */
@@ -44,29 +46,31 @@ export type BackupServiceError =
 
 // --- Rollback errors ---
 
-/** 取り除くものを決められるデータがバックアップに無い */
-export class RollbackDataNotFound extends Data.TaggedError(
-  'RollbackDataNotFound',
+/** 元に戻せない取り込みが指定された */
+export class RollbackNotUndoable extends Data.TaggedError(
+  'RollbackNotUndoable',
 )<{
-  path: string;
+  backupId: string;
 }> {}
 
-/** バックアップを読めない、または書けない */
-export class RollbackBackupAccessFailed extends Data.TaggedError(
-  'RollbackBackupAccessFailed',
+/** 取り除いた後で、VRChat のログを読み直せなかった */
+export class RollbackReloadFailed extends Data.TaggedError(
+  'RollbackReloadFailed',
 )<{
   message: string;
 }> {}
 
-/** logStore を書き換えられない */
-export class RollbackLogStoreWriteFailed extends Data.TaggedError(
-  'RollbackLogStoreWriteFailed',
+/** 元に戻し終えたが、履歴に記録できなかった */
+export class RollbackStatusNotSaved extends Data.TaggedError(
+  'RollbackStatusNotSaved',
 )<{
   message: string;
 }> {}
 
 /** ロールバックエラーの Union 型 */
 export type RollbackServiceError =
-  | RollbackDataNotFound
-  | RollbackBackupAccessFailed
-  | RollbackLogStoreWriteFailed;
+  | BackupServiceError
+  | LogStoreAccessFailed
+  | RollbackNotUndoable
+  | RollbackReloadFailed
+  | RollbackStatusNotSaved;

@@ -94,7 +94,9 @@ describe('ログの取り込みと、元に戻す処理', () => {
       filePaths: [writeMonths(path.join(env.dirs.downloads, 'old'), months)],
     });
   const rollbackLatest = async () => {
-    const [latest] = await caller.getImportBackupHistory();
+    const [latest] = (await caller.getImportBackupHistory()).filter(
+      ({ status }) => status === 'completed',
+    );
     await caller.rollbackToBackup({ backupId: latest.id });
   };
 
@@ -195,7 +197,9 @@ describe('ログの取り込みと、元に戻す処理', () => {
       await rename(from, to);
     });
 
-    await expect(rollbackLatest()).rejects.toThrow('ログの書き換えに失敗');
+    await expect(rollbackLatest()).rejects.toThrow(
+      'ログを書き換えられませんでした',
+    );
     expect(env.readLogStoreLines()).toEqual(
       expect.arrayContaining(CURRENT_LINES),
     );
@@ -208,18 +212,28 @@ describe('ログの取り込みと、元に戻す処理', () => {
     expect(recordedNames()).toEqual(CURRENT_RECORDS);
   });
 
-  it('取り込みの途中で失敗しても、足した分だけを元に戻せる', async () => {
-    const blocker = path.join(env.logStoreDir, '2019-06');
-    nodeFs.writeFileSync(blocker, '');
-    await expect(importMonths(OLD_MONTHS)).rejects.toThrow();
-    nodeFs.rmSync(blocker);
+  it('取り込みの途中で失敗しても、もう一度取り込むことも、足した分だけを元に戻すこともできる', async () => {
+    const open = nodeFs.promises.open;
+    vi.spyOn(nodeFs.promises, 'open').mockImplementation(async (...args) => {
+      if (String(args[0]).endsWith('logStore-2019-06.txt')) {
+        throw new Error('ENOSPC');
+      }
+      return open(...args);
+    });
+    await expect(importMonths(OLD_MONTHS)).rejects.toThrow(
+      '途中で止まりました',
+    );
+    vi.restoreAllMocks();
     expect(env.readLogStoreLines()).toEqual([
       ...OLD_MONTHS['2019-05'],
       ...CURRENT_LINES,
     ]);
 
-    await rollbackLatest();
+    await importMonths(OLD_MONTHS);
+    expect(env.readLogStoreLines()).toEqual([...OLD_LINES, ...CURRENT_LINES]);
 
+    await rollbackLatest();
+    await rollbackLatest();
     expect(env.readLogStoreLines()).toEqual(CURRENT_LINES);
     expect(recordedNames()).toEqual(CURRENT_RECORDS);
   });
@@ -254,6 +268,26 @@ describe('ログの取り込みと、元に戻す処理', () => {
     await sync();
 
     expect(recordedNames().worlds).toEqual(['World 1', 'World 2', 'World 3']);
+  });
+
+  it('VRChat のログを読めなければ、取り込まない', async () => {
+    env.writeRawLog([
+      ...CURRENT_LINES,
+      ...logLine.worldJoin('2025.05.03 10:00:00', 2),
+    ]);
+    vi.spyOn(process, 'memoryUsage').mockReturnValue({
+      ...process.memoryUsage(),
+      heapUsed: 10 * 1024 ** 3,
+    });
+
+    await expect(
+      importMonths({ '2025-06': logLine.worldJoin('2025.06.01 10:00:00', 3) }),
+    ).rejects.toThrow();
+
+    vi.restoreAllMocks();
+    expect(await caller.getImportBackupHistory()).toEqual([]);
+    await sync();
+    expect(recordedNames().worlds).toEqual(['World 1', 'World 2']);
   });
 
   it('VRChat のログのフォルダが無い PC でも取り込める', async () => {
@@ -298,71 +332,219 @@ describe('ログの取り込みと、元に戻す処理', () => {
     ]);
   });
 
-  describe('取り込み前の写しを持つバックアップ（v0.34.0 以前の版が作ったもの）', () => {
-    const FOLDER = 'vrchat-albums-export_2025-05-02_13-00-00';
-    const writeFullCopy = (months: Record<string, readonly string[]>) => {
-      const dir = path.join(env.dirs.userData, 'backups', FOLDER);
-      writeMonths(dir, months);
-      nodeFs.mkdirSync(dir, { recursive: true });
-      nodeFs.writeFileSync(
-        path.join(dir, 'backup-metadata.json'),
-        JSON.stringify({
-          id: 'backup_20250502_130000',
-          backupTimestamp: new Date(2025, 4, 2, 13),
-          exportFolderPath: FOLDER,
-          sourceFiles: ['/old'],
-          status: 'completed',
-          importTimestamp: new Date(2025, 4, 2, 13),
-          totalLogLines: 4,
-          exportedFiles: [],
-        }),
-      );
-      return dir;
-    };
+  it('続けて取り込んだときは、新しい方から順に元に戻せる', async () => {
+    const first = await importMonths({ '2019-05': OLD_MONTHS['2019-05'] });
+    await importMonths(OLD_MONTHS);
+    expect(await caller.getImportBackupHistory()).toMatchObject([
+      { undoable: true, totalLogLines: OLD_MONTHS['2019-06'].length },
+      { undoable: false, totalLogLines: OLD_MONTHS['2019-05'].length },
+    ]);
 
-    it('取り込みで増えた分だけを取り除き、写しに無いだけの行は残す', async () => {
-      // 写しは DB から作られるので、アプリの終了の行と、DB に入り損ねた同じ秒の行が無い
-      const unregistered = logLine.playerJoin('2025.05.02 10:00:05', 9);
-      const instanceless =
-        '2025.05.02 10:30:00 Log        -  [Behaviour] Joining wrld_00000009-0000-4000-8000-000000000000';
-      const laterLines = logLine.worldJoin('2025.05.03 10:00:00', 2);
-      const kept = [
+    // 古い方の行は新しい取り込みにも入っているので、先には戻せない
+    await expect(
+      caller.rollbackToBackup({ backupId: first.backup.id }),
+    ).rejects.toThrow('この取り込みは元に戻せません');
+    expect(env.readLogStoreLines()).toEqual([...OLD_LINES, ...CURRENT_LINES]);
+
+    await rollbackLatest();
+    expect(env.readLogStoreLines()).toEqual([
+      ...OLD_MONTHS['2019-05'],
+      ...CURRENT_LINES,
+    ]);
+    await caller.rollbackToBackup({ backupId: first.backup.id });
+    expect(env.readLogStoreLines()).toEqual(CURRENT_LINES);
+    expect(recordedNames()).toEqual(CURRENT_RECORDS);
+
+    // 戻し終えた取り込みを、もう一度戻すことはできない
+    await importMonths(OLD_MONTHS);
+    await expect(
+      caller.rollbackToBackup({ backupId: first.backup.id }),
+    ).rejects.toThrow('この取り込みは元に戻せません');
+    expect(env.readLogStoreLines()).toEqual([...OLD_LINES, ...CURRENT_LINES]);
+  });
+
+  it('時計が戻った後の取り込みも、いちばん新しい取り込みとして扱う', async () => {
+    await importMonths({ '2019-05': OLD_MONTHS['2019-05'] });
+    vi.setSystemTime(Date.now() - 24 * 60 * 60 * 1000);
+    await importMonths(OLD_MONTHS);
+    vi.useRealTimers();
+
+    expect(await caller.getImportBackupHistory()).toMatchObject([
+      { undoable: true, totalLogLines: OLD_MONTHS['2019-06'].length },
+      { undoable: false, totalLogLines: OLD_MONTHS['2019-05'].length },
+    ]);
+  });
+
+  it('いちばん新しい取り込みの履歴が壊れていれば、古い取り込みも元に戻せない', async () => {
+    await importMonths({ '2019-05': OLD_MONTHS['2019-05'] });
+    const { backup } = await importMonths(OLD_MONTHS);
+    nodeFs.writeFileSync(
+      path.join(
+        env.dirs.userData,
+        'backups',
+        backup.exportFolderPath,
+        'backup-metadata.json',
+      ),
+      '{"id":',
+    );
+
+    expect(await caller.getImportBackupHistory()).toMatchObject([
+      { undoable: false },
+    ]);
+  });
+
+  it('バックアップのフォルダが複製されていても、取り込みは 1 件として扱う', async () => {
+    const { backup } = await importMonths(OLD_MONTHS);
+    const folder = path.join(
+      env.dirs.userData,
+      'backups',
+      backup.exportFolderPath,
+    );
+    nodeFs.cpSync(folder, `${folder} - コピー`, { recursive: true });
+
+    await rollbackLatest();
+
+    expect(await caller.getImportBackupHistory()).toMatchObject([
+      { status: 'rolled_back', undoable: false },
+    ]);
+  });
+
+  it('VRChat のログにもある行は、元に戻しても残る', async () => {
+    const rawLines = logLine.worldJoin('2025.05.03 10:00:00', 2);
+    nodeFs.rmSync(env.dirs.rawLogs, { recursive: true });
+    await importMonths({ ...OLD_MONTHS, '2025-05': rawLines });
+    nodeFs.mkdirSync(env.dirs.rawLogs);
+    const laterLines = logLine.worldJoin('2025.05.04 10:00:00', 3);
+    env.writeRawLog([...rawLines, ...laterLines]);
+    await sync();
+
+    await rollbackLatest();
+
+    expect(env.readLogStoreLines().toSorted()).toEqual(
+      [...CURRENT_LINES, ...rawLines, ...laterLines].toSorted(),
+    );
+    expect(recordedNames().worlds).toEqual(['World 1', 'World 2', 'World 3']);
+  });
+
+  it('保存済みで DB に無かった記録は、取り込みで登録され、元に戻しても残る', async () => {
+    writeMonths(env.logStoreDir, { '2019-05': OLD_MONTHS['2019-05'] });
+    await importMonths(OLD_MONTHS);
+
+    await rollbackLatest();
+
+    expect(recordedNames()).toEqual({
+      worlds: ['World 1', 'World 50'],
+      joined: ['Player1', 'Player51'],
+      left: ['Player1'],
+    });
+  });
+
+  it('10MB を超えた月を分けて書いた古いファイルからも、増えた行だけを取り除く', async () => {
+    const splitFile = path.join(
+      env.logStoreDir,
+      '2025-05',
+      'logStore-2025-05-20250510000000.txt',
+    );
+    const splitContent = `${logLine.playerJoin('2025.05.09 10:00:00', 8)}\r\n\n途中で切れた`;
+    nodeFs.writeFileSync(splitFile, splitContent);
+    await importMonths({
+      '2025-05': [
         ...CURRENT_LINES,
-        unregistered,
-        instanceless,
-        ...laterLines,
-      ];
-      const dir = writeFullCopy({
-        '2025-05': CURRENT_LINES.filter((line) => line !== APP_QUIT),
-      });
-      writeMonths(env.logStoreDir, { ...OLD_MONTHS, '2025-05': kept });
-      await Effect.runPromise(syncLogs(LOG_SYNC_MODE.FULL));
-
-      await rollbackLatest();
-
-      expect(env.readLogStoreLines()).toEqual(kept);
-      expect(recordedNames()).toEqual({
-        worlds: ['World 1', 'World 2'],
-        joined: ['Player1', 'Player9'],
-        left: ['Player1'],
-      });
-      // 取り除いた行は、バックアップのフォルダに残る
-      const journal = nodeFs.readFileSync(
-        path.join(dir, 'import-journal.json'),
-        'utf8',
-      );
-      expect(OLD_LINES.filter((line) => !journal.includes(line))).toEqual([]);
+        logLine.playerJoin('2025.05.01 10:00:00', 7),
+      ],
     });
 
-    it('写しが無ければ、今の記録を変えずに失敗する', async () => {
-      writeFullCopy({});
+    await rollbackLatest();
 
-      await expect(rollbackLatest()).rejects.toThrow(
-        '取り込み前に戻すためのデータがありません',
-      );
+    expect(nodeFs.readFileSync(splitFile, 'utf8')).toBe(splitContent);
+    expect(env.readLogStoreLines()).toEqual(
+      expect.arrayContaining(CURRENT_LINES),
+    );
+    expect(recordedNames()).toEqual(CURRENT_RECORDS);
+  });
 
+  describe('取り込む前に失敗すれば、何も変えない', () => {
+    const expectUnchanged = async () => {
+      vi.restoreAllMocks();
       expect(env.readLogStoreLines()).toEqual(CURRENT_LINES);
       expect(recordedNames()).toEqual(CURRENT_RECORDS);
+      expect(await caller.getImportBackupHistory()).toEqual([]);
+    };
+
+    it('取り込むファイルが無い', async () => {
+      nodeFs.writeFileSync(path.join(env.dirs.downloads, 'memo.txt'), 'メモ');
+      await expect(
+        caller.importLogStoreFiles({ filePaths: [env.dirs.downloads] }),
+      ).rejects.toThrow('logStoreファイルが見つかりませんでした');
+      await expectUnchanged();
     });
+
+    it('取り込むファイルを読めない', async () => {
+      const readFile = nodeFs.promises.readFile;
+      vi.spyOn(nodeFs.promises, 'readFile').mockImplementation(((
+        ...args: Parameters<typeof readFile>
+      ) =>
+        String(args[0]).startsWith(env.dirs.downloads)
+          ? Promise.reject(new Error('EACCES'))
+          : readFile(...args)) as typeof readFile);
+      await expect(importMonths(OLD_MONTHS)).rejects.toThrow(
+        'ファイルにアクセスできません',
+      );
+      await expectUnchanged();
+    });
+
+    it('保存済みのログを読めない', async () => {
+      // 同期の重複の判定で 1 回読んだ後の、増える行を調べる読み込みを失敗させる
+      const readFile = nodeFs.promises.readFile;
+      let logStoreReads = 0;
+      vi.spyOn(nodeFs.promises, 'readFile').mockImplementation(((
+        ...args: Parameters<typeof readFile>
+      ) =>
+        String(args[0]).startsWith(env.logStoreDir) && ++logStoreReads > 1
+          ? Promise.reject(new Error('EBUSY'))
+          : readFile(...args)) as typeof readFile);
+      await expect(
+        importMonths({ ...OLD_MONTHS, '2025-05': CURRENT_LINES }),
+      ).rejects.toThrow('バックアップに失敗しました');
+      await expectUnchanged();
+    });
+
+    it('増えるものの一覧を保存できない', async () => {
+      vi.spyOn(nodeFs.promises, 'rename').mockRejectedValue(
+        Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' }),
+      );
+      await expect(importMonths(OLD_MONTHS)).rejects.toThrow(
+        'バックアップの保存に失敗しました',
+      );
+      await expectUnchanged();
+    });
+  });
+
+  it('v0.34.0 以前の版のバックアップは、元に戻せないが、写しを取り込み元として読める', async () => {
+    const folder = 'vrchat-albums-export_2025-05-02_13-00-00';
+    const dir = path.join(env.dirs.userData, 'backups', folder);
+    writeMonths(dir, OLD_MONTHS);
+    nodeFs.writeFileSync(
+      path.join(dir, 'backup-metadata.json'),
+      JSON.stringify({
+        id: 'backup_20250502_130000',
+        backupTimestamp: new Date(2025, 4, 2, 13),
+        exportFolderPath: folder,
+        sourceFiles: ['/old'],
+        status: 'completed',
+        importTimestamp: new Date(2025, 4, 2, 13),
+        totalLogLines: 4,
+        exportedFiles: [],
+      }),
+    );
+
+    expect(await caller.getImportBackupHistory()).toMatchObject([
+      { undoable: false },
+    ]);
+    await expect(rollbackLatest()).rejects.toThrow();
+    expect(env.readLogStoreLines()).toEqual(CURRENT_LINES);
+
+    await caller.importLogStoreFiles({ filePaths: [dir] });
+    expect(env.readLogStoreLines()).toEqual([...OLD_LINES, ...CURRENT_LINES]);
   });
 });

@@ -387,12 +387,6 @@ export const vrchatLogRouter = () => {
     emitToast: false,
   });
 
-  const mapGetBackupError = reportFailureAsUserFacing({
-    logLabel: 'Failed to get backup',
-    userLabel: 'バックアップの取得',
-    extractMessage: getBackupErrorMessage,
-  });
-
   const mapRollbackError = reportFailureAsUserFacing({
     logLabel: 'Rollback',
     userLabel: 'ロールバック',
@@ -487,21 +481,9 @@ export const vrchatLogRouter = () => {
         logger.info(`Starting rollback to backup: ${input.backupId}`);
 
         const backup = await runEffect(
-          backupService
-            .getBackup(input.backupId)
-            .pipe(Effect.mapError(mapGetBackupError)),
-        );
-
-        await runEffect(
           rollbackService
-            .rollbackToBackup(backup)
+            .rollbackToBackup(input.backupId)
             .pipe(Effect.mapError(mapRollbackError)),
-        );
-
-        logger.info(`Rollback completed successfully: ${input.backupId}`);
-        eventEmitter.emit(
-          'toast',
-          `ロールバック完了: ${backup.exportFolderPath}に復帰しました`,
         );
 
         return { success: true, backup };

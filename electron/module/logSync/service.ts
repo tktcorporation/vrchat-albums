@@ -1,6 +1,8 @@
 import { Cause, Effect, Exit, Semaphore } from 'effect';
-import { match } from 'ts-pattern';
+import { match, P } from 'ts-pattern';
 
+import { getDBQueue } from '../../lib/dbQueue';
+import { toError } from '../../lib/errorMapping';
 import { logger } from '../../lib/logger';
 import {
   beginInitProgressRun,
@@ -9,10 +11,12 @@ import {
 import type { InitLaunch } from '../initProgress/schema';
 import type { LogInfoError } from '../logInfo/error';
 import type { LogInfoServiceError } from '../logInfo/errors';
+import { insertLogInfos } from '../logInfo/logRecords';
 import { loadLogInfoIndexFromVRChatLog } from '../logInfo/service';
 import { getSettingStore } from '../settingStore';
 import { VRChatLogFileError } from '../vrchatLog/error';
 import type { VRChatLogError } from '../vrchatLog/errors';
+import { convertLogLinesToWorldAndPlayerJoinLogInfos } from '../vrchatLog/service';
 import type { AppendLoglinesResult } from '../vrchatLog/vrchatLogController';
 import { appendLoglinesToFileFromLogFilePathList } from '../vrchatLog/vrchatLogController';
 import type { VRChatPhotoPathModel } from '../vrchatPhoto/model/vrchatPhotoPath.model';
@@ -155,6 +159,58 @@ export const runWithLogSyncLock = async <T>(
   });
 };
 
+/** VRChat のログファイルから、まだ保存していない行を logStore に足す */
+const appendRawLogs = (
+  processAll: boolean,
+  progress?: InitProgressRun,
+): Effect.Effect<AppendLoglinesResult, VRChatLogFileError> =>
+  Effect.tryPromise({
+    try: () => appendLoglinesToFileFromLogFilePathList(processAll, progress),
+    catch: (error) => {
+      logger.error({
+        message: 'Failed to append log lines',
+        details: {
+          error: error instanceof Error ? error.message : String(error),
+        },
+      });
+      if (error instanceof VRChatLogFileError) {
+        return error;
+      }
+      return new VRChatLogFileError({
+        code: 'UNKNOWN',
+        message: error instanceof Error ? error.message : String(error),
+      });
+    },
+  });
+
+/** VRChat のログのフォルダかファイルが無いための失敗か */
+export const isRawLogMissing = (error: unknown): boolean =>
+  match(error)
+    .with(
+      { code: P.union('LOG_FILES_NOT_FOUND', 'LOG_FILE_DIR_NOT_FOUND') },
+      () => true,
+    )
+    .otherwise(() => false);
+
+/**
+ * 今ある VRChat のログをすべて読み、logStore と DB に無い分を足す。
+ * 差分同期は DB の最新の日時より前の行を読まないので、途中の行を取り除いた後に使う。
+ */
+export const reloadRawLogsHoldingLock = (
+  _lock: LogSyncLock,
+): Effect.Effect<void, VRChatLogFileError> =>
+  Effect.gen(function* () {
+    const { processedLogLines } = yield* appendRawLogs(true);
+    const { logInfos } =
+      convertLogLinesToWorldAndPlayerJoinLogInfos(processedLogLines);
+    yield* (
+      getDBQueue()
+        .transaction((tx) => insertLogInfos(tx, logInfos), 'logSync.reload')
+        // DBQueueError は Error ではない値なので、defect にする前に Error に変換する
+        .pipe(Effect.catch((error) => Effect.die(toError(error))))
+    );
+  });
+
 /**
  * appendLoglines → loadLogInfo を順に実行する本体。permit の取得は呼び出し側が行う。
  */
@@ -170,24 +226,7 @@ const runSync = (
     // Step 1: VRChatログファイルから新しいログ行を抽出・保存
     // ファイル単位の進捗は appendLoglinesToFileFromLogFilePathList 内で送られる
     progress.stage('log_append', 0);
-    const appendResult: AppendLoglinesResult = yield* Effect.tryPromise({
-      try: () => appendLoglinesToFileFromLogFilePathList(isFullSync, progress),
-      catch: (error) => {
-        logger.error({
-          message: 'Failed to append log lines',
-          details: {
-            error: error instanceof Error ? error.message : String(error),
-          },
-        });
-        if (error instanceof VRChatLogFileError) {
-          return error;
-        }
-        return new VRChatLogFileError({
-          code: 'UNKNOWN',
-          message: error instanceof Error ? error.message : String(error),
-        });
-      },
-    });
+    const appendResult = yield* appendRawLogs(isFullSync, progress);
     progress.stage('log_append', 100);
 
     // Step 2: 保存されたログをデータベースに読み込む
