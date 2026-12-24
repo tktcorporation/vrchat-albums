@@ -118,7 +118,7 @@ describe('vrchatPhoto.service', () => {
       expect(fsPromises.readFile).toHaveBeenCalledWith(mockInputPhotoPath);
       // Transformerが呼び出されたことを確認
       expect(Transformer).toHaveBeenCalled();
-      // resizeメソッドが正しい引数で呼び出されたことを確認
+      // fastResize が正しい引数で呼び出されたことを確認
       expect(mockResize).toHaveBeenCalledWith({ width: mockResizeWidth });
       // webpメソッドが呼び出されたことを確認
       expect(mockWebp).toHaveBeenCalledWith(80);
