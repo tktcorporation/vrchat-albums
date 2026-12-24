@@ -42,9 +42,18 @@ export type WorldJoinParseError =
 // VRChat のログ形式が変わり、20行以上離れるケースが発生した場合は上限を引き上げること。
 const WORLD_NAME_SEARCH_LIMIT = 20;
 const WORLD_NAME_REGEX = /\[Behaviour\] Joining or Creating Room: (.+)/;
+const WORLD_ID_EVENT = 'Joining wrld_';
 
 export const isWorldIdLine = (line: string): boolean =>
-  line.includes('Joining wrld_');
+  line.includes(WORLD_ID_EVENT);
+
+/** ワールド名の行から名前を取り出す。ほかの行では null を返す */
+export const extractWorldName = (line: string): string | null =>
+  WORLD_NAME_REGEX.exec(line)?.[1] ?? null;
+
+/** ワールド ID の行と同じ日時の、ワールド名の行を作る */
+export const toWorldNameLine = (idLine: string, worldName: string): string =>
+  `${idLine.slice(0, idLine.indexOf(WORLD_ID_EVENT))}Joining or Creating Room: ${worldName}`;
 
 /**
  * ワールド ID の行（`Joining wrld_`）と組になる、ワールド名の行の位置を返す。
@@ -58,7 +67,7 @@ export const findWorldNameIndex = (
 ): number | null => {
   const end = Math.min(idIndex + 1 + WORLD_NAME_SEARCH_LIMIT, lines.length);
   for (let i = idIndex + 1; i < end && !isWorldIdLine(lines[i]); i++) {
-    if (WORLD_NAME_REGEX.test(lines[i])) {
+    if (extractWorldName(lines[i]) !== null) {
       return i;
     }
   }
@@ -127,10 +136,8 @@ export const extractWorldJoinInfoFromLogs = (
   const validatedInstanceId = instanceIdResult.data;
 
   const nameIndex = findWorldNameIndex(logLines, index);
-  const [, foundWorldName] =
-    nameIndex === null
-      ? []
-      : (WORLD_NAME_REGEX.exec(logLines[nameIndex]) ?? []);
+  const foundWorldName =
+    nameIndex === null ? null : extractWorldName(logLines[nameIndex]);
 
   if (!foundWorldName) {
     return Effect.fail({ type: 'WORLD_NAME_NOT_FOUND' });

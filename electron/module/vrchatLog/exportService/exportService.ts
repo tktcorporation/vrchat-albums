@@ -20,7 +20,12 @@ import {
   readAllStoredLines,
   yearMonthOf,
 } from '../fileHandlers/logStorageManager';
-import { findWorldNameIndex, isWorldIdLine } from '../parsers/worldJoinParser';
+import {
+  extractWorldName,
+  findWorldNameIndex,
+  isWorldIdLine,
+  toWorldNameLine,
+} from '../parsers/worldJoinParser';
 import {
   ExportFileWriteFailed,
   ExportLogReadFailed,
@@ -81,9 +86,10 @@ const identifyEvent = (line: string): string =>
 /**
  * 保存済みの行と DB の出来事を合わせて、書き出す行を月ごとに返す。
  *
- * ワールド参加は「ID の行」と「名前の行」の 2 行で 1 つの出来事で、取り込む側は、ID の行の近くにある名前の行と
- * 組にする。2 行が離れると訪問ごと失うので、名前の行は ID の行と同じ期間・同じ月として扱い、名前の行が保存されて
- * いなければ DB の名前を ID の行の直後に足す。
+ * ワールド参加は「ID の行」と「名前の行」の 2 行で 1 つの出来事で、取り込む側は、月ごとに分けた行の中で、
+ * ID の行の近くにある名前の行と組にする。保存済みの 2 行が、同じ月に正しい組でそろっていなければ、
+ * ID の行の直後に名前の行を足す。ログの抜けや、2 つ同時に動いた VRChat の行の混ざりで組がずれることがあるので、
+ * 名前は DB の方を使う。
  *
  * @param storedLines 保存済みのすべての行。月の順に並べる
  * @param records 期間に入る、DB の出来事
@@ -94,9 +100,25 @@ const mergeLines = (
   period: LogPeriod,
 ): ReadonlyMap<string, readonly string[]> => {
   const isWithin = createPeriodTest(period);
+  // 日時の無い行は、直前の行の続きとみなす
+  let isPreviousWithin = period.from === undefined;
+  const selected = storedLines
+    .map((stored, index) => ({ ...stored, index }))
+    .filter(({ line }) => {
+      isPreviousWithin = isWithin(line) ?? isPreviousWithin;
+      return isPreviousWithin;
+    });
+
   const recordsByEvent = new Map(
     records.map((record) => [identifyEvent(record[0]), record]),
   );
+  const storedEvents = new Set(selected.map(({ line }) => identifyEvent(line)));
+  const unstoredRecords = [...recordsByEvent]
+    .filter(([event]) => !storedEvents.has(event))
+    .map(([, record]) => record);
+  // 名前の行だけが残っていると、同じ行の重複を除く取り込み側で、ID の行より前に残ってしまう
+  const unstoredLines = new Set(unstoredRecords.flat());
+
   const linesByMonth = new Map<string, string[]>();
   const addLines = (yearMonth: string, lines: readonly string[]) => {
     const monthLines = linesByMonth.get(yearMonth) ?? [];
@@ -105,33 +127,30 @@ const mergeLines = (
   };
 
   const lines = storedLines.map(({ line }) => line);
-  /** 名前の行の位置から、組になる ID の行の位置を引く */
-  const idIndexes = new Map<number, number>();
-  // 日時の無い行は、直前の行の続きとみなす
-  let isPreviousWithin = period.from === undefined;
-  for (const [index, line] of lines.entries()) {
-    const nameIndex = isWorldIdLine(line)
-      ? findWorldNameIndex(lines, index)
-      : null;
-    if (nameIndex !== null) {
-      idIndexes.set(nameIndex, index);
-    }
-    const ownerIndex = idIndexes.get(index) ?? index;
-    const isIncluded = isWithin(lines[ownerIndex]) ?? isPreviousWithin;
-    isPreviousWithin = isIncluded;
-    if (!isIncluded) {
+  for (const { yearMonth, line, index } of selected) {
+    if (unstoredLines.has(line)) {
       continue;
     }
-    const event = identifyEvent(line);
-    const [, ...restLines] = recordsByEvent.get(event) ?? [];
-    addLines(
-      storedLines[ownerIndex].yearMonth,
-      nameIndex === null ? [line, ...restLines] : [line],
-    );
-    recordsByEvent.delete(event);
+    addLines(yearMonth, [line]);
+    if (!isWorldIdLine(line)) {
+      continue;
+    }
+    const nameIndex = findWorldNameIndex(lines, index);
+    const storedName =
+      nameIndex === null ? null : extractWorldName(lines[nameIndex]);
+    const [, recordNameLine] = recordsByEvent.get(identifyEvent(line)) ?? [];
+    const name = recordNameLine ? extractWorldName(recordNameLine) : storedName;
+    const isPaired =
+      nameIndex !== null &&
+      storedName === name &&
+      storedLines[nameIndex].yearMonth === yearMonth &&
+      isWithin(lines[nameIndex]) !== false;
+    if (name !== null && !isPaired) {
+      addLines(yearMonth, [toWorldNameLine(line, name)]);
+    }
   }
 
-  for (const record of recordsByEvent.values()) {
+  for (const record of unstoredRecords) {
     addLines(yearMonthOf(record[0]), record);
   }
   return linesByMonth;

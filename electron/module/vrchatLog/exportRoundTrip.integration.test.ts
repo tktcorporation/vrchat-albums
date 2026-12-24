@@ -31,6 +31,8 @@ import {
   runWithLogSyncLock,
   syncLogs,
 } from '../logSync/service';
+import { castToVRChatLogLine } from './model';
+import { convertLogLinesToWorldAndPlayerJoinLogInfos } from './parsers';
 import { vrchatLogRouter } from './vrchatLogController';
 
 const LINES = [
@@ -215,26 +217,25 @@ describe('書き出しと、書き出したものの取り込み', () => {
     expect(totalLogLines).toBe(5);
   });
 
-  it('期間がワールド参加の 2 行の間で切れても、2 行をそろえて書き出す', async () => {
-    const [idLine] = logLine.worldJoin('2025.05.10 10:00:00', 5);
-    const [, nameLine] = logLine.worldJoin('2025.05.10 10:00:01', 5);
-    await record([idLine, nameLine]);
-    const at = new Date(2025, 4, 10, 10, 0, 0);
-
-    const first = await exportLogs({ endDate: at });
-    const second = await exportLogs({ startDate: new Date(+at + 1000) });
-
-    expect(readExported(first.exportedFiles)).toEqual([idLine, nameLine]);
-    expect(second).toEqual({ exportedFiles: [], totalLogLines: 0 });
-    expect(nodeFs.readdirSync(outputPath)).toHaveLength(1);
-  });
-
-  describe('ワールド参加の 2 行がそろっていないとき', () => {
+  describe('ワールド参加の 2 行が、同じ月に正しい組でそろっていないとき', () => {
     const [idLine] = logLine.worldJoin('2025.04.30 23:59:59', 5);
     const [, nameLine] = logLine.worldJoin('2025.05.01 00:00:00', 5);
-    /** 名前の行が出なかった参加 */
-    const [failedJoin] = logLine.worldJoin('2025.04.30 22:00:00', 9);
-    const exportAndRestore = async (
+    /** 書き出しが足す、ID の行と同じ日時の名前の行 */
+    const [, addedNameLine] = logLine.worldJoin('2025.04.30 23:59:59', 5);
+    const overwriteMonth = (yearMonth: string, lines: readonly string[]) => {
+      const dir = path.join(env.logStoreDir, yearMonth);
+      nodeFs.mkdirSync(dir, { recursive: true });
+      nodeFs.writeFileSync(
+        path.join(dir, `logStore-${yearMonth}.txt`),
+        lines.join('\n'),
+      );
+    };
+    /**
+     * 空のアプリに取り込んで元と同じ出来事になること、取り込んだ後の logStore だけからも同じ出来事を
+     * 読み直せること、元に戻すと何も残らないことを確かめる
+     */
+    const expectRestorable = async (
+      expected: ReturnType<typeof readRecords>,
       period: Parameters<typeof exportLogs>[0] = {},
     ) => {
       const { exportedFiles } = await exportLogs(period);
@@ -242,75 +243,112 @@ describe('書き出しと、書き出したものの取り込み', () => {
       await caller.importLogStoreFiles({
         filePaths: [path.dirname(path.dirname(exportedFiles[0]))],
       });
+      expect(readRecords()).toEqual(expected);
+
+      const { logInfos } = convertLogLinesToWorldAndPlayerJoinLogInfos(
+        env.readLogStoreLines().map(castToVRChatLogLine),
+      );
+      expect(
+        logInfos
+          .flatMap((log) =>
+            log.logType === 'worldJoin'
+              ? [
+                  `${log.joinDate.toISOString()} ${log.worldId} ${log.worldInstanceId.value} ${log.worldName}`,
+                ]
+              : [],
+          )
+          .toSorted(),
+      ).toEqual(expected.worlds);
+
+      const [imported] = await caller.getImportBackupHistory();
+      await caller.rollbackToBackup({ backupId: imported.id });
+      expect(env.readLogStoreLines()).toEqual([]);
+      expect(readRecords()).toEqual({ worlds: [], joined: [], left: [] });
     };
 
     it('月をまたぐ 2 行は、期間が月末で切れても失わない', async () => {
       await record([idLine, nameLine]);
-      const recordsBefore = readRecords();
+      const period = { endDate: new Date(2025, 3, 30, 23, 59, 59, 999) };
 
-      await exportAndRestore({
-        startDate: new Date(2025, 3, 1),
-        endDate: new Date(2025, 3, 30, 23, 59, 59, 999),
-      });
+      const { exportedFiles } = await exportLogs(period);
 
-      expect(recordsBefore.worlds).toHaveLength(1);
-      expect(readRecords()).toEqual(recordsBefore);
-      expect(env.readLogStoreLines()).toEqual([idLine, nameLine]);
+      expect(readExported(exportedFiles)).toEqual([idLine, addedNameLine]);
+      const expected = readRecords();
+      expect(expected.worlds).toHaveLength(1);
+      await expectRestorable(expected, period);
     });
 
-    it('月をまたぐ 2 行の間に、DB にだけ残っている出来事を挟まない', async () => {
+    it('月をまたぐ 2 行と、DB にだけ残っている出来事が混ざっても、組がずれない', async () => {
       await record([
+        ...logLine.worldJoin('2025.04.10 10:00:00', 7),
         ...Array.from({ length: 25 }, (_, i) =>
           logLine.playerJoin('2025.04.20 10:00:00', 100 + i),
         ),
         idLine,
         nameLine,
       ]);
-      const recordsBefore = readRecords();
-      nodeFs.writeFileSync(
-        path.join(env.logStoreDir, '2025-04', 'logStore-2025-04.txt'),
-        `${idLine}\n`,
-      );
+      overwriteMonth('2025-04', [idLine]);
 
-      await exportAndRestore();
-
-      expect(readRecords()).toEqual(recordsBefore);
+      await expectRestorable(readRecords());
     });
 
-    it('名前の行だけを失っていれば、DB にある名前で補う', async () => {
-      const lines = [
-        idLine,
-        nameLine,
-        ...logLine.worldJoin('2025.05.02 10:00:00', 6),
-      ];
-      await record(lines);
-      const recordsBefore = readRecords();
-      nodeFs.writeFileSync(
-        path.join(env.logStoreDir, '2025-05', 'logStore-2025-05.txt'),
-        lines.slice(2).join('\n'),
-      );
+    it('月をまたぐ 2 行を、書き出さずにそのまま取り込んでも、元に戻すと残らない', async () => {
+      const source = path.join(outputPath, 'source');
+      for (const [yearMonth, line] of [
+        ['2025-04', idLine],
+        ['2025-05', nameLine],
+      ]) {
+        nodeFs.mkdirSync(path.join(source, yearMonth), { recursive: true });
+        nodeFs.writeFileSync(
+          path.join(source, yearMonth, `logStore-${yearMonth}.txt`),
+          line,
+        );
+      }
+      env.writeRawLog([]);
 
-      await exportAndRestore();
+      await caller.importLogStoreFiles({ filePaths: [source] });
+      expect(readRecords().worlds).toHaveLength(1);
+      const [imported] = await caller.getImportBackupHistory();
+      await caller.rollbackToBackup({ backupId: imported.id });
 
-      expect(readRecords()).toEqual(recordsBefore);
+      expect(readRecords().worlds).toEqual([]);
+    });
+
+    it.each([
+      ['名前の行', [idLine]],
+      ['ID の行', [addedNameLine]],
+    ])('%s だけを失っていれば、DB の記録で補う', async (_, remaining) => {
+      await record([idLine, addedNameLine]);
+      overwriteMonth('2025-04', remaining);
+
+      const { exportedFiles } = await exportLogs();
+
+      expect(readExported(exportedFiles)).toEqual([idLine, addedNameLine]);
+      await expectRestorable(readRecords());
+    });
+
+    it('2 つ同時に動いた VRChat の行が混ざっていても、ワールドの名前を取り違えない', async () => {
+      const first = logLine.worldJoin('2025.05.10 10:00:00', 1);
+      const second = logLine.worldJoin('2025.05.10 10:00:01', 2);
+      env.writeRawLog(first, {
+        fileName: 'output_log_2025-05-10_09-00-00.txt',
+      });
+      await record(second);
+      overwriteMonth('2025-05', [first[0], second[0], first[1], second[1]]);
+      const expected = readRecords();
+      expect(expected.worlds).toHaveLength(2);
+
+      await expectRestorable(expected);
     });
 
     it('名前の行が出なかった参加に、DB にだけ残っているワールドの名前を付けない', async () => {
-      await record([failedJoin, idLine, nameLine]);
-      const recordsBefore = readRecords();
-      deleteLogStore();
-      nodeFs.mkdirSync(path.join(env.logStoreDir, '2025-04'), {
-        recursive: true,
-      });
-      nodeFs.writeFileSync(
-        path.join(env.logStoreDir, '2025-04', 'logStore-2025-04.txt'),
-        `${failedJoin}\n`,
-      );
+      const [failedJoin] = logLine.worldJoin('2025.04.30 22:00:00', 9);
+      await record([failedJoin, idLine, addedNameLine]);
+      overwriteMonth('2025-04', [failedJoin]);
+      const expected = readRecords();
+      expect(expected.worlds).toHaveLength(1);
 
-      await exportAndRestore();
-
-      expect(recordsBefore.worlds).toHaveLength(1);
-      expect(readRecords()).toEqual(recordsBefore);
+      await expectRestorable(expected);
     });
   });
 
@@ -378,6 +416,49 @@ describe('書き出しと、書き出したものの取り込み', () => {
     await syncing;
 
     expect((await exporting).totalLogLines).toBe(LINES.length);
+  });
+
+  it.each([
+    [
+      '途中で落ちた書き出し',
+      'export.tmp',
+      '書き出しの途中で止まったフォルダです',
+    ],
+    ['無くなったファイル', 'logStore-2019-05.txt', 'ENOENT'],
+  ])(
+    '選んだものに%sがあれば、残りだけを取り込まずに失敗する',
+    async (_, name, message) => {
+      await record(LINES);
+      const { exportedFiles } = await exportLogs();
+      env.reset();
+
+      await expect(
+        caller.importLogStoreFiles({
+          filePaths: [...exportedFiles, path.join(outputPath, name)],
+        }),
+      ).rejects.toThrow(message);
+      expect(env.readLogStoreLines()).toEqual([]);
+    },
+  );
+
+  it('読めないフォルダがあれば、残りだけを取り込まずに失敗する', async () => {
+    await record(LINES);
+    await exportLogs();
+    env.reset();
+    const readdir = nodeFs.promises.readdir;
+    vi.spyOn(nodeFs.promises, 'readdir').mockImplementation((async (
+      ...args: Parameters<typeof readdir>
+    ) => {
+      if (String(args[0]).endsWith(`${path.sep}2025-05`)) {
+        throw new Error('EACCES');
+      }
+      return readdir(...args);
+    }) as typeof readdir);
+
+    await expect(
+      caller.importLogStoreFiles({ filePaths: [outputPath] }),
+    ).rejects.toThrow('EACCES');
+    expect(env.readLogStoreLines()).toEqual([]);
   });
 
   it('途中で落ちた書き出しは、フォルダごと取り込んでも混ざらない', async () => {

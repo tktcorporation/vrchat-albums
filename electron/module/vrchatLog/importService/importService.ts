@@ -4,13 +4,12 @@ import * as path from 'node:path';
 
 type NodeDirent = Dirent;
 
-import { Effect, Result } from 'effect';
+import { Effect } from 'effect';
 import { match, P } from 'ts-pattern';
 
 import { getDBQueue } from '../../../lib/dbQueue';
 import { toError } from '../../../lib/errorMapping';
 import { logger } from '../../../lib/logger';
-import { pathExistsAsync } from '../../../lib/pathExists';
 import { pushAll } from '../../../lib/pushAll';
 import {
   findUnregistered,
@@ -71,6 +70,17 @@ export const getImportErrorMessage = (error: ImportServiceError): string =>
         `途中で止まりました。履歴の「元に戻す」で、足した分を取り除けます: ${e.message}`,
     )
     .exhaustive();
+
+/** 選んだものの一部だけを取り込んで成功と伝えないよう、読めないパスがあれば取り込みを止める */
+const failAccess =
+  (targetPath: string) =>
+  (cause: unknown): never => {
+    throw new ImportFileAccessFailed({
+      path: targetPath,
+      message: toError(cause).message,
+      cause,
+    });
+  };
 
 /**
  * インポート結果
@@ -192,6 +202,7 @@ export class ImportService {
             (error) => new ImportBackupFailed({ message: error.message }),
           ),
         );
+        const addedLines = new Set([...unstoredLines.values()].flat());
         const backup = yield* backupService
           .createBackup({
             sourceFiles,
@@ -205,8 +216,9 @@ export class ImportService {
               ),
               // 既に保存してある行から登録する出来事は含めない。行が残るので、元に戻しても DB に残す
               addedRecords: findUnregistered(
+                // 取り込み元の順のまま読む。月ごとに並べ直すと、月をまたぐワールド参加の 2 行が離れる
                 convertLogLinesToWorldAndPlayerJoinLogInfos(
-                  [...unstoredLines.values()].flat(),
+                  logLines.filter((line) => addedLines.has(line)),
                 ).logInfos.map(toLogRecordKey),
               ),
               rawLogsRead,
@@ -251,15 +263,14 @@ export class ImportService {
     const allFiles: string[] = [];
 
     for (const targetPath of paths) {
-      // パスの存在確認
-      const accessExists = await this.checkPathExists(targetPath);
-      if (!accessExists) {
-        logger.warn(`Path not found, skipping: ${targetPath}`);
-        continue;
+      if (targetPath.endsWith(PARTIAL_EXPORT_SUFFIX)) {
+        throw new ImportFileAccessFailed({
+          path: targetPath,
+          message: '書き出しの途中で止まったフォルダです',
+          cause: null,
+        });
       }
-
-      // stat は予期しないエラーなので throw
-      const stat = await fs.stat(targetPath);
+      const stat = await fs.stat(targetPath).catch(failAccess(targetPath));
 
       if (stat.isFile()) {
         // ファイルの場合：logStoreファイルかどうかチェック
@@ -293,39 +304,14 @@ export class ImportService {
   }
 
   /**
-   * パスの存在を確認する（Promise 版の内部実装から使う）
-   * 存在確認自体の失敗は「存在しない」と区別し、ImportFileAccessFailed を throw する
-   */
-  private async checkPathExists(targetPath: string): Promise<boolean> {
-    const result = await Effect.runPromise(
-      Effect.result(pathExistsAsync(targetPath)),
-    );
-    if (Result.isFailure(result)) {
-      throw new ImportFileAccessFailed({
-        path: targetPath,
-        message: result.failure.code ?? String(result.failure.cause),
-        cause: result.failure,
-      });
-    }
-    return result.success;
-  }
-
-  /**
    * ディレクトリ内のlogStoreファイルを再帰的に検索
-   * 読めないディレクトリがあれば、一部だけを取り込んで成功と伝えないよう、ImportFileAccessFailed を throw する
    */
   private async findLogStoreFilesInDirectory(
     dirPath: string,
   ): Promise<string[]> {
     const entries: NodeDirent[] = await fs
       .readdir(dirPath, { withFileTypes: true })
-      .catch((cause: unknown) => {
-        throw new ImportFileAccessFailed({
-          path: dirPath,
-          message: toError(cause).message,
-          cause,
-        });
-      });
+      .catch(failAccess(dirPath));
 
     const files: string[] = [];
     for (const entry of entries.toSorted((a, b) =>

@@ -72,9 +72,7 @@ describe('vrchatLogController unit tests - Import and Rollback', () => {
     it('無効なファイルのインポートはエラーになる', async () => {
       await expect(
         caller.importLogStoreFiles({ filePaths: ['/non/existent/file.txt'] }),
-      ).rejects.toThrow(
-        'インポート対象のlogStoreファイルが見つかりませんでした',
-      );
+      ).rejects.toThrow('ファイルにアクセスできません: /non/existent/file.txt');
     });
   });
 
