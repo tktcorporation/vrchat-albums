@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.33.0
+
+### Minor Changes
+
+- [#921](https://github.com/tktcorporation/vrchat-albums/pull/921) [`4995503`](https://github.com/tktcorporation/vrchat-albums/commit/4995503460d09c5db40a0a8061f11977e6cf0264) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 写真一覧を 1 日ごとにまとめる画面に作り直しました。その日に訪れたワールドと写真を一緒に見返せ、写真を撮らなかった訪問も並びます。朝 5 時までの訪問は、前の日の夜の続きになります。
+  
+  並べ方は「左右に分ける」と「帯に載せる」の 2 つから、設定の「表示」で選べます。
+  
+  - ワールドを押すと、時刻・インスタンスの種別・いた人の名前が開きます。
+  - インスタンスの種別は、Invite+・Group+・Group Public も見分けます。
+  - 入力欄・ダイアログ・設定など全体の見た目を揃えました。
+  - 窓の幅や並べ方を変えても、見ていた日の位置が保たれます。
+  - 記録の取り込みで、ファイルのドロップが動くようになりました。
+  - オフラインで起動しても、つながった後にワールドの絵を取り直します。
+  - ワールドの対応機種（PC・Android・iOS）の印と、写真に重ねると出るファイル名の表示は無くしました。
+
+- [#922](https://github.com/tktcorporation/vrchat-albums/pull/922) [`2c33386`](https://github.com/tktcorporation/vrchat-albums/commit/2c33386c00bb9ab6415bb93582b128e6b15ba1e6) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 写真を押すと、別のウィンドウで大きく開くようになりました。拡大・回転・全画面・スライドショー・情報の表示・ゴミ箱への移動ができ、矢印キーで前後の写真へ移れます。
+  
+  標準の写真アプリでも開けます。押したときにどちらで開くかは設定の「表示」で選べ、写真の右クリックからはいつでも両方を選べます。
+
+### Patch Changes
+
+- [#915](https://github.com/tktcorporation/vrchat-albums/pull/915) [`263da57`](https://github.com/tktcorporation/vrchat-albums/commit/263da573d40bb56dcea78dbb402bd2dfa4bb6d4c) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 初期設定で保存通知が続行ボタンを隠す問題を修正しました。検索結果がないときはその場で検索を解除でき、共有画面でワールド画像を取得できなかったときは再読み込みできます。
+
+- [#920](https://github.com/tktcorporation/vrchat-albums/pull/920) [`b663716`](https://github.com/tktcorporation/vrchat-albums/commit/b6637169da1830a11d95d694f93af8f5658b0203) Thanks [@tktcorporation](https://github.com/tktcorporation)! - Electron を 45.8.2 に更新し、内蔵 Chromium 156.0.8078.159 のセキュリティ修正を取り込みました。
+
+- [#918](https://github.com/tktcorporation/vrchat-albums/pull/918) [`eb85c99`](https://github.com/tktcorporation/vrchat-albums/commit/eb85c9945442df26f51c95a29f33fe534779c805) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 写真一覧の操作バーと検索候補に背景の色がほんのり透けるようにし、日時や参加者の区切り線を減らしました。
+  
+  設定や初期セットアップ、共有画面の枠線を減らし、入力欄や補足を背景色で見分けられるようにしました。
+  
+  テーマ・言語・書き出し期間の選択方法を揃え、チェックで現在の選択が分かるようにしました。
+
+- [#917](https://github.com/tktcorporation/vrchat-albums/pull/917) [`c876d2b`](https://github.com/tktcorporation/vrchat-albums/commit/c876d2bfd9128e22516d7303615974109a70bfc3) Thanks [@tktcorporation](https://github.com/tktcorporation)! - ワールド画像と名前を手がかりに写真を見返せるよう、参加者と訪問日時の配置を整理しました。名前を押すと参加者全員を確認できます。
+
 ## 0.32.0
 
 ### Minor Changes
