@@ -66,7 +66,7 @@ export const InfoPanel = ({
         <WorldImage
           worldId={visit.worldInfo?.worldId ?? null}
           size="large"
-          className="aspect-video w-full rounded-item"
+          className="aspect-video w-full rounded-media"
         />
         <div className="mt-3 flex items-start gap-2">
           <h2 className="min-w-0 flex-1 text-base leading-snug font-semibold break-words">

@@ -107,7 +107,8 @@ export const PhotoTile = memo(
               type="button"
               aria-label={name}
               aria-pressed={isMultiSelectMode ? isSelected : undefined}
-              className="absolute inset-0 focus-visible:z-10 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring"
+              // 切り抜いた写真は button の outline より手前に描かれるので、輪は ::after で写真に重ねる。
+              className="absolute inset-0 outline-hidden after:pointer-events-none after:absolute after:inset-0 focus-visible:after:outline-3 focus-visible:after:-outline-offset-3 focus-visible:after:outline-ring"
               onClick={() => {
                 if (isMultiSelectMode) {
                   onToggleSelect(photo);
@@ -127,9 +128,11 @@ export const PhotoTile = memo(
                   decoding="async"
                   onLoad={() => setLoaded(true)}
                   className={cn(
-                    'size-full object-cover transition-[opacity,scale,border-radius] duration-200 motion-reduce:transition-none',
+                    'size-full object-cover transition-[opacity,clip-path] duration-200 motion-reduce:transition-none',
                     loaded ? 'opacity-100' : 'opacity-0',
-                    isSelected && 'scale-90 rounded-item',
+                    isSelected
+                      ? '[clip-path:inset(10px_round_var(--radius-item))]'
+                      : '[clip-path:inset(0_round_var(--radius-media))]',
                   )}
                 />
               )}

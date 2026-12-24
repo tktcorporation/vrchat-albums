@@ -63,6 +63,7 @@ module.exports = {
         // Surface hierarchy
         surface: {
           elevated: 'hsl(var(--surface-elevated))',
+          raised: 'hsl(var(--surface-raised))',
           sunken: 'hsl(var(--surface-sunken))',
         },
       },

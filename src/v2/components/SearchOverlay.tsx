@@ -281,7 +281,7 @@ const SearchOverlay = memo(
                     setHighlightedIndex(0);
                     inputRef.current?.focus();
                   }}
-                  className="ml-3 rounded-full p-1.5 transition-colors duration-150 hover:bg-foreground/8 focus-visible:outline-2 focus-visible:outline-ring"
+                  className="ml-3 rounded-control p-1.5 transition-colors duration-150 hover:bg-foreground/8 focus-visible:outline-2 focus-visible:outline-ring"
                   aria-label={t('common.search.clearInput')}
                 >
                   <X className="size-4 text-muted-foreground" />
@@ -312,7 +312,7 @@ const SearchOverlay = memo(
                     <div
                       key={suggestion.id}
                       id={listId + suggestion.id}
-                      className="flex h-10 cursor-pointer items-center rounded-control px-3 text-sm aria-selected:bg-foreground/7 forced-colors:aria-selected:outline-2 forced-colors:aria-selected:-outline-offset-2"
+                      className="flex h-10 cursor-pointer items-center rounded-item px-3 text-sm aria-selected:bg-foreground/7 forced-colors:aria-selected:outline-2 forced-colors:aria-selected:-outline-offset-2"
                       onClick={() => handleSelect(suggestion)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {

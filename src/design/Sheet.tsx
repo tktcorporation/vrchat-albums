@@ -84,6 +84,8 @@ const labels = {
 const initialName = '夕暮れの駅 / Sunset Station';
 /** 小さい面から大きい面へ、角丸と影を一緒に上げる。 */
 const surfaces = [
+  { name: 'media', className: 'rounded-media' },
+  { name: 'item', className: 'rounded-item' },
   { name: 'lift / control', className: 'rounded-control shadow-lift' },
   { name: 'float / panel', className: 'rounded-panel shadow-float' },
   { name: 'dialog / dialog', className: 'rounded-dialog shadow-dialog' },

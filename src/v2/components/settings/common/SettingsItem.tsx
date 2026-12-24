@@ -35,6 +35,6 @@ export const SettingsItem = ({
         </div>
       )}
     </div>
-    <div className="shrink-0">{children}</div>
+    <div className="flex shrink-0 items-center">{children}</div>
   </div>
 );
