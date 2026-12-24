@@ -317,10 +317,11 @@ if (process.env.MEASURE) {
       return { max: w.isMaximized(), bounds: w.getBounds() };
     });
   if (process.platform === 'win32') {
+    const keys = `Add-Type -Namespace K -Name B -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte a, byte b, uint c, UIntPtr d);'; [K.B]::keybd_event(0x5B,0,1,[UIntPtr]::Zero); [K.B]::keybd_event(0x25,0,1,[UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [K.B]::keybd_event(0x25,0,3,[UIntPtr]::Zero); [K.B]::keybd_event(0x5B,0,3,[UIntPtr]::Zero)`;
     execFileSync('powershell', [
       '-NoProfile',
-      '-Command',
-      `Add-Type -Namespace K -Name B -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte a, byte b, uint c, UIntPtr d);'; [K.B]::keybd_event(0x5B,0,1,0); [K.B]::keybd_event(0x25,0,1,0); Start-Sleep -Milliseconds 80; [K.B]::keybd_event(0x25,0,3,0); [K.B]::keybd_event(0x5B,0,3,0)`,
+      '-EncodedCommand',
+      Buffer.from(keys, 'utf16le').toString('base64'),
     ]);
     await wait(2000);
     shot('snapped');

@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, windows-2022, macos-26]
+        os: [windows-2025, windows-2022]
         tag: [before, after]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
