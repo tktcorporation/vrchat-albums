@@ -1,5 +1,7 @@
 import { trpcReact } from '@/trpc';
 
+import { useI18n } from '../../i18n/store';
+import type { Visit } from '../PhotoGallery/dayGroups';
 import { useDetailsReady } from './detailsReady';
 
 /**
@@ -16,4 +18,18 @@ export const useWorldInfo = (worldId: string | null) => {
     refetchOnWindowFocus: false,
     refetchOnReconnect: (query) => (query.state.data ? false : 'always'),
   });
+};
+
+/** 画面に出すワールドの名前。取得できるまでは、ログに残った名前を使う。 */
+export const worldNameOf = (
+  worldInfo: Visit['worldInfo'],
+  fetchedName: string | undefined,
+  unknownName: string,
+): string =>
+  fetchedName || worldInfo?.worldName || worldInfo?.worldId || unknownName;
+
+export const useWorldName = (worldInfo: Visit['worldInfo']): string => {
+  const { t } = useI18n();
+  const { data } = useWorldInfo(worldInfo?.worldId ?? null);
+  return worldNameOf(worldInfo, data?.name, t('locationHeader.ungrouped'));
 };

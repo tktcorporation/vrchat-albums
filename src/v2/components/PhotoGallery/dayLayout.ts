@@ -9,6 +9,8 @@ export const DAY_GAP = 36;
 export const DAY_HEADING_HEIGHT = 48;
 /** 左の一覧の 1 行の高さ */
 export const VISIT_ROW_HEIGHT = 32;
+/** 写真の上に置く、ワールドの見出しの高さ */
+const WORLD_HEADING_HEIGHT = 26;
 /** 写真の行の高さの目安 */
 const TARGET_ROW_HEIGHT = 176;
 /** 1 行に収める写真の上限。計算量を写真の枚数に比例させる。 */
@@ -24,7 +26,7 @@ const TAIL_MIN_HEIGHT = 64;
 export interface PhotoBox {
   photo: Photo;
   visitIndex: number;
-  /** その訪問の最初の写真。どのワールドかを示す印を付ける。 */
+  /** その訪問の最初の写真。上にワールドの見出しを置く。 */
   isFirstOfVisit: boolean;
   width: number;
 }
@@ -39,12 +41,17 @@ export type Filler =
   | { kind: 'fade'; width: number; visitIndex: number };
 
 export interface PhotoRow {
+  /** 写真の上に置く見出しの高さ。ワールドが変わらない行は 0 */
+  headingHeight: number;
+  /** 写真の高さ */
   height: number;
   photos: PhotoBox[];
   filler: Filler | null;
 }
 
 export interface DayLayout {
+  /** 右の写真の場所の幅 */
+  photoWidth: number;
   /** 日の区画全体の高さ（下の余白を含む） */
   height: number;
   listWidth: number;
@@ -120,8 +127,17 @@ export const packRows = (
   return rows;
 };
 
-const rowsHeight = (rows: { height: number }[]): number =>
-  rows.reduce((sum, row) => sum + row.height, 0) +
+/** 見出しを含む行の高さ */
+export const rowHeight = ({
+  headingHeight,
+  height,
+}: Pick<PhotoRow, 'headingHeight' | 'height'>): number =>
+  headingHeight + height;
+
+const rowsHeight = (
+  rows: Pick<PhotoRow, 'headingHeight' | 'height'>[],
+): number =>
+  rows.reduce((sum, row) => sum + rowHeight(row), 0) +
   PHOTO_GAP * Math.max(0, rows.length - 1);
 
 /** 同じワールドを 1 枚にまとめた、写真を撮らなかった訪問の添字 */
@@ -172,6 +188,7 @@ const worldRows = (
   if (worlds.length === 1) {
     return [
       {
+        headingHeight: 0,
         height: Math.max(space, WORLD_ROW_HEIGHT.min),
         photos: [],
         filler: { kind: 'fade', width, visitIndex: worlds[0] },
@@ -188,6 +205,7 @@ const worldRows = (
     WORLD_ROW_HEIGHT.min,
   );
   return splitEvenly(worlds, count).map((visitIndexes) => ({
+    headingHeight: 0,
     height,
     photos: [],
     filler: { kind: 'worlds', width, visitIndexes },
@@ -222,6 +240,9 @@ const layoutPhotos = ({
   const pack = (rowTarget: number) =>
     packRows(items, width, rowTarget).map((row) => ({
       row,
+      headingHeight: row.some(({ isFirstOfVisit }) => isFirstOfVisit)
+        ? WORLD_HEADING_HEIGHT
+        : 0,
       natural: justifiedHeight(row, width),
       height: justifiedHeight(row, width),
     }));
@@ -234,11 +255,11 @@ const layoutPhotos = ({
     packed = pack(taller);
   }
 
-  const maxHeight = Math.max(
-    TARGET_ROW_HEIGHT * 1.6,
-    Math.min(listHeight, TARGET_ROW_HEIGHT * 2),
-  );
-  return packed.map(({ row, natural }) => {
+  return packed.map(({ row, headingHeight, natural }) => {
+    const maxHeight = Math.max(
+      TARGET_ROW_HEIGHT * 1.6,
+      Math.min(listHeight - headingHeight, TARGET_ROW_HEIGHT * 2),
+    );
     const height = Math.min(natural, maxHeight);
     const photos = row.map((item) => ({
       photo: item.photo,
@@ -251,6 +272,7 @@ const layoutPhotos = ({
       PHOTO_GAP * (photos.length - 1);
     const rest = width - used;
     return {
+      headingHeight,
       height,
       photos,
       filler:
@@ -294,6 +316,7 @@ const layoutRows = (
   return [
     ...rows,
     {
+      headingHeight: 0,
       height: space,
       photos: [],
       filler: {
@@ -303,6 +326,110 @@ const layoutRows = (
       },
     },
   ];
+};
+
+/** 行の中で、同じ訪問の写真が続く範囲 */
+export interface VisitSpan {
+  visitIndex: number;
+  width: number;
+  /** 訪問の最初の写真を含む。前の行からの続きなら false */
+  isStart: boolean;
+}
+
+/** 1 行の写真を、訪問ごとの範囲にまとめる。 */
+export const visitSpans = ({ photos }: Pick<PhotoRow, 'photos'>): VisitSpan[] =>
+  photos.reduce<VisitSpan[]>((spans, { visitIndex, isFirstOfVisit, width }) => {
+    const last = spans.at(-1);
+    if (last?.visitIndex === visitIndex) {
+      last.width += PHOTO_GAP + width;
+    } else {
+      spans.push({ visitIndex, width, isStart: isFirstOfVisit });
+    }
+    return spans;
+  }, []);
+
+/** 名前を読ませるのに足りる見出しの幅。これより広い分は、隣の細い写真の見出しに貸せる。 */
+const HEADING_LABEL_WIDTH = 168;
+
+export interface HeadingCell {
+  /** null は写真の無い行末の空き */
+  span: VisitSpan | null;
+  /** 名前が長いとき、写真の幅を超えて広げてよい上限。超えないなら null */
+  maxWidth: number | null;
+}
+
+/** 幅を貸し借りする、隣り合った見出し。まとまりの左端と幅は写真に揃う。 */
+export interface HeadingGroup {
+  width: number;
+  cells: HeadingCell[];
+}
+
+interface HeadingSlot {
+  span: VisitSpan | null;
+  width: number;
+}
+
+/** 隣の見出しに貸せる幅。写真の上では、自分の見出しと分かる幅を残す。 */
+const lendableWidth = (slot: HeadingSlot | undefined): number =>
+  slot ? slot.width - (slot.span ? HEADING_LABEL_WIDTH : 0) : 0;
+
+/**
+ * 1 行の見出しの並べ方。
+ * 名前が入りきらない細い写真の見出しは、隣の広い見出しの余りまで広げる。右で足りれば右へ、足りなければ広く取れるほうへ広げる。
+ * 隣も細ければ広げない。広げると、見出しが別のワールドの写真の上に出てしまう。
+ */
+export const headingGroups = (
+  row: Pick<PhotoRow, 'photos'>,
+  rowWidth: number,
+): HeadingGroup[] => {
+  const spans = visitSpans(row);
+  const slots: HeadingSlot[] = spans.map((span) => ({
+    span,
+    width: span.width,
+  }));
+  const rest =
+    rowWidth -
+    slots.reduce((sum, { width }) => sum + width + PHOTO_GAP, -PHOTO_GAP);
+  if (rest > PHOTO_GAP) {
+    slots.push({ span: null, width: rest - PHOTO_GAP });
+  }
+  /** 幅を借りる相手。借りないなら自分 */
+  const lenderOf = (index: number) => {
+    const missing = HEADING_LABEL_WIDTH - slots[index].width;
+    const left = lendableWidth(slots[index - 1]);
+    const right = lendableWidth(slots[index + 1]);
+    if (!slots[index].span || missing <= 0 || Math.max(left, right) <= 0) {
+      return index;
+    }
+    return right >= Math.min(missing, left) ? index + 1 : index - 1;
+  };
+
+  return slots
+    .map((_, lender) =>
+      slots.flatMap((slot, index) =>
+        lenderOf(index) === lender
+          ? [{ ...slot, isLender: index === lender }]
+          : [],
+      ),
+    )
+    .filter((members) => members.length > 0)
+    .map((members) => {
+      const lender = members.find(({ isLender }) => isLender);
+      const share = lender
+        ? Math.floor(lendableWidth(lender) / (members.length - 1))
+        : 0;
+      return {
+        width:
+          members.reduce((sum, { width }) => sum + width, 0) +
+          PHOTO_GAP * (members.length - 1),
+        cells: members.map(({ span, width, isLender }) => ({
+          span,
+          maxWidth: isLender
+            ? null
+            : Math.min(HEADING_LABEL_WIDTH, width + share),
+        })),
+      };
+    });
 };
 
 /** 左の一覧の幅。拡大して幅が狭くなっても、写真の場所を一覧より広く残す。 */
@@ -320,8 +447,10 @@ const listWidthOf = (width: number): number => {
 export const layoutDay = (day: GalleryDay, width: number): DayLayout => {
   const listWidth = listWidthOf(width);
   const listHeight = DAY_HEADING_HEIGHT + day.visits.length * VISIT_ROW_HEIGHT;
-  const rows = layoutRows(day.visits, width - listWidth, listHeight);
+  const photoWidth = width - listWidth;
+  const rows = layoutRows(day.visits, photoWidth, listHeight);
   return {
+    photoWidth,
     listWidth,
     listHeight,
     rows,

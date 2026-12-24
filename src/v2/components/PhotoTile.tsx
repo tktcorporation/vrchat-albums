@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react';
-import { memo, type ReactNode, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { match } from 'ts-pattern';
 
 import { cn } from '@/components/lib/utils';
@@ -23,8 +23,10 @@ import { showVisitCard } from './Visit/VisitCard';
 
 interface PhotoTileProps {
   photo: Photo;
-  /** 撮ったワールドの訪問。分からない写真は null。 */
-  visitKey: string | null;
+  /** 撮った訪問 */
+  visitKey: string;
+  /** どのワールドか分かっている */
+  hasWorld: boolean;
   width: number;
   height: number;
   /** 選択した順番（1 から）。未選択は 0。 */
@@ -36,7 +38,6 @@ interface PhotoTileProps {
   onToggleSelect: (photo: Photo) => void;
   onCopySelected?: () => void;
   dimmed?: boolean;
-  children?: ReactNode;
 }
 
 /** 一覧の写真 1 枚。押すと設定で選んだ方法で開き、左上の丸で複数選択に入る。 */
@@ -44,6 +45,7 @@ export const PhotoTile = memo(
   ({
     photo,
     visitKey,
+    hasWorld,
     width,
     height,
     selectionOrder,
@@ -53,7 +55,6 @@ export const PhotoTile = memo(
     onToggleSelect,
     onCopySelected,
     dimmed = false,
-    children,
   }: PhotoTileProps) => {
     const { t } = useI18n();
     const tileRef = useRef<HTMLDivElement>(null);
@@ -96,6 +97,7 @@ export const PhotoTile = memo(
           <div
             ref={tileRef}
             data-testid="photo-tile"
+            data-photo-visit={visitKey}
             className={cn(
               'group/tile relative shrink-0 overflow-hidden rounded-media bg-muted transition-opacity duration-200 motion-reduce:transition-none',
               dimmed && 'opacity-25',
@@ -158,13 +160,12 @@ export const PhotoTile = memo(
                 <Check aria-hidden className="size-3.5" strokeWidth={3} />
               )}
             </button>
-            {children}
           </div>
         </ContextMenuTrigger>
         <ContextMenuContent
           onCloseAutoFocus={(event) => {
             // メニューが閉じ終わってから開く。先に開くと、メニューがフォーカスを取り返す。
-            if (wantsVisitCard.current && visitKey && photoRef.current) {
+            if (wantsVisitCard.current && photoRef.current) {
               event.preventDefault();
               showVisitCard(visitKey, photoRef.current);
             }
@@ -182,7 +183,7 @@ export const PhotoTile = memo(
           </ContextMenuItem>
           <ContextMenuSeparator />
           <ContextMenuItem
-            disabled={visitKey === null}
+            disabled={!hasWorld}
             onClick={() => {
               wantsVisitCard.current = true;
             }}

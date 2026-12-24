@@ -47,15 +47,13 @@ const photo: Photo = {
   location: { joinedAt: takenAt },
 };
 
-const renderTile = (
-  isMultiSelectMode = false,
-  visitKey: string | null = 'visit',
-) => {
+const renderTile = (isMultiSelectMode = false, hasWorld = true) => {
   const handlers = { onOpenInViewer: vi.fn(), onToggleSelect: vi.fn() };
   render(
     <PhotoTile
       photo={photo}
-      visitKey={visitKey}
+      visitKey="visit"
+      hasWorld={hasWorld}
       width={160}
       height={90}
       selectionOrder={0}
@@ -133,7 +131,7 @@ describe('一覧の写真を押したとき', () => {
   });
 
   it('ワールドが分からない写真では「ワールド情報」を選べない', () => {
-    renderTile(false, null);
+    renderTile(false, false);
     fireEvent.contextMenu(tile());
     expect(
       screen
