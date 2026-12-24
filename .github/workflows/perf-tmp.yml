@@ -1,0 +1,56 @@
+name: perf-tmp
+on:
+  push:
+    branches: [claude/reduce-app-load-57r5fc]
+    paths: ['perf-tmp/**']
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      SENTRY_DSN: ''
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-node-and-install
+      - name: Build new
+        run: pnpm build:vite && pnpm build:electron
+      - name: Build old (main before this change)
+        run: |
+          git worktree add "$RUNNER_TEMP/base" 039f3c5
+          cd "$RUNNER_TEMP/base"
+          pnpm install --frozen-lockfile
+          cp "$GITHUB_WORKSPACE"/packages/exif-native/index.js "$GITHUB_WORKSPACE"/packages/exif-native/*.node packages/exif-native/
+          pnpm build:vite && pnpm build:electron
+      - name: Make photos
+        run: |
+          mkdir -p /tmp/perf/src /tmp/perf/lib
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q numpy pillow
+          "$RUNNER_TEMP/venv/bin/python" perf-tmp/gen_images.py | tail -1
+          touch -t "$(date -v-60d +%Y%m%d%H%M)" /tmp/perf/src/*.png
+          "$RUNNER_TEMP/venv/bin/python" perf-tmp/gen_lib.py 16000 /tmp/perf/lib
+      - name: Measure
+        run: |
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; sw_vers
+          H="$GITHUB_WORKSPACE/perf-tmp/harness.mjs"
+          export MAXIDLE=300000
+          run() { echo "=== $1 $4"; node "$H" "$2" "$3" "$5" || true; }
+          age() { find "${TMPDIR%/}/vrchat-albums-thumbnails" "$1/tmp" "$1/data/thumbnails" -name '*.webp' -exec touch $2 -t "$(date -v-8d +%Y%m%d%H%M)" {} + 2>/dev/null || true; }
+          for r in 1 2 3; do
+            for v in old new; do
+              if [ $v = old ]; then A="$RUNNER_TEMP/base"; else A="$GITHUB_WORKSPACE"; fi
+              P=/tmp/perf/p_$v$r; mkdir -p $P
+              run $v$r "$A" $P first startup
+              run $v$r "$A" $P warm-scroll startup,scrollFast,shot
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-shots
+          path: /tmp/perf/p_*/*.png
+          retention-days: 3
