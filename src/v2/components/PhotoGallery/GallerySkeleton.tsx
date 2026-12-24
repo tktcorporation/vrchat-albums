@@ -18,7 +18,7 @@ export const GallerySkeleton = () => (
           {Array.from({ length: visits }, (_, index) => (
             <div key={index} className="flex h-8 items-center gap-2.5">
               <div className="size-5.5 rounded-full bg-muted" />
-              <div className="h-3 w-28 rounded-full bg-muted" />
+              <div className="h-3 w-28 rounded-media bg-muted" />
             </div>
           ))}
         </div>

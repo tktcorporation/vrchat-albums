@@ -126,7 +126,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           <Button
             variant="secondary"
             size="sm"
-            className="ml-2 h-8"
+            className="ml-2 h-tool"
             onClick={onCopySelected}
             disabled={!onCopySelected || selectedPhotoCount === 0}
           >
