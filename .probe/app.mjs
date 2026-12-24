@@ -308,6 +308,99 @@ for (const t of ['dark', 'light']) {
       if (w.webContents.getURL().includes('#viewer')) w.close();
   });
 }
+
+if (tag === 'after') {
+  const list = (fn, arg) =>
+    app.evaluate(
+      ({ BrowserWindow }, [f, a]) =>
+        // eslint-disable-next-line no-eval
+        eval(f)(
+          BrowserWindow.getAllWindows()
+            .filter(
+              (w) =>
+                w.webContents.getURL().includes('index.html') ||
+                w.webContents.getURL().includes('localhost'),
+            )
+            .toSorted((p, q) => p.id - q.id)[0],
+          a,
+        ),
+      [String(fn), arg],
+    );
+  const pad = () =>
+    page.evaluate(() =>
+      [
+        getComputedStyle(document.querySelector('.album-toolbar')).paddingLeft,
+        getComputedStyle(document.body, '::after').backgroundSize,
+        devicePixelRatio,
+      ].join(' | '),
+    );
+  await theme('dark');
+  await back(backs.black);
+  await wait(2000);
+  console.log('normal', await pad());
+  await list((w) => w.webContents.setZoomFactor(0.8));
+  await wait(1500);
+  console.log('zoom 0.8', await pad());
+  shot('after-zoom80');
+  await list((w) => w.webContents.setZoomFactor(1.25));
+  await wait(1500);
+  console.log('zoom 1.25', await pad());
+  shot('after-zoom125');
+  await list((w) => w.webContents.setZoomFactor(1));
+  await list((w) => w.setFullScreen(true));
+  await wait(4000);
+  console.log('fullscreen', await pad());
+  shot('after-fullscreen');
+  await list((w) => w.setFullScreen(false));
+  await wait(4000);
+  console.log('back', await pad());
+  shot('after-fullscreen-back');
+  await inMain(({ nativeTheme }) => {
+    nativeTheme.themeSource = 'system';
+  });
+  await page
+    .locator('[data-testid="gallery-scroll"] img')
+    .nth(1)
+    .click({ timeout: 3000 })
+    .catch((e) => console.log(e.message));
+  await wait(3500);
+  shot('after-viewer-light-os');
+  await list((w) => {
+    w.focus();
+  });
+  await wait(1500);
+  shot('after-viewer-light-os-inactive');
+  await inMain(({ BrowserWindow }) => {
+    for (const w of BrowserWindow.getAllWindows())
+      if (w.webContents.getURL().includes('#viewer')) w.close();
+  });
+  execFileSync('osascript', [
+    '-e',
+    'tell application "System Events" to tell appearance preferences to set dark mode to true',
+  ]);
+  await page.evaluate(() => localStorage.setItem('theme', 'light'));
+  await page.reload();
+  await wait(4000);
+  shot('after-light-on-dark-os');
+  execFileSync('open', ['-a', 'Finder', '/']);
+  await wait(2500);
+  shot('after-light-on-dark-os-inactive');
+}
+await theme('dark');
+await back(backs.photo);
+await wait(1500);
+for (let round = 0; round < 6; round++) {
+  const p = cpu();
+  await scroll();
+  const q = cpu();
+  console.log(
+    tag,
+    'scroll',
+    (q.ws - p.ws).toFixed(2),
+    (q.app - p.app).toFixed(2),
+  );
+  await wait(500);
+}
 await app.close().catch(() => {});
 server.close();
 process.exit(0);

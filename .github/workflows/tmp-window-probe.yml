@@ -9,8 +9,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26]
-        tag: [before, after]
+        include:
+          - { os: macos-26, tag: before }
+          - { os: macos-26, tag: after }
+          - { os: macos-15, tag: after }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -34,12 +36,12 @@ jobs:
           killall Dock || true
           sleep 3
       - name: Shoot
-        timeout-minutes: 8
+        timeout-minutes: 12
         run: node tool/.probe/app.mjs . out ${{ matrix.tag }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: app-${{ matrix.tag }}
+          name: ${{ matrix.os }}-${{ matrix.tag }}
           path: out
   # 画像をこのブランチに置く（PR の前に消す）
   collect:
