@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -22,11 +24,18 @@ export const TrashDialog = ({
 }) => {
   const { t } = useI18n();
   const src = useThumbnail(photo.path);
+  const [previousFocus] = useState(() => document.activeElement);
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         aria-describedby={undefined}
         showCloseButton={false}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (previousFocus instanceof HTMLElement) {
+            previousFocus.focus();
+          }
+        }}
         className="w-80 justify-items-center gap-5"
       >
         {src && (

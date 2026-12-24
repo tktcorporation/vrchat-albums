@@ -1,5 +1,5 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useEffect, useRef } from 'react';
+import { memo, useCallback, useEffect, useRef } from 'react';
 
 import { cn } from '@/components/lib/utils';
 
@@ -55,7 +55,7 @@ const Thumb = ({
 };
 
 /** 前後の写真を 1 列に並べ、押すとその写真へ移る。訪問の変わり目は少し広く空ける。 */
-export const Filmstrip = ({
+export const Filmstrip = memo(function Filmstrip({
   photos,
   index,
   onSelect,
@@ -63,13 +63,14 @@ export const Filmstrip = ({
   photos: readonly ViewerPhoto[];
   index: number;
   onSelect: (index: number) => void;
-}) => {
+}) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const getItemKey = useCallback((item: number) => photos[item].id, [photos]);
   const virtualizer = useVirtualizer({
     horizontal: true,
     count: photos.length,
     getScrollElement: () => scrollRef.current,
-    getItemKey: (item) => photos[item].id,
+    getItemKey,
     estimateSize: (item) =>
       thumbWidth(photos[item]) +
       (photos[item + 1] && photos[item + 1].visit !== photos[item].visit
@@ -116,4 +117,4 @@ export const Filmstrip = ({
       </div>
     </div>
   );
-};
+});

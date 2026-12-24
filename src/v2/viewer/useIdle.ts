@@ -5,7 +5,7 @@ const IDLE_MS = 2500;
 
 /**
  * ポインターがしばらく止まっているか。全画面で操作とカーソルを隠すのに使う。
- * 操作（`data-viewer-bar`）の上で止まっている間は、隠さない。
+ * 操作（`data-viewer-bar`）の上で止まっている間と、キーで操作を選んでいる間は、隠さない。
  */
 export const useIdle = (enabled: boolean): boolean => {
   const [isIdle, setIsIdle] = useState(false);
@@ -17,7 +17,11 @@ export const useIdle = (enabled: boolean): boolean => {
     let timer: ReturnType<typeof setTimeout>;
     const wait = () => {
       timer = setTimeout(() => {
-        if (document.querySelector('[data-viewer-bar]:hover')) {
+        if (
+          document.querySelector(
+            '[data-viewer-bar]:hover, [data-viewer-bar] :focus-visible',
+          )
+        ) {
           wait();
         } else {
           setIsIdle(true);
@@ -32,10 +36,12 @@ export const useIdle = (enabled: boolean): boolean => {
     wait();
     window.addEventListener('pointermove', wake);
     window.addEventListener('pointerdown', wake);
+    window.addEventListener('focusin', wake);
     return () => {
       clearTimeout(timer);
       window.removeEventListener('pointermove', wake);
       window.removeEventListener('pointerdown', wake);
+      window.removeEventListener('focusin', wake);
     };
   }, [enabled]);
   return isIdle;

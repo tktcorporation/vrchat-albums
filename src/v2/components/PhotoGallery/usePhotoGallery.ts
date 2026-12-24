@@ -91,17 +91,17 @@ export function usePhotoGallery(
       },
     );
 
-  // 写真のウィンドウでゴミ箱へ移した写真を、読み直さずに一覧からも外す。
+  // ゴミ箱へ移した写真を、読み直さずに一覧からも外す。
   const utils = trpcReact.useUtils();
   useEffect(
     () =>
-      window.Main?.onPhotoRemoved((photoId) => {
+      window.Main?.onPhotosRemoved((removed) => {
         utils.vrchatPhoto.getVrchatPhotoPathModelList.setData(
           PHOTO_LIST_QUERY,
-          (list) => list?.filter(({ id }) => id !== photoId),
+          (list) => list?.filter(({ id }) => !removed.includes(id)),
         );
         setSelectedPhotos((selected) =>
-          selected.filter((id) => id !== photoId),
+          selected.filter((id) => !removed.includes(id)),
         );
       }),
     [utils, setSelectedPhotos],

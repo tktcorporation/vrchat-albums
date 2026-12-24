@@ -69,6 +69,8 @@ export interface HostShell {
   openPath(targetPath: string): Promise<string>;
   /** ファイルを OS のゴミ箱へ移す。移せなければ reject する */
   trashItem(targetPath: string): Promise<void>;
+  /** 写真を一覧から外したことを、開いているすべてのウィンドウに知らせる */
+  photoRemoved(photoId: string): Promise<void>;
   /** 既定のブラウザで URL を開く。URL の許可判定は呼び出し側が済ませてから渡す */
   openExternal(url: string): Promise<void>;
   showOpenDialog(

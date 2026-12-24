@@ -32,6 +32,9 @@ const photoTakenAtOrder = (order: 'asc' | 'desc' | undefined) =>
     ? desc(vrchatPhotoPaths.photoTakenAt)
     : asc(vrchatPhotoPaths.photoTakenAt);
 
+/** 1 回の問い合わせに入れるパスの数。SQLite の変数の数の上限に届かないようにする */
+const PATH_LOOKUP_BATCH_SIZE = 500;
+
 interface VRChatPhotoPathCreationAttributes {
   photoPath: string;
   photoTakenAt: Date;
@@ -127,10 +130,30 @@ export const getVRChatPhotoPathByPhotoPath = async (
   );
 };
 
-/**
- * 行を削除する
- * validateVRChatPhotoPathModel から利用される
- */
+/** 渡したパスのうち、取り込み済みのもの */
+export const filterIndexedPhotoPaths = async (
+  photoPaths: readonly string[],
+): Promise<Set<string>> => {
+  const indexed = new Set<string>();
+  for (let i = 0; i < photoPaths.length; i += PATH_LOOKUP_BATCH_SIZE) {
+    const rows = getDB()
+      .select({ photoPath: vrchatPhotoPaths.photoPath })
+      .from(vrchatPhotoPaths)
+      .where(
+        inArray(
+          vrchatPhotoPaths.photoPath,
+          photoPaths.slice(i, i + PATH_LOOKUP_BATCH_SIZE),
+        ),
+      )
+      .all();
+    for (const { photoPath } of rows) {
+      indexed.add(photoPath);
+    }
+  }
+  return indexed;
+};
+
+/** 行を削除する。ファイルが無くなった写真を一覧から外すのに使う */
 export const deleteVRChatPhotoPathModel = async (
   photoPathModel: VRChatPhotoPathModel,
 ): Promise<void> => {

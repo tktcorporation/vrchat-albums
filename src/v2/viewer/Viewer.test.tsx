@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -7,25 +8,33 @@ const mocks = vi.hoisted(() => ({
   copy: vi.fn(),
   openInPhotoApp: vi.fn(),
   setViewerFullScreen: vi.fn(),
-  notifyPhotoRemoved: vi.fn(),
+  maximize: vi.fn(),
   close: vi.fn(),
 }));
-let sendFullScreen: (enabled: boolean) => void = () => {};
+/** main から届く知らせ */
+const main = {
+  session: (_json: string): void => {},
+  fullScreen: (_enabled: boolean): void => {},
+  removed: (_ids: string[]): void => {},
+};
 
 vi.mock('@/trpc', () => ({
   trpcReact: {
-    useUtils: () => ({
-      vrchatPhoto: { getVRChatPhotoOriginal: { prefetch: vi.fn() } },
-    }),
+    useQueries: (build: (query: unknown) => unknown[]) =>
+      build({
+        vrchatPhoto: { getVRChatPhotoOriginal: mocks.original },
+      }),
     electronUtil: {
       openUrlInDefaultBrowser: { useMutation: () => ({ mutate: vi.fn() }) },
     },
     vrchatPhoto: {
-      getVRChatPhotoOriginal: { useQuery: mocks.original },
       getVRChatPhotoFileSize: { useQuery: () => ({ data: 2_621_440 }) },
       trashVRChatPhoto: { useMutation: () => ({ mutate: mocks.trash }) },
     },
   },
+}));
+vi.mock('@/trpcWrapper', () => ({
+  TrpcWrapper: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock('../hooks/usePhotoActions', () => ({
   usePhotoActions: () => ({
@@ -49,7 +58,7 @@ vi.mock('../components/Visit/WorldImage', () => ({ WorldImage: () => null }));
 
 import { useViewerPanels } from '../stores/viewerPanels';
 import type { ViewerSession } from './session';
-import { Viewer } from './Viewer';
+import { ViewerApp } from './ViewerApp';
 
 const takenAt = new Date(2026, 11, 20, 22, 0);
 const session: ViewerSession = {
@@ -65,6 +74,21 @@ const session: ViewerSession = {
     visit: 0,
   })),
 };
+
+const open = (opened: ViewerSession = session) => {
+  render(<ViewerApp />);
+  act(() => main.session(JSON.stringify(opened)));
+};
+const sendFullScreen = (enabled: boolean) => main.fullScreen(enabled);
+const confirmTrash = () => {
+  press('Delete');
+  fireEvent.click(
+    screen
+      .getAllByRole('button', { name: 'ゴミ箱に移す' })
+      .find((button) => button.closest('[role="dialog"]')) as HTMLElement,
+  );
+};
+const image = () => screen.getByRole('img', { name: shown() });
 
 const press = (key: string, init: KeyboardEventInit = {}) =>
   fireEvent.keyDown(window, { key, ...init });
@@ -95,12 +119,21 @@ describe('写真のウィンドウ', () => {
     }));
     vi.stubGlobal('Main', {
       Close: mocks.close,
-      onViewerFullScreen: (listener: typeof sendFullScreen) => {
-        sendFullScreen = listener;
+      Maximize: mocks.maximize,
+      viewerReady: vi.fn(),
+      onViewerSession: (listener: typeof main.session) => {
+        main.session = listener;
+        return () => {};
+      },
+      onViewerFullScreen: (listener: typeof main.fullScreen) => {
+        main.fullScreen = listener;
+        return () => {};
+      },
+      onPhotosRemoved: (listener: typeof main.removed) => {
+        main.removed = listener;
         return () => {};
       },
       setViewerFullScreen: mocks.setViewerFullScreen,
-      notifyPhotoRemoved: mocks.notifyPhotoRemoved,
     });
     mocks.original.mockReturnValue({
       data: { data: 'data:original', error: null },
@@ -116,7 +149,7 @@ describe('写真のウィンドウ', () => {
   });
 
   it('押した写真から始め、キーで前後と両端へ移る', () => {
-    render(<Viewer session={session} />);
+    open();
     expect(shown()).toBe('2.png');
     press('ArrowRight');
     expect(shown()).toBe('3.png');
@@ -128,7 +161,7 @@ describe('写真のウィンドウ', () => {
   });
 
   it('キーで拡大し、写真を替えると全体の表示に戻る', () => {
-    render(<Viewer session={session} />);
+    open();
     expect(percent()).toBe('50%');
     press('1');
     expect(percent()).toBe('100%');
@@ -142,9 +175,8 @@ describe('写真のウィンドウ', () => {
   });
 
   it('回転は写真ごとに覚える', () => {
-    render(<Viewer session={session} />);
+    open();
     press('r', { code: 'KeyR', ctrlKey: true });
-    const image = () => screen.getByRole('img', { name: shown() });
     expect(image().style.transform).toContain('rotate(90deg)');
     press('ArrowRight');
     expect(image().style.transform).toContain('rotate(0deg)');
@@ -153,7 +185,7 @@ describe('写真のウィンドウ', () => {
   });
 
   it('スライドショーは全画面で進み、最後の次は最初に戻る', () => {
-    render(<Viewer session={session} />);
+    open();
     press('F5');
     act(() => sendFullScreen(true));
     expect(mocks.setViewerFullScreen).toHaveBeenLastCalledWith(true);
@@ -167,7 +199,7 @@ describe('写真のウィンドウ', () => {
   });
 
   it('Esc は全画面を先に終え、次にウィンドウを閉じる', () => {
-    render(<Viewer session={session} />);
+    open();
     act(() => sendFullScreen(true));
     press('Escape');
     expect(mocks.setViewerFullScreen).toHaveBeenLastCalledWith(false);
@@ -178,7 +210,7 @@ describe('写真のウィンドウ', () => {
   });
 
   it('OS が全画面を終えたら、スライドショーも止める', () => {
-    render(<Viewer session={session} />);
+    open();
     press('F5');
     act(() => sendFullScreen(true));
     act(() => sendFullScreen(false));
@@ -186,38 +218,100 @@ describe('写真のウィンドウ', () => {
     expect(shown()).toBe('2.png');
   });
 
-  it('確認してからゴミ箱へ移し、次の写真を見せて一覧に知らせる', () => {
-    mocks.trash.mockImplementation((_path, { onSuccess }) => onSuccess());
-    render(<Viewer session={session} />);
+  it('一覧で別の写真を押しても、全画面のまま続ける', () => {
+    open();
+    act(() => sendFullScreen(true));
+    act(() => main.session(JSON.stringify({ ...session, startId: '3' })));
+    expect(shown()).toBe('3.png');
+    press('Escape');
+    expect(mocks.setViewerFullScreen).toHaveBeenLastCalledWith(false);
+    expect(mocks.close).not.toHaveBeenCalled();
+  });
+
+  it('確認してからゴミ箱へ移し、消えたら次の写真を見せる', () => {
+    open();
     press('Delete');
     expect(mocks.trash).not.toHaveBeenCalled();
-    fireEvent.click(
-      screen
-        .getAllByRole('button', { name: 'ゴミ箱に移す' })
-        .find((button) => button.closest('[role="dialog"]')) as HTMLElement,
-    );
-    expect(mocks.trash.mock.calls[0][0]).toBe('/path/2.png');
-    expect(mocks.notifyPhotoRemoved).toHaveBeenCalledWith('2');
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    confirmTrash();
+    expect(mocks.trash).toHaveBeenCalledWith({
+      id: '2',
+      photoPath: '/path/2.png',
+    });
+    expect(shown()).toBe('2.png');
+    act(() => main.removed(['2']));
     expect(shown()).toBe('3.png');
     expect(screen.getByText('2 / 2')).toBeTruthy();
   });
 
+  it('消し終える前に次の写真へ移っていれば、その写真のままにする', () => {
+    open();
+    confirmTrash();
+    press('ArrowRight');
+    confirmTrash();
+    act(() => main.removed(['2']));
+    expect(shown()).toBe('3.png');
+    act(() => main.removed(['3']));
+    expect(shown()).toBe('1.png');
+  });
+
+  it('読み込み直しても、消した写真は出さない', () => {
+    render(<ViewerApp />);
+    act(() => {
+      main.removed(['2']);
+      main.session(JSON.stringify(session));
+    });
+    expect(shown()).toBe('1.png');
+    expect(screen.getByText('1 / 2')).toBeTruthy();
+  });
+
   it('最後の 1 枚を消したら、ウィンドウを閉じる', () => {
-    mocks.trash.mockImplementation((_path, { onSuccess }) => onSuccess());
-    render(
-      <Viewer session={{ ...session, photos: session.photos.slice(1, 2) }} />,
-    );
-    press('Delete');
-    fireEvent.click(
-      screen
-        .getAllByRole('button', { name: 'ゴミ箱に移す' })
-        .find((button) => button.closest('[role="dialog"]')) as HTMLElement,
-    );
+    open({ ...session, photos: session.photos.slice(1, 2) });
+    act(() => main.removed(['2']));
     expect(mocks.close).toHaveBeenCalled();
   });
 
+  it('押し続けて繰り返すのは、送る操作と拡大だけにする', () => {
+    open();
+    press('ArrowRight', { repeat: true });
+    expect(shown()).toBe('3.png');
+    press('F5', { repeat: true });
+    expect(mocks.setViewerFullScreen).not.toHaveBeenCalled();
+  });
+
+  it('ホイールで拡大し、Ctrl を押したホイールでも 1 目盛りの倍率を変えない', () => {
+    open();
+    const stage = screen.getByTestId('photo-stage');
+    fireEvent.wheel(stage, { deltaY: -100 });
+    expect(percent()).toBe('64%');
+    fireEvent.wheel(stage, { deltaY: 1000 });
+    expect(percent()).toBe('50%');
+    fireEvent.wheel(stage, { deltaY: -100, ctrlKey: true });
+    expect(percent()).toBe('64%');
+  });
+
+  it('拡大した写真を、つかんで動かす', () => {
+    open();
+    press('1');
+    const stage = screen.getByTestId('photo-stage');
+    stage.setPointerCapture = vi.fn();
+    fireEvent.pointerDown(stage, { button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(stage, { clientX: 130, clientY: 80 });
+    fireEvent.pointerUp(stage);
+    fireEvent.pointerMove(stage, { clientX: 400, clientY: 400 });
+    expect(image().style.transform).toContain('translate(30px, -20px)');
+  });
+
+  it('上端の帯のダブルクリックで最大化し、ボタンの連打では動かさない', () => {
+    open();
+    fireEvent.doubleClick(screen.getByText('World'));
+    expect(mocks.maximize).toHaveBeenCalledTimes(1);
+    fireEvent.doubleClick(screen.getByLabelText('回転'));
+    expect(mocks.maximize).toHaveBeenCalledTimes(1);
+  });
+
   it('情報を開くと、いた人とファイルの大きさが分かる', () => {
-    render(<Viewer session={session} />);
+    open();
     press('i', { code: 'KeyI' });
     expect(screen.getByText('Alice')).toBeTruthy();
     expect(screen.getByText('2.5 MB')).toBeTruthy();
@@ -228,7 +322,7 @@ describe('写真のウィンドウ', () => {
       data: { data: null, error: 'InputFileIsMissing' },
       isError: false,
     });
-    render(<Viewer session={session} />);
+    open();
     expect(screen.getByRole('alert')).toBeTruthy();
   });
 });

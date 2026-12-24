@@ -10,7 +10,11 @@ import type { UseLoadingStateResult } from '../hooks/useLoadingState';
 import { LOG_SYNC_MODE, useLogSync } from '../hooks/useLogSync';
 import { useI18n } from '../i18n/store';
 import SearchCombobox from './SearchCombobox';
-import { ToolbarButton, WindowButtons } from './ToolbarButton';
+import {
+  maximizeOnDoubleClick,
+  ToolbarButton,
+  WindowButtons,
+} from './ToolbarButton';
 
 interface AppHeaderProps {
   /** 一覧の上端にある月（帯の並べ方では日まで） */
@@ -106,7 +110,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   return (
     <div
       className="album-toolbar window-drag relative z-20 flex shrink-0 items-center gap-3 pr-2 pl-6 font-visit select-none"
-      onDoubleClick={() => window.Main?.Maximize()}
+      onDoubleClick={maximizeOnDoubleClick}
     >
       {showGalleryControls && isMultiSelectMode ? (
         <div className="window-no-drag -ml-2.5 flex min-w-0 flex-1 items-center gap-1">

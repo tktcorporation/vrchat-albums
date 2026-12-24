@@ -29,12 +29,14 @@ import {
 
 /** 矢印キーを押し続けている間は元の写真を読まず、止まってから読む。 */
 const ORIGINAL_PHOTO_DELAY_MS = 120;
-/** 元の大きさの写真は 1 枚が数 MB あるため、見ている間と前後の 1 枚だけを保つ。 */
-const ORIGINAL_PHOTO_CACHE_MS = 20_000;
+/** 元の大きさの写真は 1 枚が数 MB あるため、見ている写真と前後の 1 枚から外れたらすぐに手放す。 */
+const ORIGINAL_PHOTO_CACHE_MS = 1000;
 /** ホイールの移動量 100 で約 1.28 倍になる */
 const WHEEL_ZOOM_RATE = 0.0025;
 /** つまむ操作は移動量が小さく届くので、その分だけ強く効かせる */
 const PINCH_ZOOM_RATE = 0.01;
+/** Ctrl を押したホイールもつまむ操作と同じ形で届き、1 目盛りの移動量が大きい。1 目盛りで約 1.28 倍に抑える */
+const PINCH_DELTA_LIMIT = 25;
 
 /** 表示する領域の大きさ。測るまでは null */
 const useSize = (ref: React.RefObject<HTMLElement | null>): Size | null => {
@@ -101,26 +103,15 @@ export const PhotoStage = ({
   const isSettled =
     useDebounce(photo.path, ORIGINAL_PHOTO_DELAY_MS) === photo.path;
   const preview = useThumbnail(photo.path);
-  const { data: original, isError } =
-    trpcReact.vrchatPhoto.getVRChatPhotoOriginal.useQuery(photo.path, {
-      enabled: isSettled,
-      staleTime: Number.POSITIVE_INFINITY,
-      gcTime: ORIGINAL_PHOTO_CACHE_MS,
-    });
-  const utils = trpcReact.useUtils();
-  const neighborKey = neighborPaths.join('\n');
-  useEffect(() => {
-    if (!isSettled || !neighborKey) {
-      return;
-    }
-    for (const path of neighborKey.split('\n')) {
-      void utils.vrchatPhoto.getVRChatPhotoOriginal.prefetch(path, {
+  const [{ data: original, isError }] = trpcReact.useQueries((query) =>
+    [photo.path, ...neighborPaths].map((path) =>
+      query.vrchatPhoto.getVRChatPhotoOriginal(path, {
+        enabled: isSettled,
         staleTime: Number.POSITIVE_INFINITY,
         gcTime: ORIGINAL_PHOTO_CACHE_MS,
-      });
-    }
-  }, [isSettled, neighborKey, utils]);
-
+      }),
+    ),
+  );
   // 記録された大きさと実際のファイルが違うときは、読めた写真の大きさを使う。
   const [loaded, setLoaded] = useState<{ id: string; size: Size } | null>(null);
   const size =
@@ -157,25 +148,28 @@ export const PhotoStage = ({
       // 1 行単位で届く環境では、1 行を 40px とみなす。
       const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 40 : 1;
       const delta = { x: event.deltaX * unit, y: event.deltaY * unit };
+      // macOS では 2 本指のスクロールで移動し、つまんで拡大するのが標準の操作になる。
+      if (isMac && !isPinch) {
+        onViewChange((current) =>
+          panBy(current, { x: -delta.x, y: -delta.y }, frame),
+        );
+        return;
+      }
+      const exponent = isPinch
+        ? PINCH_ZOOM_RATE *
+          Math.min(PINCH_DELTA_LIMIT, Math.max(-PINCH_DELTA_LIMIT, delta.y))
+        : WHEEL_ZOOM_RATE * delta.y;
       const anchor = anchorOf(event, element);
       onViewChange((current) =>
-        // macOS では 2 本指のスクロールで移動し、つまんで拡大するのが標準の操作になる。
-        isMac && !isPinch && current.scale !== 'fit'
-          ? panBy(current, { x: -delta.x, y: -delta.y }, frame)
-          : zoomBy(
-              current,
-              Math.exp(
-                -delta.y * (isPinch ? PINCH_ZOOM_RATE : WHEEL_ZOOM_RATE),
-              ),
-              frame,
-              anchor,
-            ),
+        zoomBy(current, Math.exp(-exponent), frame, anchor),
       );
     };
     element.addEventListener('wheel', handleWheel, { passive: false });
     return () => element.removeEventListener('wheel', handleWheel);
   }, [frame, onViewChange]);
 
+  /** つかんでいる間の、直前のポインターの位置 */
+  const dragFrom = useRef<Point>({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const canPan = view.scale !== 'fit';
   const src = original?.data ?? null;
@@ -200,12 +194,19 @@ export const PhotoStage = ({
       onPointerDown={(event) => {
         if (event.button === 0 && canPan) {
           event.currentTarget.setPointerCapture(event.pointerId);
+          dragFrom.current = { x: event.clientX, y: event.clientY };
           setIsDragging(true);
         }
       }}
       onPointerMove={(event) => {
         if (isDragging && frame) {
-          const delta = { x: event.movementX, y: event.movementY };
+          // movementX/Y は画面の拡大率によって単位が変わるため、位置の差から求める。
+          const { clientX: x, clientY: y } = event;
+          const delta = {
+            x: x - dragFrom.current.x,
+            y: y - dragFrom.current.y,
+          };
+          dragFrom.current = { x, y };
           onViewChange((current) => panBy(current, delta, frame));
         }
       }}

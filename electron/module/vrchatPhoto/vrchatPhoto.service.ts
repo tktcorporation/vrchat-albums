@@ -980,6 +980,8 @@ const getChangedFolder = async (
  */
 interface FilterMtimeResult {
   newFiles: string[];
+  /** 前回のスキャンより古いファイル */
+  olderFiles: string[];
   statErrors: {
     fileNotFound: number;
     permissionDenied: number;
@@ -998,6 +1000,7 @@ const filterNewFilesByMtime = async (
   // ブランド型をstringにキャストしてpath.joinに渡す
   const folderPathStr = folderPath as string;
   const newFiles: string[] = [];
+  const olderFiles: string[] = [];
   const statErrors = { fileNotFound: 0, permissionDenied: 0 };
 
   for (const fileName of fileNames) {
@@ -1074,10 +1077,12 @@ const filterNewFilesByMtime = async (
     // mtime > lastScannedAt なら新規/更新ファイル
     if (statsResult.success.mtime > lastScannedAt) {
       newFiles.push(filePath);
+    } else {
+      olderFiles.push(filePath);
     }
   }
 
-  return { newFiles, statErrors };
+  return { newFiles, olderFiles, statErrors };
 };
 
 /**
@@ -1367,10 +1372,18 @@ export const createVRChatPhotoPathIndex = async (
         : null;
 
       // Stage 2: ファイルmtimeチェック
-      const { newFiles, statErrors } = await filterNewFilesByMtime(
-        changedFolder,
-        lastScannedAt,
-      );
+      const {
+        newFiles: recentFiles,
+        olderFiles,
+        statErrors,
+      } = await filterNewFilesByMtime(changedFolder, lastScannedAt);
+      // ゴミ箱から戻した写真や、日時を保ったまま移してきた写真は、更新日時が古い。
+      // 変わったフォルダでは、古くても取り込んでいないものを登録する。
+      const indexed = await model.filterIndexedPhotoPaths(olderFiles);
+      const newFiles = [
+        ...recentFiles,
+        ...olderFiles.filter((filePath) => !indexed.has(filePath)),
+      ];
 
       // デバッグ: mtime フィルタ結果
       logger.debug(
@@ -1605,30 +1618,64 @@ export class PhotoTrashFailed extends Data.TaggedError('PhotoTrashFailed')<{
   message: string;
 }> {}
 
+/** どのフォルダの中身とも一致しない digest */
+const STALE_FOLDER_DIGEST = FolderDigestSchema.parse('0'.repeat(32));
+
 /**
- * 写真をゴミ箱へ移し、一覧から外す。
- * 任意のファイルを消せないよう、アプリが取り込んだ写真だけを受け付ける。
+ * 次の差分スキャンで、写真のあるフォルダを必ず見直させる。
+ * ゴミ箱へ移した写真を次のスキャンより前に戻すと、フォルダの中身は前回と同じに見えて飛ばされるため。
  */
-export const trashVRChatPhoto = (
-  photoPath: string,
-): Effect.Effect<void, PhotoNotIndexed | PhotoTrashFailed> =>
+const invalidateFolderScan = (photoPath: string): void => {
+  const settingStore = getSettingStore();
+  const states = settingStore.getPhotoFolderScanStates();
+  const folder = path.dirname(photoPath);
+  const key = Object.keys(states).find(
+    (candidate) => path.normalize(candidate) === folder,
+  );
+  if (key) {
+    settingStore.setPhotoFolderScanStates({
+      ...states,
+      [key]: { ...states[key], digest: STALE_FOLDER_DIGEST },
+    });
+  }
+};
+
+/**
+ * 写真をゴミ箱へ移して取り込みの記録を消し、開いているすべてのウィンドウに知らせる。
+ * 任意のファイルを消せないよう、アプリが取り込んだ写真だけを受け付ける。
+ * ファイルがもう無い写真は、移し終えたものとして扱う。
+ *
+ * @param photo 画面が持っている写真の ID とパス。ID は知らせにだけ使う
+ */
+export const trashVRChatPhoto = (photo: {
+  id: string;
+  photoPath: string;
+}): Effect.Effect<void, PhotoNotIndexed | PhotoTrashFailed> =>
   Effect.gen(function* () {
     const pathModel = yield* Effect.promise(() =>
-      model.getVRChatPhotoPathByPhotoPath(photoPath),
+      model.getVRChatPhotoPathByPhotoPath(photo.photoPath),
     );
-    if (!pathModel) {
+    const isGone = () => !fs.existsSyncSafe(photo.photoPath);
+    if (pathModel) {
+      yield* Effect.tryPromise({
+        try: () => getHost().shell.trashItem(pathModel.photoPath),
+        catch: (error) =>
+          new PhotoTrashFailed({
+            message: error instanceof Error ? error.message : String(error),
+          }),
+      }).pipe(
+        Effect.catchTag('PhotoTrashFailed', (error) =>
+          isGone() ? Effect.void : Effect.fail(error),
+        ),
+      );
+      yield* Effect.promise(() => model.deleteVRChatPhotoPathModel(pathModel));
+      invalidateFolderScan(pathModel.photoPath);
+    } else if (!isGone()) {
       return yield* new PhotoNotIndexed({
-        message: `Photo is not indexed: ${photoPath}`,
+        message: `Photo is not indexed: ${photo.photoPath}`,
       });
     }
-    yield* Effect.tryPromise({
-      try: () => getHost().shell.trashItem(pathModel.photoPath),
-      catch: (error) =>
-        new PhotoTrashFailed({
-          message: error instanceof Error ? error.message : String(error),
-        }),
-    });
-    yield* Effect.promise(() => model.deleteVRChatPhotoPathModel(pathModel));
+    yield* Effect.promise(() => getHost().shell.photoRemoved(photo.id));
   });
 
 /** 写真ファイルの大きさ（バイト）。ファイルが読めなければ null */

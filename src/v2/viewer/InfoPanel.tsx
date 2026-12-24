@@ -14,6 +14,7 @@ import {
   getInstanceTypeLabel,
 } from '../utils/instanceTypeUtils';
 import type { ViewerPhoto, ViewerVisit } from './session';
+import type { Size } from './zoom';
 
 const formatFileSize = (bytes: number): string =>
   bytes >= 1024 * 1024
@@ -34,11 +35,14 @@ const Row = ({ icon, children }: { icon: ReactNode; children: ReactNode }) => (
 /** 写真を撮ったワールドと、ファイルの情報 */
 export const InfoPanel = ({
   photo,
+  size,
   visit,
   onShowInFolder,
   className,
 }: {
   photo: ViewerPhoto;
+  /** 読めた写真の大きさ。記録された大きさと違うことがある */
+  size: Size;
   visit: ViewerVisit;
   onShowInFolder: () => void;
   className?: string;
@@ -109,7 +113,7 @@ export const InfoPanel = ({
           </time>
         </Row>
         <Row icon={<Maximize aria-hidden />}>
-          {photo.width} × {photo.height}
+          {size.width} × {size.height}
           {fileSize ? (
             <span className="ml-3 text-muted-foreground">
               {formatFileSize(fileSize)}

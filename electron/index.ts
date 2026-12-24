@@ -28,7 +28,7 @@ import {
   settingStoreFilePath,
 } from './lib/settingsFile';
 import { startTrpcBroker } from './lib/trpcTransport';
-import { registerViewerWindow } from './viewerWindow';
+import { announcePhotoRemoved, registerViewerWindow } from './viewerWindow';
 
 const hostInfo = createElectronHostInfo(app);
 
@@ -56,6 +56,7 @@ const backend = createBackendSupervisor({
   shell: createElectronHostShell({
     reloadWindow: electronUtil.reloadMainWindow,
     onTermsAccepted: () => initializeMainSentry(readSettings),
+    photoRemoved: announcePhotoRemoved,
   }),
   // 更新のインストールでも、通常の終了と同じ手順で処理本体を終えてからインストーラに渡す
   updater: createElectronUpdater(autoUpdater, {
@@ -109,6 +110,7 @@ registerViewerWindow({
   loadState: () => readSettings().viewerWindow,
   saveState: (state) => backend.send({ kind: 'setViewerWindow', state }),
   getMainWindow: electronUtil.getWindow,
+  whenRunning: lifecycle.whenRunning,
 });
 
 /**
@@ -151,5 +153,10 @@ process.on('unhandledRejection', (error) => logger.error({ message: error }));
 app.on('second-instance', showWindow);
 
 // macOS では起動直後（ウィンドウの描画前）にも activate が届く。描画前のウィンドウは
-// revealWindow が見せないので、最初の表示は createWindow の ready-to-show に任せられる
-app.on('activate', showWindow);
+// revealWindow が見せないので、最初の表示は createAppWindow の ready-to-show に任せられる。
+// 見えているウィンドウがあれば OS がそれを前面に出すので、一覧を写真のウィンドウに重ねない
+app.on('activate', (_event, hasVisibleWindows) => {
+  if (!hasVisibleWindows) {
+    showWindow();
+  }
+});

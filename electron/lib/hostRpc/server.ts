@@ -59,6 +59,7 @@ const createDispatchTable = (impl: {
     withAbsolutePath(targetPath, (p) => impl.shell.openPath(p)),
   'shell.trashItem': (targetPath) =>
     withAbsolutePath(targetPath, (p) => impl.shell.trashItem(p)),
+  'shell.photoRemoved': (photoId) => impl.shell.photoRemoved(photoId),
   'shell.openExternal': (url) => openExternalChecked(impl.shell, url),
   'shell.showOpenDialog': (properties) => impl.shell.showOpenDialog(properties),
   'shell.showSaveDialog': (options) => impl.shell.showSaveDialog(options),

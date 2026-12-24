@@ -29,6 +29,20 @@ export const ToolbarButton = ({
   </Button>
 );
 
+/** 上端の帯の空いている所のダブルクリックで、ウィンドウを最大化する。ボタンの連打では動かさない。 */
+export const maximizeOnDoubleClick = ({
+  target,
+  currentTarget,
+}: React.MouseEvent) => {
+  if (
+    target instanceof Element &&
+    currentTarget.contains(target) &&
+    !target.closest('.window-no-drag')
+  ) {
+    window.Main?.Maximize();
+  }
+};
+
 /** 枠の無いウィンドウの、最小化・最大化・閉じるボタン */
 export const WindowButtons = ({ className }: { className?: string }) => {
   const { t } = useI18n();

@@ -398,9 +398,9 @@ describe('usePhotoGallery', () => {
   });
 
   it('写真のウィンドウで消した写真を、読み直さずに一覧と選択から外す', () => {
-    let notify: (photoId: string) => void = () => {};
+    let notify: (photoIds: string[]) => void = () => {};
     vi.stubGlobal('Main', {
-      onPhotoRemoved: (listener: typeof notify) => {
+      onPhotosRemoved: (listener: typeof notify) => {
         notify = listener;
         return () => {};
       },
@@ -409,7 +409,7 @@ describe('usePhotoGallery', () => {
     const { result } = renderHook(() => usePhotoGallery(''));
     act(() => result.current.setSelectedPhotos(['1', '2']));
 
-    act(() => notify('1'));
+    act(() => notify(['1']));
 
     const [query, update] = setData.mock.calls[0];
     expect(query).toEqual({ orderByPhotoTakenAt: 'desc' });

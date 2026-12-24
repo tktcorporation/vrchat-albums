@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Toaster } from '@/components/ui/toaster';
 import { TrpcWrapper } from '@/trpcWrapper';
@@ -22,14 +22,25 @@ const useSharedLanguage = () => {
   }, []);
 };
 
-/** 一覧のウィンドウが渡した「見る写真」。`opened` は渡されるたびに増える。 */
-const useViewerSession = () => {
+/**
+ * main から届く「見る写真」・消した写真・全画面かどうか。
+ * 写真を開き直しても続く状態なので、開くたびに作り直す `Viewer` の外で持つ。
+ */
+const useViewerWindow = () => {
+  /** `opened` は渡されるたびに増える */
   const [current, setCurrent] = useState<{
     opened: number;
     session: ViewerSession;
   } | null>(null);
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+  const [isFullScreen, setIsFullScreen] = useState(false);
   useEffect(() => {
-    const unsubscribe = window.Main?.onViewerSession((json) => {
+    const stopRemoved = window.Main?.onPhotosRemoved((ids) => {
+      setRemoved((previous) => new Set([...previous, ...ids]));
+    });
+    // 全画面は OS の操作で終わることもあるので、main の知らせだけを正とする。
+    const stopFullScreen = window.Main?.onViewerFullScreen(setIsFullScreen);
+    const stopSession = window.Main?.onViewerSession((json) => {
       const session = parseViewerSession(json);
       setCurrent((previous) => ({
         opened: (previous?.opened ?? 0) + 1,
@@ -37,21 +48,41 @@ const useViewerSession = () => {
       }));
     });
     window.Main?.viewerReady();
-    return unsubscribe;
+    return () => {
+      stopRemoved?.();
+      stopFullScreen?.();
+      stopSession?.();
+    };
   }, []);
-  return current;
+  const photos = useMemo(
+    () => current?.session.photos.filter(({ id }) => !removed.has(id)),
+    [current, removed],
+  );
+  return { current, photos, isFullScreen };
 };
 
 /** 写真のウィンドウ。写真の色が分かりやすいように、テーマの設定によらず暗くする。 */
 export const ViewerApp = () => {
   useEffect(() => setRootTheme(true), []);
   useSharedLanguage();
-  const current = useViewerSession();
+  const { current, photos, isFullScreen } = useViewerWindow();
+  const isEmpty = photos?.length === 0;
+  useEffect(() => {
+    if (isEmpty) {
+      window.Main?.Close();
+    }
+  }, [isEmpty]);
   return (
     <TrpcWrapper>
       <ErrorBoundary onReload={() => window.location.reload()}>
-        {current && current.session.photos.length > 0 && (
-          <Viewer key={current.opened} session={current.session} />
+        {current && photos && photos.length > 0 && (
+          <Viewer
+            key={current.opened}
+            photos={photos}
+            visits={current.session.visits}
+            startId={current.session.startId}
+            isFullScreen={isFullScreen}
+          />
         )}
         <Toaster />
       </ErrorBoundary>

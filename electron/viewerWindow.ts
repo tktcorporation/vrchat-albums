@@ -1,6 +1,7 @@
-import { type BrowserWindow, ipcMain, type Rectangle, screen } from 'electron';
+import { BrowserWindow, ipcMain, type Rectangle, screen } from 'electron';
 
 import { createAppWindow, revealWindow } from './appWindow';
+import { logger } from './lib/logger';
 import type { ViewerWindowState } from './lib/settingsFile';
 import { fitToWorkArea } from './lib/windowPlacement';
 
@@ -14,6 +15,8 @@ interface ViewerWindowDeps {
   readonly loadState: () => ViewerWindowState | undefined;
   readonly saveState: (state: ViewerWindowState) => void;
   readonly getMainWindow: () => BrowserWindow | null;
+  /** アプリの終了の手順が始まっていなければ実行する */
+  readonly whenRunning: (fn: () => void) => void;
 }
 
 const MIN_SIZE = { width: 560, height: 420 } as const;
@@ -26,6 +29,12 @@ const STAGE_COLOR = '#0e0e10';
 let deps: ViewerWindowDeps | null = null;
 let viewerWindow: BrowserWindow | null = null;
 let session: string | null = null;
+/** 最大化して使っているか。全画面や最小化の間も、その前の状態を覚えておく */
+let isMaximized = false;
+/** 閉じ始めてから閉じ終わるまでの間か。`reopen` は、その間に別の写真を頼まれたか */
+let closing: { reopen: boolean } | null = null;
+/** 起動してからゴミ箱へ移した写真。画面を読み込み直しても、`session` の中の消した写真を出さない */
+const removedPhotoIds: string[] = [];
 
 const initialBounds = (mainWindow: BrowserWindow | null): Rectangle => {
   const { workArea } = mainWindow
@@ -47,6 +56,7 @@ const createViewerWindow = ({
 }: ViewerWindowDeps): BrowserWindow => {
   const saved = loadState();
   const bounds = saved ?? initialBounds(getMainWindow());
+  isMaximized = saved?.maximized ?? false;
   const window = createAppWindow(
     {
       ...fitToWorkArea(
@@ -67,7 +77,7 @@ const createViewerWindow = ({
     // 既定のメニューの Ctrl+R（再読み込み）や Ctrl+0（ページの拡大率）が、写真の操作と重ならないようにする
     window.removeMenu();
   }
-  if (saved?.maximized) {
+  if (isMaximized) {
     window.once('show', () => {
       window.maximize();
     });
@@ -77,14 +87,74 @@ const createViewerWindow = ({
   };
   window.on('enter-full-screen', sendFullScreen);
   window.on('leave-full-screen', sendFullScreen);
+  window.on('maximize', () => {
+    isMaximized = true;
+  });
+  window.on('unmaximize', () => {
+    // 全画面に入るときにも届く環境がある
+    if (!window.isFullScreen()) {
+      isMaximized = false;
+    }
+  });
+  // モニターを外したり解像度を変えたりしたら、見える範囲へ寄せる
+  const keepVisible = () => {
+    if (!window.isDestroyed() && !window.isFullScreen() && !isMaximized) {
+      const current = window.getBounds();
+      window.setBounds(
+        fitToWorkArea(
+          current,
+          screen.getDisplayMatching(current).workArea,
+          MIN_SIZE,
+        ),
+      );
+    }
+  };
+  screen.on('display-metrics-changed', keepVisible);
   window.on('close', () => {
+    closing = { reopen: false };
     saveViewerWindowState();
   });
+  // 画面のプロセスが落ちると何も出せなくなるので、閉じて次に開けるようにする
+  window.webContents.on('render-process-gone', (_event, { reason }) => {
+    if (reason !== 'clean-exit' && !window.isDestroyed()) {
+      logger.error({ message: `Viewer window crashed: ${reason}` });
+      window.destroy();
+    }
+  });
   window.once('closed', () => {
+    screen.off('display-metrics-changed', keepVisible);
     viewerWindow = null;
-    session = null;
+    const shouldReopen = closing?.reopen ?? false;
+    closing = null;
+    if (shouldReopen) {
+      openViewerWindow();
+    } else {
+      session = null;
+    }
   });
   return window;
+};
+
+/** `session` の写真を見せる。終了の手順の間は開かない */
+const openViewerWindow = (): void => {
+  deps?.whenRunning(() => {
+    if (closing) {
+      closing.reopen = true;
+    } else if (viewerWindow) {
+      viewerWindow.webContents.send('viewer:session', session);
+      revealWindow(viewerWindow);
+    } else if (deps) {
+      viewerWindow = createViewerWindow(deps);
+    }
+  });
+};
+
+/** 写真をゴミ箱へ移したことを、開いているすべてのウィンドウに知らせる */
+export const announcePhotoRemoved = (photoId: string): void => {
+  removedPhotoIds.push(photoId);
+  for (const window of BrowserWindow.getAllWindows()) {
+    window.webContents.send('photos-removed', [photoId]);
+  }
 };
 
 /** 写真のウィンドウの位置と大きさを保存する。開いていなければ何もしない */
@@ -94,7 +164,7 @@ export const saveViewerWindowState = (): void => {
   }
   deps?.saveState({
     ...viewerWindow.getNormalBounds(),
-    maximized: viewerWindow.isMaximized(),
+    maximized: isMaximized,
   });
 };
 
@@ -113,17 +183,13 @@ export const registerViewerWindow = (viewerDeps: ViewerWindowDeps): void => {
       return;
     }
     session = next;
-    if (viewerWindow) {
-      viewerWindow.webContents.send('viewer:session', session);
-      revealWindow(viewerWindow);
-      return;
-    }
-    viewerWindow = createViewerWindow(viewerDeps);
+    openViewerWindow();
   });
 
   ipcMain.on('viewer:ready', (event) => {
     if (session !== null && event.sender === viewerWindow?.webContents) {
       event.sender.send('viewer:fullscreen', viewerWindow.isFullScreen());
+      event.sender.send('photos-removed', removedPhotoIds);
       event.sender.send('viewer:session', session);
     }
   });
@@ -132,12 +198,5 @@ export const registerViewerWindow = (viewerDeps: ViewerWindowDeps): void => {
     if (event.sender === viewerWindow?.webContents) {
       viewerWindow.setFullScreen(enabled === true);
     }
-  });
-
-  // 削除した写真を、もう一方のウィンドウの一覧からも消す
-  ipcMain.on('viewer:photo-removed', (_event, photoId: unknown) => {
-    viewerDeps
-      .getMainWindow()
-      ?.webContents.send('viewer:photo-removed', photoId);
   });
 };

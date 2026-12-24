@@ -111,12 +111,17 @@ export interface ElectronHostDeps {
   readonly reloadWindow: () => void;
   /** 規約への同意を受けて、同意を前提にする殻の機能を有効にする */
   readonly onTermsAccepted: () => void;
+  /** 写真を一覧から外したことを、開いているすべてのウィンドウに知らせる */
+  readonly photoRemoved: (photoId: string) => void;
 }
 
 export const createElectronHostShell = (deps: ElectronHostDeps): HostShell => ({
   openPath: (targetPath) => getShell().openPath(targetPath),
   // Windows のゴミ箱の API は `/` 区切りのパスを受け付けない
   trashItem: (targetPath) => getShell().trashItem(path.normalize(targetPath)),
+  photoRemoved: async (photoId) => {
+    deps.photoRemoved(photoId);
+  },
   openExternal: (url) => getShell().openExternal(url),
   showOpenDialog: async (properties) => {
     const result = await getDialog().showOpenDialog({

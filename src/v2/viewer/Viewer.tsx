@@ -17,7 +17,13 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import { cn } from '@/components/lib/utils';
 import {
@@ -29,7 +35,11 @@ import {
 } from '@/components/ui/context-menu';
 import { trpcReact } from '@/trpc';
 
-import { ToolbarButton, WindowButtons } from '../components/ToolbarButton';
+import {
+  maximizeOnDoubleClick,
+  ToolbarButton,
+  WindowButtons,
+} from '../components/ToolbarButton';
 import { useVisit } from '../components/Visit/useVisit';
 import { VisitMeta } from '../components/Visit/VisitMeta';
 import { WorldImage } from '../components/Visit/WorldImage';
@@ -42,13 +52,13 @@ import { Filmstrip } from './Filmstrip';
 import { InfoPanel } from './InfoPanel';
 import { PhotoStage } from './PhotoStage';
 import { isMac, shortcutLabel } from './platform';
-import type { ViewerSession } from './session';
+import type { ViewerPhoto, ViewerVisit } from './session';
 import { TrashDialog } from './TrashDialog';
 import { useIdle } from './useIdle';
 import {
+  actualScale,
   FIT_VIEW,
   type Frame,
-  toggleActualSize,
   type View,
   ZOOM_STEP,
   zoomBy,
@@ -59,55 +69,75 @@ import {
 /** スライドショーで 1 枚を見せる時間 */
 const SLIDE_MS = 4000;
 
-/**
- * ウィンドウが全画面か。OS の操作で終わることもあるので、main の知らせだけを正とする。
- * @param onExit 全画面が終わったときに呼ぶ
- */
-const useFullScreen = (onExit: () => void) => {
-  const [isFullScreen, setIsFullScreen] = useState(false);
-  const onExitRef = useRef(onExit);
-  onExitRef.current = onExit;
-  useEffect(
-    () =>
-      window.Main?.onViewerFullScreen((enabled) => {
-        setIsFullScreen(enabled);
-        if (!enabled) {
-          onExitRef.current();
-        }
-      }),
-    [],
-  );
-  const setFullScreen = useCallback((enabled: boolean) => {
-    window.Main?.setViewerFullScreen(enabled);
-  }, []);
-  return [isFullScreen, setFullScreen] as const;
+const setFullScreen = (enabled: boolean) => {
+  window.Main?.setViewerFullScreen(enabled);
 };
 
-/** 写真のウィンドウの中身。別の写真を開くたびに、`session` ごと作り直す。 */
-export const Viewer = ({ session }: { session: ViewerSession }) => {
+/** 押しても入力の対象を移さない。写真を送るキーや Space が、押したボタンに取られないようにする。 */
+const keepFocus = (event: React.MouseEvent) => event.preventDefault();
+
+/** 押し続けている間も繰り返すキー */
+const REPEATABLE_KEYS = new Set([
+  'ArrowLeft',
+  'ArrowRight',
+  '+',
+  '=',
+  ';',
+  '-',
+]);
+
+/** 文字のキー。英字以外の配列や変換中は、キーの位置で見分ける。 */
+const letterOf = ({ key, code }: KeyboardEvent): string | undefined =>
+  /^[a-z]$/i.test(key)
+    ? key.toLowerCase()
+    : /^Key([A-Z])$/.exec(code)?.[1].toLowerCase();
+
+/**
+ * 見ている写真。並びから写真が消えても、見ていた写真があればそのまま、消えたら次の写真へ移る。
+ */
+const useCurrentPhoto = (photos: readonly ViewerPhoto[], startId: string) => {
+  const [current, setCurrent] = useState(() => ({ id: startId, index: 0 }));
+  let index = current.index;
+  if (photos[index]?.id !== current.id) {
+    const found = photos.findIndex(({ id }) => id === current.id);
+    index = found === -1 ? Math.min(index, photos.length - 1) : found;
+    setCurrent({ id: photos[index].id, index });
+  }
+  const select = useCallback(
+    (next: number) => setCurrent({ id: photos[next].id, index: next }),
+    [photos],
+  );
+  return [index, select] as const;
+};
+
+/** 写真のウィンドウの中身。一覧で別の写真を押すたびに作り直す。 */
+export const Viewer = ({
+  photos,
+  visits,
+  startId,
+  isFullScreen,
+}: {
+  /** 1 枚以上 */
+  photos: readonly ViewerPhoto[];
+  visits: readonly ViewerVisit[];
+  startId: string;
+  isFullScreen: boolean;
+}) => {
   const { t } = useI18n();
   const { toast } = useToast();
   const { filmstrip, info, toggleFilmstrip, toggleInfo } = useViewerPanels();
-  const [photos, setPhotos] = useState(session.photos);
-  const [index, setIndex] = useState(() =>
-    Math.max(
-      0,
-      session.photos.findIndex(({ id }) => id === session.startId),
-    ),
-  );
+  const [index, goTo] = useCurrentPhoto(photos, startId);
   const [view, setView] = useState<View>(FIT_VIEW);
   const [frame, setFrame] = useState<Frame | null>(null);
   /** 回した角度。ファイルは変えず、このウィンドウを開いている間だけ覚える */
   const [rotations, setRotations] = useState<Record<string, number>>({});
   const [isPlaying, setIsPlaying] = useState(false);
   const [isConfirmingTrash, setIsConfirmingTrash] = useState(false);
-  const [isFullScreen, setFullScreen] = useFullScreen(() =>
-    setIsPlaying(false),
-  );
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const isIdle = useIdle(isFullScreen);
 
   const photo = photos[index];
-  const visit = session.visits[photo.visit];
+  const visit = visits[photo.visit];
   const visitDetails = useVisit(visit);
   const rotation = rotations[photo.id] ?? 0;
   const hasPrevious = index > 0;
@@ -123,10 +153,7 @@ export const Viewer = ({ session }: { session: ViewerSession }) => {
     onError: showError,
   });
 
-  const goTo = useCallback((next: number) => {
-    setIndex(next);
-    setView(FIT_VIEW);
-  }, []);
+  useLayoutEffect(() => setView(FIT_VIEW), [photo.id]);
   const zoom = (change: (current: View, frame: Frame) => View) => {
     if (frame) {
       setView((current) => change(current, frame));
@@ -134,6 +161,7 @@ export const Viewer = ({ session }: { session: ViewerSession }) => {
   };
   const zoomIn = () => zoom((v, f) => zoomBy(v, ZOOM_STEP, f));
   const zoomOut = () => zoom((v, f) => zoomBy(v, 1 / ZOOM_STEP, f));
+  const zoomToActual = () => zoom((v, f) => zoomTo(v, actualScale(f), f));
   const rotateBy = (degrees: 90 | -90) => {
     setRotations((current) => ({
       ...current,
@@ -150,52 +178,48 @@ export const Viewer = ({ session }: { session: ViewerSession }) => {
     setIsPlaying(false);
     setFullScreen(false);
   };
+  // 全画面を OS の操作で終えたときも、スライドショーを止める。
+  useEffect(() => {
+    if (!isFullScreen) {
+      setIsPlaying(false);
+    }
+  }, [isFullScreen]);
+  const isInterrupted = isConfirmingTrash || isMenuOpen;
   // 最後まで見せたら最初に戻る。
   useEffect(() => {
-    if (!isPlaying || photos.length < 2 || isConfirmingTrash) {
+    if (!isPlaying || photos.length < 2 || isInterrupted) {
       return;
     }
     const timer = setTimeout(() => goTo((index + 1) % photos.length), SLIDE_MS);
     return () => clearTimeout(timer);
-  }, [isPlaying, index, photos.length, isConfirmingTrash, goTo]);
+  }, [isPlaying, index, photos.length, isInterrupted, goTo]);
 
   const moveToTrash = () => {
     setIsConfirmingTrash(false);
-    trash.mutate(photo.path, {
-      onSuccess: () => {
-        window.Main?.notifyPhotoRemoved(photo.id);
-        const rest = photos.filter(({ id }) => id !== photo.id);
-        if (rest.length === 0) {
-          window.Main?.Close();
-          return;
-        }
-        setPhotos(rest);
-        // 待っている間に写真を送っていれば、いま見ている写真のままにする。
-        setIndex((current) => {
-          const shown = rest.findIndex(({ id }) => id === photos[current].id);
-          return shown === -1 ? Math.min(current, rest.length - 1) : shown;
-        });
-        setView(FIT_VIEW);
-      },
-    });
+    // 消し終えると main が全ウィンドウに知らせ、`photos` から外れる。
+    trash.mutate({ id: photo.id, photoPath: photo.path });
   };
 
   /** キー 1 つに対する操作。割り当てが無ければ undefined */
   const actionOf = (event: KeyboardEvent): (() => void) | undefined => {
     const mod = isMac ? event.metaKey : event.ctrlKey;
-    // キーの配列や変換の状態で変わらないように、文字のキーは位置で見分ける。
+    const letter = letterOf(event);
     if (mod) {
-      switch (event.code) {
-        case 'KeyC':
-          return actions.copy;
-        case 'KeyR':
+      if (isMac && event.key === 'Backspace') {
+        return () => setIsConfirmingTrash(true);
+      }
+      switch (letter) {
+        case 'c':
+          // 情報の文字を選んでいるときは、その文字のコピーに任せる。
+          return window.getSelection()?.isCollapsed === false
+            ? undefined
+            : actions.copy;
+        case 'r':
           return () => rotateBy(event.shiftKey ? -90 : 90);
-        case 'KeyF':
+        case 'f':
           return isMac && event.ctrlKey
             ? () => setFullScreen(!isFullScreen)
             : undefined;
-        case 'Backspace':
-          return isMac ? () => setIsConfirmingTrash(true) : undefined;
       }
     }
     if (event.altKey && event.key === 'Enter') {
@@ -214,7 +238,7 @@ export const Viewer = ({ session }: { session: ViewerSession }) => {
       case '0':
         return () => setView(FIT_VIEW);
       case '1':
-        return () => zoom((v, f) => zoomTo(v, 1 / f.pixelRatio, f));
+        return zoomToActual;
     }
     if (mod) {
       return undefined;
@@ -245,10 +269,10 @@ export const Viewer = ({ session }: { session: ViewerSession }) => {
           }
         };
     }
-    switch (event.code) {
-      case 'KeyF':
+    switch (letter) {
+      case 'f':
         return toggleFilmstrip;
-      case 'KeyI':
+      case 'i':
         return toggleInfo;
     }
     return undefined;
@@ -269,7 +293,9 @@ export const Viewer = ({ session }: { session: ViewerSession }) => {
       const action = actionOfRef.current(event);
       if (action) {
         event.preventDefault();
-        action();
+        if (!event.repeat || REPEATABLE_KEYS.has(event.key)) {
+          action();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -300,7 +326,8 @@ export const Viewer = ({ session }: { session: ViewerSession }) => {
       <header
         data-viewer-bar=""
         className={cn(bar, 'window-drag top-0 h-13 pr-2 pl-3.5')}
-        onDoubleClick={() => !isFullScreen && window.Main?.Maximize()}
+        onMouseDown={keepFocus}
+        onDoubleClick={isFullScreen ? undefined : maximizeOnDoubleClick}
       >
         <WorldImage
           worldId={visit.worldInfo?.worldId ?? null}
@@ -369,7 +396,7 @@ export const Viewer = ({ session }: { session: ViewerSession }) => {
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <ContextMenu>
+        <ContextMenu onOpenChange={setIsMenuOpen}>
           <ContextMenuTrigger asChild>
             <div className="group/stage relative min-w-0 flex-1">
               <PhotoStage
@@ -419,6 +446,7 @@ export const Viewer = ({ session }: { session: ViewerSession }) => {
         {info && !isPlaying && (
           <InfoPanel
             photo={photo}
+            size={frame?.photo ?? photo}
             visit={visit}
             onShowInFolder={actions.showInFolder}
             // 全画面では上下の操作が重なるので、その分だけ内側に置く。
@@ -430,6 +458,7 @@ export const Viewer = ({ session }: { session: ViewerSession }) => {
       <footer
         data-viewer-bar=""
         className={cn(bar, 'bottom-0 flex-col items-stretch')}
+        onMouseDown={keepFocus}
       >
         <div className="flex h-11 items-center gap-0.5 px-2">
           <ToolbarButton
@@ -465,7 +494,7 @@ export const Viewer = ({ session }: { session: ViewerSession }) => {
             title={`${t('viewer.actualSize')} (1)`}
             aria-label={t('viewer.actualSize')}
             className="h-tool w-13 rounded-full text-xs text-muted-foreground tabular-nums hover:bg-foreground/6 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-            onClick={() => zoom((v, f) => toggleActualSize(v, f))}
+            onClick={zoomToActual}
           >
             {frame ? `${zoomPercent(view, frame)}%` : ''}
           </button>
@@ -528,6 +557,7 @@ const StepButton = ({
     type="button"
     aria-label={label}
     title={label}
+    onMouseDown={keepFocus}
     onClick={onClick}
     className={cn(
       'absolute top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-black/40 text-white opacity-0 backdrop-blur-md hover:bg-black/60 transition-opacity duration-150 group-hover/stage:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-white motion-reduce:transition-none [&>svg]:size-6',

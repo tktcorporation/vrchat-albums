@@ -89,7 +89,6 @@ export const PhotoTile = memo(
           <div
             ref={tileRef}
             data-testid="photo-tile"
-            data-photo-id={photo.id}
             className={cn(
               'group/tile relative shrink-0 overflow-hidden rounded-media bg-muted transition-opacity duration-200 motion-reduce:transition-none',
               dimmed && 'opacity-25',

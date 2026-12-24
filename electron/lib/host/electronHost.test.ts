@@ -86,6 +86,7 @@ describe('createElectronHostShell', () => {
     const shell = createElectronHostShell({
       reloadWindow,
       onTermsAccepted,
+      photoRemoved: vi.fn(),
     });
 
     await shell.reloadWindow();

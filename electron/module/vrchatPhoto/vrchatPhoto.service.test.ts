@@ -242,6 +242,10 @@ describe('createVRChatPhotoPathIndex', () => {
 
     // DB model モック
     vi.mocked(model.createOrUpdateListVRChatPhotoPath).mockResolvedValue([]);
+    // 前回のスキャンより古いファイルは、取り込み済みとして扱う
+    vi.mocked(model.filterIndexedPhotoPaths).mockImplementation(
+      async (paths) => new Set(paths),
+    );
   });
 
   afterEach(() => {
@@ -326,7 +330,7 @@ describe('createVRChatPhotoPathIndex', () => {
       expect(statCalls).toContain(extraFilePath);
     });
 
-    it('mtimeが前回スキャン以前のファイルはスキップする', async () => {
+    it('mtimeが前回スキャン以前の、取り込み済みのファイルはスキップする', async () => {
       // 2024-02フォルダは変更あり（ダイジェスト不一致）だがmtimeは古い
       savedScanStates = {
         [yearMonthFolder2024_02]: {
@@ -1162,7 +1166,8 @@ describe('createVRChatPhotoPathIndex', () => {
       expect(result.worldJoinPhotoPaths).toContain(wrldPngPath);
     });
 
-    it('走査済みのフォルダへ古い mtime のままコピーされたファイルも返す', async () => {
+    it('走査済みのフォルダへ古い mtime のまま入ったファイルも、登録して返す', async () => {
+      vi.mocked(model.filterIndexedPhotoPaths).mockResolvedValue(new Set());
       savedScanStates = {
         [yearMonthFolder2024_01]: {
           // コピー前のファイル一覧のダイジェスト
@@ -1189,12 +1194,11 @@ describe('createVRChatPhotoPathIndex', () => {
 
       const result = await service.createVRChatPhotoPathIndex(true);
 
-      // mtime が前回スキャンより古いので登録対象からは外れる
       const savedPaths = vi
         .mocked(model.createOrUpdateListVRChatPhotoPath)
         .mock.calls.flatMap((call) => call[0])
         .map((d) => d.photoPath);
-      expect(savedPaths).not.toContain(wrldPngPath);
+      expect(savedPaths).toContain(wrldPngPath);
       expect(result.worldJoinPhotoPaths).toContain(wrldPngPath);
     });
 

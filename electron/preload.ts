@@ -9,11 +9,7 @@ import { exposeTrpcBridge } from './lib/trpcTransport/preload';
 
 exposeTrpcBridge();
 
-/**
- * ウィンドウの操作と、ドロップされたファイルの場所を調べるための API。
- * レンダラに任意の IPC 送受信を許さないよう、送信先チャンネルを固定した関数だけを公開する。
- * 受け手は electron/appWindow.ts（ウィンドウのボタン）と electron/viewerWindow.ts（写真のウィンドウ）。
- */
+/** 決まったチャンネルの知らせだけを受け取る関数を作る。返す関数は、受け取りをやめるときに呼ぶ */
 const listen =
   <T>(channel: string) =>
   (listener: (value: T) => void): (() => void) => {
@@ -24,6 +20,11 @@ const listen =
     };
   };
 
+/**
+ * ウィンドウの操作と、ドロップされたファイルの場所を調べるための API。
+ * レンダラに任意の IPC 送受信を許さないよう、送信先チャンネルを固定した関数だけを公開する。
+ * 受け手は electron/appWindow.ts（ウィンドウのボタン）と electron/viewerWindow.ts（写真のウィンドウ）。
+ */
 const mainBridge = {
   Minimize: () => {
     ipcRenderer.send('minimize');
@@ -48,10 +49,8 @@ const mainBridge = {
     ipcRenderer.send('viewer:set-fullscreen', enabled);
   },
   onViewerFullScreen: listen<boolean>('viewer:fullscreen'),
-  notifyPhotoRemoved: (photoId: string) => {
-    ipcRenderer.send('viewer:photo-removed', photoId);
-  },
-  onPhotoRemoved: listen<string>('viewer:photo-removed'),
+  /** ゴミ箱へ移した写真の ID。どのウィンドウで消しても、すべてのウィンドウに届く */
+  onPhotosRemoved: listen<string[]>('photos-removed'),
 };
 contextBridge.exposeInMainWorld('Main', mainBridge);
 
