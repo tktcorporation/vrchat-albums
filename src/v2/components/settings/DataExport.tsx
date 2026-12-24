@@ -175,7 +175,6 @@ const DataExport = memo(() => {
             type="button"
             variant="secondary"
             size="icon"
-            className="rounded-control"
             aria-label={t('settings.paths.browse')}
             title={t('settings.paths.browse')}
             onClick={() => void selectOutputDir()}

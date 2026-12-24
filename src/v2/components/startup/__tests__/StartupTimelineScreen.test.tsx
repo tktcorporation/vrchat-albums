@@ -360,6 +360,18 @@ describe('StartupTimelineScreen', () => {
       expect(screen.queryByTestId('progress-sheen')).toBeNull();
     });
 
+    it('完了したら数え上げを待たずに 100% を出す', () => {
+      const { rerender } = render(<StartupTimelineScreen {...baseProps} />);
+      rerender(
+        <StartupTimelineScreen
+          {...baseProps}
+          runStage="completed"
+          overallProgress={100}
+        />,
+      );
+      expect(screen.getByTestId('progress-bar').style.width).toBe('100%');
+    });
+
     it('進捗が 1.5 秒動かなければ残り部分に待ちの帯を出し、進んだら消す', () => {
       const { rerender } = render(<StartupTimelineScreen {...baseProps} />);
       advance(1400);

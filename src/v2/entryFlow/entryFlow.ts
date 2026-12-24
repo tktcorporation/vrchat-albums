@@ -149,3 +149,12 @@ export const hasConsented = (state: EntryState): boolean =>
       () => true,
     )
     .exhaustive();
+
+/**
+ * 通知で届いたエラーを、画面の側がもう伝えているか。
+ * フォルダが見つからない失敗は、ギャラリーを出すまでは初期設定の画面がその欄に出す。
+ */
+export const isShownByEntryScreen = (
+  phase: EntryState['phase'],
+  category: string | undefined,
+): boolean => phase !== 'ready' && category === ERROR_CATEGORIES.SETUP_REQUIRED;

@@ -39,6 +39,7 @@ const ja: Translations = {
       openInPhotoApp: '標準の写真アプリで開く',
       openInViewer: 'ビューアで開く',
       showInExplorer: 'フォルダで表示',
+      worldInfo: 'ワールド情報',
     },
     share: '共有',
     copy: 'コピー',
@@ -98,11 +99,6 @@ const ja: Translations = {
       startup: '起動と更新',
       data: 'データ',
       about: 'このアプリ',
-    },
-    layout: {
-      title: '一覧の並べ方',
-      split: '左右に分ける',
-      band: '帯に載せる',
     },
     photoOpen: {
       title: '写真を押したとき',
