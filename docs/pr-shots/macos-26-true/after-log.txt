@@ -1,0 +1,6 @@
+reduced false
+25.6.0 glass  <html lang="jp" data-glass="" class="dark"><head>
+    <meta charset="UTF-8">
+   
+{"2d_canvas":"enabled","direct_rendering_display_compositor":"disabled_off_ok","gpu_compositing":"enabled","multiple_raster_threads":"disabled_off","opengl":"enabled_on","rasterization":"enabled","raw_draw":"disabled_off_ok","skia_graphite":"enabled_on","trees_in_viz":"disabled_off","video_decode":"enabled","video_encode":"enabled","webgl":"enabled","webgpu":"enabled","webnn":"disabled_off"}
+after viewer-black {"max":false,"full":false,"b":{"x":80,"y":70,"width":860,"height":600},"n":{"x":80,"y":70,"width":860,"height":600}}
