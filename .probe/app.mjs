@@ -263,87 +263,42 @@ const scroll = () =>
       }),
   );
 
-const click = async (sel) => {
-  await page.locator(sel).first().click();
-  await wait(1500);
-};
-if (tag === 'after') {
-  for (const t of ['dark', 'light']) {
-    await theme(t);
-    for (const bn of ['photo', 'color', 'black', 'white']) {
-      await back(backs[bn]);
-      await js(t, '', false);
-      await wait(700);
-      shot(`${t}-${bn}-b`);
-      await js(t, '', 'A');
-      await wait(700);
-      shot(`${t}-${bn}-a`);
-    }
-    await back(backs.photo);
-    await js(t, '', false);
-    await page.evaluate(() => {
-      document.querySelector('[data-testid="gallery-scroll"]').scrollTop = 330;
-    });
-    await wait(1200);
-    shot(`${t}-scrolled`);
-    await click('[aria-label="設定"], [aria-label="Settings"]');
-    shot(`${t}-settings`);
-    await page.keyboard.press('Escape');
-    await wait(500);
-    await page
-      .locator('[data-testid="gallery-scroll"] button')
-      .nth(1)
-      .click({ timeout: 3000 })
-      .catch((e) => console.log(e.message));
-    await wait(1200);
-    shot(`${t}-visit`);
-    await page.keyboard.press('Escape');
-  }
-  await page.evaluate(() => localStorage.setItem('theme', 'light'));
-  await inMain(({ nativeTheme }) => {
-    nativeTheme.themeSource = 'system';
-  });
-  execFileSync('osascript', [
-    '-e',
-    'tell application "System Events" to tell appearance preferences to set dark mode to true',
-  ]);
-  await page.reload();
-  await wait(5000);
-  shot('light-on-dark-os');
-  console.log(
-    await page.evaluate(() =>
-      [
-        document.documentElement.className,
-        matchMedia('(prefers-color-scheme: dark)').matches,
-        getComputedStyle(document.body).backgroundColor,
-      ].join(' '),
-    ),
-  );
-  await theme('dark');
-  await back(backs.photo);
-  await page
-    .locator('[data-testid="gallery-scroll"] img')
-    .nth(1)
-    .click({ timeout: 3000 })
-    .catch((e) => console.log(e.message));
-  await wait(3500);
-  shot('viewer');
-  await inMain(({ BrowserWindow }) => {
-    for (const w of BrowserWindow.getAllWindows())
-      if (w.webContents.getURL().includes('#viewer')) w.close();
-  });
-}
 await theme('dark');
 await back(backs.photo);
-await wait(1500);
-shot('measured');
-for (let round = 0; round < 7; round++) {
-  const p = cpu();
-  await scroll();
-  const q = cpu();
-  console.log(tag, (q.ws - p.ws).toFixed(2), (q.app - p.app).toFixed(2));
-  await wait(500);
+await wait(2500);
+console.log(typeof js, typeof cpu, typeof scroll);
+if (tag === 'opaque') {
+  await inMain(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows().toSorted((p, q) => p.id - q.id)[0];
+    w.setVibrancy(null);
+    w.setBackgroundColor('#141415');
+  });
 }
+const both = async (name) => {
+  shot(`${name}-os`);
+  await page.screenshot({ path: path.join(out, `${name}-page.png`) });
+};
+const run = async (k) => {
+  const button = page.locator('[aria-label="設定"], [aria-label="Settings"]');
+  await button.first().click();
+  for (const ms of [300, 1200, 2500]) {
+    await wait(ms);
+    shot(`${k}-open-${ms}`);
+  }
+  await both(`${k}-open`);
+  await page.keyboard.press('Escape');
+  for (const ms of [300, 1200, 2500]) {
+    await wait(ms);
+    shot(`${k}-closed-${ms}`);
+  }
+  await both(`${k}-closed`);
+  await page.mouse.move(300, 300);
+  await wait(500);
+  await page.mouse.move(500, 400);
+  await wait(800);
+  shot(`${k}-moved`);
+};
+await run(tag);
 await app.close().catch(() => {});
 server.close();
 process.exit(0);
