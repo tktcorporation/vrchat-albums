@@ -140,7 +140,7 @@ const yearMonthOf = (logLine: string): string => {
  *
  * 読めないファイルがあっても、そのファイルの行を除いて続ける。ここで止めると、分けて書かれた古いファイルが
  * 1 つ壊れただけで新しいログを保存できなくなり、VRChat が元のログを消した時点で失う。続けた場合に起きるのは
- * 同じ行の重複で、DB へは 1 件しか入らない
+ * 同じ行の重複で、後から取り除ける
  */
 const readStoredLines = async (yearMonth: string): Promise<Set<string>> => {
   const storedLines = new Set<string>();
