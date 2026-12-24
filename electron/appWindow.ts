@@ -14,11 +14,10 @@ import {
   checkExternalUrl,
   decideNavigation,
 } from './lib/externalUrl';
-import { GLASS_ARGUMENT } from './lib/glassArgument';
 import { logger } from './lib/logger';
 import {
   followTheme,
-  isGlass,
+  frameArguments,
   surfaceOptions,
   type WindowSurface,
 } from './windowSurface';
@@ -169,8 +168,7 @@ export const createAppWindow = (
       contextIsolation: true,
       sandbox: true,
       webSecurity: true,
-      // 画面が最初の描画から地を透かせるよう、preload を通して知らせる
-      additionalArguments: isGlass(surface) ? [GLASS_ARGUMENT] : [],
+      additionalArguments: frameArguments(surface),
     },
   });
 

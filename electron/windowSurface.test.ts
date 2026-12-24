@@ -19,8 +19,10 @@ const { nativeTheme, ipcMain } = await vi.hoisted(async () => {
 const systemPreferences = vi.hoisted(() => ({ registerDefaults: vi.fn() }));
 vi.mock('electron', () => ({ nativeTheme, ipcMain, systemPreferences }));
 
+import { GLASS_ARGUMENT, SQUARE_ARGUMENT } from './lib/windowFrameArguments';
 import {
   followTheme,
+  frameArguments,
   registerThemeSource,
   roundWindowCorners,
   surfaceColor,
@@ -126,21 +128,55 @@ describe('ウィンドウの面と縁', () => {
   });
 });
 
-describe('macOS のガラスの地', () => {
+/** 動かしている OS を差し替える。版は Windows だけが見る */
+const runOn = (platform: 'darwin' | 'win32' | 'linux', version = '') => {
+  vi.stubGlobal('process', {
+    ...process,
+    platform,
+    getSystemVersion: () => version,
+  });
+};
+const WINDOWS_10 = '10.0.19045';
+const WINDOWS_11_21H2 = '10.0.22000';
+const WINDOWS_11 = '10.0.26100';
+
+describe('ガラスの地', () => {
   beforeEach(() => {
-    vi.stubGlobal('process', { ...process, platform: 'darwin' });
+    runOn('darwin');
   });
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it('一覧だけを、作るときから透かす', () => {
+  it('OS がぼかせるときに一覧だけを、作るときから透かす', () => {
     expect(surfaceOptions('page')).toEqual({ vibrancy: 'hud' });
     expect(surfaceOptions('stage')).toEqual({ backgroundColor: '#0e0e10' });
-    vi.stubGlobal('process', { ...process, platform: 'win32' });
+    runOn('win32', WINDOWS_11);
+    expect(surfaceOptions('page')).toEqual({ backgroundMaterial: 'acrylic' });
+    expect(surfaceOptions('stage')).toEqual({ backgroundColor: '#0e0e10' });
+  });
+
+  it.each([
+    { name: 'Windows 10', platform: 'win32', version: WINDOWS_10 },
+    { name: 'Windows 11 21H2', platform: 'win32', version: WINDOWS_11_21H2 },
+    { name: 'Linux', platform: 'linux', version: '6.8.0' },
+  ] as const)('$name では不透明にする', ({ platform, version }) => {
+    runOn(platform, version);
     expect(surfaceOptions('page')).toEqual({
       backgroundColor: surfaceColor('page'),
     });
+  });
+
+  it('透ける地と四角い角を、画面へ伝える', () => {
+    expect(frameArguments('page')).toEqual([GLASS_ARGUMENT]);
+    expect(frameArguments('stage')).toEqual([]);
+    runOn('win32', WINDOWS_11);
+    expect(frameArguments('page')).toEqual([GLASS_ARGUMENT]);
+    runOn('win32', WINDOWS_11_21H2);
+    expect(frameArguments('page')).toEqual([]);
+    runOn('win32', WINDOWS_10);
+    expect(frameArguments('page')).toEqual([SQUARE_ARGUMENT]);
+    expect(frameArguments('stage')).toEqual([SQUARE_ARGUMENT]);
   });
 
   const light = ['html[data-glass]', ':root'];
@@ -182,13 +218,24 @@ describe('macOS のガラスの地', () => {
     },
   );
 
+  it.each(['background', 'stage'])(
+    '黒い背景でも、Windows 10 の暗い窓（%s）の縁が 3:1 を満たす',
+    (surface) => {
+      const [alpha] = cssNumbers('square-rim', String.raw`0 0% 100% / (\d+)%`, [
+        '.dark',
+      ]);
+      const line = over('#ffffff', alpha / 100, cssColor(surface, ['.dark']));
+      expect(contrast(line, '#000000')).toBeGreaterThanOrEqual(3);
+    },
+  );
+
   it('角の丸みは、利用者の指定を上書きしない既定値として渡す', () => {
     roundWindowCorners();
     expect(systemPreferences.registerDefaults).toHaveBeenCalledWith({
       NSConvolutionOverride1: 26,
     });
     systemPreferences.registerDefaults.mockClear();
-    vi.stubGlobal('process', { ...process, platform: 'win32' });
+    runOn('win32', WINDOWS_11);
     roundWindowCorners();
     expect(systemPreferences.registerDefaults).not.toHaveBeenCalled();
   });
@@ -207,7 +254,7 @@ describe('テーマに合わせた塗り直し', () => {
   };
 
   beforeEach(() => {
-    vi.stubGlobal('process', { ...process, platform: 'win32' });
+    runOn('win32', WINDOWS_10);
     nativeTheme.shouldUseDarkColors = false;
     nativeTheme.inForcedColorsMode = false;
   });
@@ -234,9 +281,15 @@ describe('テーマに合わせた塗り直し', () => {
     expect(window.setAccentColor).toHaveBeenLastCalledWith(null);
   });
 
-  it('明るいテーマでも、アプリ全体の外観は明るい側に固定しない', () => {
+  it('選んだテーマを、アプリ全体の外観にも使う', () => {
     chooseTheme('dark');
     expect(nativeTheme.themeSource).toBe('dark');
+    chooseTheme('light');
+    expect(nativeTheme.themeSource).toBe('light');
+  });
+
+  it('macOS では、明るいテーマでもアプリ全体の外観を明るい側に固定しない', () => {
+    runOn('darwin');
     chooseTheme('light');
     expect(nativeTheme.themeSource).toBe('system');
   });
@@ -248,15 +301,16 @@ describe('テーマに合わせた塗り直し', () => {
   });
 
   it('縁の色を選べない OS では、縁に触らない', () => {
-    vi.stubGlobal('process', { ...process, platform: 'darwin' });
+    runOn('darwin');
     expect(openWindow('stage').setAccentColor).not.toHaveBeenCalled();
   });
 
-  it('透かす地には、不透明な色を塗らない', () => {
-    vi.stubGlobal('process', { ...process, platform: 'darwin' });
+  it('透かす地には不透明な色を塗らず、縁の色だけを選ぶ', () => {
+    runOn('win32', WINDOWS_11);
+    nativeTheme.shouldUseDarkColors = true;
     const window = openWindow('page');
-    nativeTheme.emit('updated');
     expect(window.setBackgroundColor).not.toHaveBeenCalled();
+    expect(window.setAccentColor).toHaveBeenLastCalledWith('#5a5a62');
   });
 
   it('閉じたウィンドウは塗らない', () => {

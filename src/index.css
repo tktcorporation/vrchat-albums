@@ -95,6 +95,7 @@
     --edge: 240 6% 10% / 7%;
     --rim: 0 0% 100% / 80%;
     --side-rim: 0 0% 100% / 50%;
+    --square-rim: var(--edge);
     --sheen: 0 0% 100% / 0%;
     --scrim: 240 6% 10% / 32%;
 
@@ -131,6 +132,7 @@
     --edge: 0 0% 100% / 9%;
     --rim: 0 0% 100% / 34%;
     --side-rim: 0 0% 100% / 26%;
+    --square-rim: 0 0% 100% / 34%;
     --sheen: 0 0% 100% / 7%;
     --scrim: 240 6% 3% / 62%;
     --primary: 32 95% 56%;
@@ -338,6 +340,11 @@ body::after {
     linear-gradient(var(--glow)) left / var(--line) 100% no-repeat,
     linear-gradient(var(--glow)) right / var(--line) 100% no-repeat,
     linear-gradient(to right, var(--glow)) bottom / 100% var(--line) no-repeat;
+}
+/* Windows 10 は、縁の色を選べず、角も四角い。黒い背景で沈む OS の縁のすぐ内側に、線を一周させる。 */
+html[data-square] body::after {
+  background: none;
+  border: 1px solid hsl(var(--square-rim));
 }
 @media (forced-colors: active) {
   .window-rim::after,

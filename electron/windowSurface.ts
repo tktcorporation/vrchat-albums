@@ -8,6 +8,8 @@ import {
 import { match } from 'ts-pattern';
 import { z } from 'zod';
 
+import { GLASS_ARGUMENT, SQUARE_ARGUMENT } from './lib/windowFrameArguments';
+
 /**
  * ウィンドウの面の色と、OS が描く縁の色。
  *
@@ -53,8 +55,12 @@ export const surfaceColor = (surface: WindowSurface): string => {
 export const surfaceEdge = (surface: WindowSurface): string | null =>
   isDark(surface) && !nativeTheme.inForcedColorsMode ? DARK_EDGE : null;
 
-/** ウィンドウの後ろをぼかす素材を選べる、最初の Windows 11（22H2）のビルド番号 */
-const BACKDROP_BUILD = 22_621;
+/** Windows のビルド番号。11 からは、OS が角を丸め、縁の色を選べる */
+const WINDOWS_11 = 22_000;
+/** ウィンドウの後ろをぼかす素材を選べる、最初の Windows 11（22H2） */
+const WINDOWS_11_22H2 = 22_621;
+const windowsBuild = (): number =>
+  Number(process.getSystemVersion().split('.')[2]);
 
 /**
  * 一覧の地に、ウィンドウの後ろをぼかして透かすか。
@@ -62,14 +68,11 @@ const BACKDROP_BUILD = 22_621;
  * ぼかすのは OS で、画面は薄い色だけを重ねる（`src/index.css` の `--glass-tint`）。
  * ほかのウィンドウに切り替えると、OS が不透明な面に替える。
  */
-export const isGlass = (surface: WindowSurface): boolean =>
+const isGlass = (surface: WindowSurface): boolean =>
   surface === 'page' &&
   match(process.platform)
     .with('darwin', () => true)
-    .with(
-      'win32',
-      () => Number(process.getSystemVersion().split('.')[2]) >= BACKDROP_BUILD,
-    )
+    .with('win32', () => windowsBuild() >= WINDOWS_11_22H2)
     .otherwise(() => false);
 
 /**
@@ -87,6 +90,14 @@ export const surfaceOptions = (
     ? { vibrancy: 'hud' }
     : { backgroundMaterial: 'acrylic' };
 };
+
+/** ウィンドウの描き方のうち、画面が最初の描画から合わせるもの。preload が受け取る */
+export const frameArguments = (surface: WindowSurface): string[] => [
+  ...(isGlass(surface) ? [GLASS_ARGUMENT] : []),
+  ...(process.platform === 'win32' && windowsBuild() < WINDOWS_11
+    ? [SQUARE_ARGUMENT]
+    : []),
+];
 
 /**
  * macOS のウィンドウの角の丸み（pt）。操作バーを持つ Finder などと同じにする。

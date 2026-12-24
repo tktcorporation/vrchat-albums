@@ -165,6 +165,10 @@ const ps = (body) =>
   });
 const shot = (name) => {
   const f = path.join(out, `${name}.png`);
+  if (process.platform === 'darwin') {
+    execFileSync('screencapture', ['-x', f]);
+    return;
+  }
   ps(
     `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; $g=[System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); $i.Save('${f}')`,
   );
@@ -174,11 +178,11 @@ const winKey = (vk) =>
   ps(
     `${U} [W.U]::keybd_event(0x5B,0,1,$z); [W.U]::keybd_event(${vk},0,1,$z); [W.U]::keybd_event(${vk},0,3,$z); [W.U]::keybd_event(0x5B,0,3,$z)`,
   );
-const dbl = (x, y) =>
+export const dbl = (x, y) =>
   ps(
     `${U} [W.U]::SetCursorPos(${x},${y}); Start-Sleep -m 200; 1..2 | %{ [W.U]::mouse_event(2,0,0,0,$z); [W.U]::mouse_event(4,0,0,0,$z); Start-Sleep -m 60 }`,
   );
-const drag = (x0, y0, x1, y1) =>
+export const drag = (x0, y0, x1, y1) =>
   ps(
     `${U} [W.U]::SetCursorPos(${x0},${y0}); Start-Sleep -m 300; [W.U]::mouse_event(2,0,0,0,$z); foreach($i in 0..20){ [W.U]::SetCursorPos([int](${x0}+(${x1}-${x0})*$i/20),[int](${y0}+(${y1}-${y0})*$i/20)); Start-Sleep -m 25 }; Start-Sleep -m 400; [W.U]::mouse_event(4,0,0,0,$z)`,
   );
@@ -340,31 +344,22 @@ for (const t of ['dark', 'light']) {
     await top(0);
     await wait(5000);
     shot(`${tag}-${t}-${bn}`);
-    if (tag === 'after' && t === 'dark' && bn === 'photo') {
-      for (const m of ['mica', 'tabbed']) {
-        await main((w, x) => w.setBackgroundMaterial(x), m);
-        await wait(1500);
-        shot(`${tag}-${t}-${bn}-${m}`);
-      }
-      await main((w) => w.setBackgroundMaterial('acrylic'));
-    }
   }
 }
 await theme('dark');
 await back(backs.photo);
 await wait(3000);
-await measure(`${tag}`);
-if (tag === 'after') {
-  await main((w) => w.setBackgroundMaterial('mica'));
-  await measure('after-mica');
+if (process.platform === 'win32') await measure('after');
+const win11 = process.platform === 'win32' && !ver.includes('20348');
+if (win11) {
   await main((w) => {
     w.setBackgroundMaterial('none');
     w.setBackgroundColor('#141415');
   });
-  await measure('after-opaque');
+  await measure('opaque');
   await main((w) => w.setBackgroundMaterial('acrylic'));
   await wait(1000);
-  await measure('after-again');
+  await measure('again');
 }
 if (tag === 'after') {
   const step = async (name, act) => {
@@ -373,43 +368,53 @@ if (tag === 'after') {
     await state(name);
     shot(`${tag}-${name}`);
   };
-  await step('01-api-max', () => main((w) => w.maximize()));
-  await step('02-api-restore', () => main((w) => w.unmaximize()));
-  await step('03-dbl-max', () => dbl(420, 90));
-  await step('04-dbl-restore', () => dbl(420, 20));
-  await step('05-drag-max', () => drag(420, 90, 500, 0));
-  await step('06-drag-restore', () => drag(420, 20, 480, 160));
-  await main((w) => w.setBounds({ x: 80, y: 70, width: 860, height: 600 }));
-  await step('07-api-max-drag-restore', async () => {
-    await main((w) => w.maximize());
-    await wait(1200);
-    drag(420, 20, 480, 160);
+  if (process.platform === 'win32') {
+    execFileSync('cmd', ['/c', 'start', 'notepad']);
+    await wait(2500);
+    await step('inactive', async () => {});
+    await main((w) => {
+      w.focus();
+    });
+  }
+  await page
+    .locator('[data-testid="gallery-scroll"] img')
+    .nth(1)
+    .click({ timeout: 3000 })
+    .catch((x) => console.log(x.message));
+  await back(backs.black);
+  await wait(2500);
+  await inMain(({ BrowserWindow }) => {
+    for (const w of BrowserWindow.getAllWindows())
+      if (w.webContents.getURL().includes('#viewer')) {
+        w.moveTop();
+        w.focus();
+      }
   });
-  await main((w) => w.setBounds({ x: 80, y: 70, width: 860, height: 600 }));
-  await step('08-full', () => main((w) => w.setFullScreen(true)));
-  await step('09-full-leave', () => main((w) => w.setFullScreen(false)));
-  await step('10-max-full', async () => {
-    await main((w) => w.maximize());
-    await wait(1000);
-    await main((w) => w.setFullScreen(true));
+  await step('viewer-black', async () => {});
+  await inMain(({ BrowserWindow }) => {
+    for (const w of BrowserWindow.getAllWindows())
+      if (w.webContents.getURL().includes('#viewer')) w.close();
   });
-  await step('11-max-full-leave', () => main((w) => w.setFullScreen(false)));
-  await step('12-restore', () => main((w) => w.unmaximize()));
-  await step('13-min-restore', async () => {
-    await main((w) => w.minimize());
-    await wait(1000);
-    await main((w) => w.restore());
-  });
-  await step('14-snap', () => winKey(0x25));
-  await step('15-unsnap', () => drag(300, 20, 480, 160));
-  await main((w) => w.setBounds({ x: 80, y: 70, width: 860, height: 600 }));
-  await step('16-resize', () => drag(938, 668, 990, 700));
-  await step('17-inactive', () =>
-    inMain(() => {
-      globalThis.backdrop.focus();
-    }),
-  );
-  await step('18-active', () => main((w) => w.focus()));
+  if (ver.includes('20348')) {
+    const rounded = (w) => {
+      const { width, height } = w.getBounds();
+      const r = 8;
+      const rects = [{ x: 0, y: r, width, height: height - 2 * r }];
+      for (let y = 0; y < r; y++) {
+        const inset = Math.round(r - Math.sqrt(r * r - (r - y - 0.5) ** 2));
+        rects.push(
+          { x: inset, y, width: width - 2 * inset, height: 1 },
+          { x: inset, y: height - 1 - y, width: width - 2 * inset, height: 1 },
+        );
+      }
+      w.setShape(rects);
+    };
+    await back(backs.photo);
+    await step('shape-photo', () => main(rounded));
+    await back(backs.white);
+    await step('shape-white', async () => {});
+    await step('shape-snap', () => winKey(0x25));
+  }
 }
 await app.close().catch(() => {});
 server.close();
