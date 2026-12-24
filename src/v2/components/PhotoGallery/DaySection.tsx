@@ -4,6 +4,7 @@ import {
   memo,
   type ReactNode,
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -391,6 +392,14 @@ const DayContent = ({ day, layout, interaction }: DaySectionProps) => {
   const [hovered, setHovered] = usePointedVisit(day.visits);
   const [opened, setOpened] = usePointedVisit(day.visits);
   const [photoVisitKey, setPhotoVisitKey] = useState<string | null>(null);
+  const photosRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // React の onPointerLeave は、載せていた写真が作り直されて消えると届かない。
+    const photos = photosRef.current;
+    const clear = () => setPhotoVisitKey(null);
+    photos?.addEventListener('pointerleave', clear);
+    return () => photos?.removeEventListener('pointerleave', clear);
+  }, []);
   // 載っている行を優先し、離れたらカードを開いている訪問に戻る。
   const active = hovered ?? opened;
   const highlighted =
@@ -425,6 +434,7 @@ const DayContent = ({ day, layout, interaction }: DaySectionProps) => {
         </div>
       </div>
       <div
+        ref={photosRef}
         className="min-w-0 flex-1"
         onPointerOver={({ target }) => {
           // 写真の間の隙間では、直前の訪問を指したままにする。
@@ -435,7 +445,6 @@ const DayContent = ({ day, layout, interaction }: DaySectionProps) => {
             setPhotoVisitKey(pointed.dataset.photoVisit ?? null);
           }
         }}
-        onPointerLeave={() => setPhotoVisitKey(null)}
       >
         <PhotoRows
           visits={day.visits}

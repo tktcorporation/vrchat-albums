@@ -369,12 +369,13 @@ interface HeadingSlot {
   width: number;
 }
 
-const lendableWidth = ({ span, width }: HeadingSlot): number =>
-  width - (span?.isStart ? HEADING_LABEL_WIDTH : 0);
+/** 隣の見出しに貸せる幅。写真の上では、自分の見出しと分かる幅を残す。 */
+const lendableWidth = (slot: HeadingSlot | undefined): number =>
+  slot ? slot.width - (slot.span ? HEADING_LABEL_WIDTH : 0) : 0;
 
 /**
  * 1 行の見出しの並べ方。
- * 名前が入りきらない細い写真の見出しは、隣の広い見出しの余りまで広げる。右が広ければ右へ、だめなら左へ広げる。
+ * 名前が入りきらない細い写真の見出しは、隣の広い見出しの余りまで広げる。右で足りれば右へ、足りなければ広く取れるほうへ広げる。
  * 隣も細ければ広げない。広げると、見出しが別のワールドの写真の上に出てしまう。
  */
 export const headingGroups = (
@@ -392,14 +393,15 @@ export const headingGroups = (
   if (rest > PHOTO_GAP) {
     slots.push({ span: null, width: rest - PHOTO_GAP });
   }
-  const canLend = (index: number) =>
-    index in slots && lendableWidth(slots[index]) > 0;
   /** 幅を借りる相手。借りないなら自分 */
   const lenderOf = (index: number) => {
-    if (canLend(index)) {
+    const missing = HEADING_LABEL_WIDTH - slots[index].width;
+    const left = lendableWidth(slots[index - 1]);
+    const right = lendableWidth(slots[index + 1]);
+    if (!slots[index].span || missing <= 0 || Math.max(left, right) <= 0) {
       return index;
     }
-    return [index + 1, index - 1].find(canLend) ?? index;
+    return right >= Math.min(missing, left) ? index + 1 : index - 1;
   };
 
   return slots

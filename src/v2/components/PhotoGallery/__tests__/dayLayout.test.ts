@@ -138,6 +138,15 @@ describe('layoutDay', () => {
     }
   });
 
+  it('写真が 1 段だけの日は、見出しを含めても左の一覧より高くしない', () => {
+    const { rows, listHeight } = layoutDay(
+      dayOf([1, 0, 0, 0, 0, 0, 0, 0, 0], true),
+      1280,
+    );
+    expect(rows).toHaveLength(1);
+    expect(rowHeight(rows[0])).toBeLessThanOrEqual(listHeight);
+  });
+
   it('ワールドが変わる行にだけ、見出しの場所を空ける', () => {
     const { rows } = layoutDay(dayOf([30, 1]), 1280);
     const starts = rows.map(({ photos }) =>
@@ -167,75 +176,75 @@ describe('ワールドの見出し', () => {
     expect(starts.map(({ visitIndex }) => visitIndex)).toEqual([0, 1, 2]);
   });
 
-  /** 訪問ごとに 1 枚ずつ並んだ段を、写真の幅から作る。 */
-  const rowOf = (...widths: number[]) => ({
+  /** 訪問ごとに 1 枚ずつ並んだ段を、写真の幅から作る。最初の写真だけ、前の行からの続きにもできる。 */
+  const rowOf = (widths: number[], isContinued = false) => ({
     photos: widths.map((width, visitIndex) => ({
       photo: dayOf([1]).visits[0].photos[0],
       visitIndex,
-      isFirstOfVisit: true,
+      isFirstOfVisit: !(isContinued && visitIndex === 0),
       width,
     })),
   });
   const fullWidth = (widths: number[]) =>
     widths.reduce((sum, width) => sum + width + PHOTO_GAP, -PHOTO_GAP);
-  /** まとまりごとの、訪問の番号と広げてよい上限 */
-  const shape = (widths: number[], rowWidth = fullWidth(widths)) =>
-    headingGroups(rowOf(...widths), rowWidth).map(({ cells }) =>
-      cells.map(({ span, maxWidth }) => [span?.visitIndex ?? null, maxWidth]),
-    );
 
-  it('細い写真の見出しは、右が広ければ右へ、だめなら左へ広げる', () => {
-    expect(shape([80, 400, 80])).toEqual([
-      [
-        [0, 168],
-        [1, null],
-        [2, 168],
-      ],
-    ]);
-    expect(shape([400, 80])).toEqual([
-      [
-        [0, null],
-        [1, 168],
-      ],
-    ]);
-  });
-
-  it('細い写真が続くところでは広げず、写真の幅のままにする', () => {
-    expect(shape([80, 80, 80, 400])).toEqual([
-      [[0, null]],
-      [[1, null]],
-      [
-        [2, 168],
-        [3, null],
-      ],
-    ]);
+  /** まとまりごとの、見出しを広げてよい上限。null は貸す側と、広げない見出し */
+  it.each([
+    ['右が広ければ右へ広げる', [80, 400], [[168, null]]],
+    ['右が無ければ左へ広げる', [400, 80], [[null, 168]]],
+    ['両側が広ければ右を選ぶ', [400, 80, 400], [[null], [168, null]]],
+    [
+      '右で足りなければ、広く取れる左を選ぶ',
+      [400, 80, 170],
+      [[null, 168], [null]],
+    ],
+    ['両隣に貸すときは半分ずつ', [80, 200, 80], [[96, null, 96]]],
+    [
+      '細い写真が続くところでは広げない',
+      [80, 80, 80, 400],
+      [[null], [null], [168, null]],
+    ],
+  ])('%s', (_, widths, expected) => {
+    expect(
+      headingGroups(rowOf(widths), fullWidth(widths)).map(({ cells }) =>
+        cells.map(({ maxWidth }) => maxWidth),
+      ),
+    ).toEqual(expected);
   });
 
   it('行末に空きがあれば、最後の見出しを空きへ広げる', () => {
-    expect(shape([80], 600)).toEqual([
-      [
-        [0, 168],
-        [null, null],
-      ],
-    ]);
+    const [{ width, cells }] = headingGroups(rowOf([80]), 600);
+    expect(width).toBe(600);
+    expect(cells.map(({ maxWidth }) => maxWidth)).toEqual([168, null]);
+    expect(cells[1].span).toBeNull();
   });
 
-  it.each([[[80, 180, 80]], [[100, 100, 170, 100]], [[80, 400, 80, 80, 300]]])(
-    'まとまりは写真の幅に揃い、広げても中に収まる: %j',
-    (widths) => {
-      const groups = headingGroups(rowOf(...widths), fullWidth(widths));
+  it('前の行からの続きも、細ければ幅を貸さない', () => {
+    const shape = (first: number) =>
+      headingGroups(rowOf([first, 80], true), first + 80 + PHOTO_GAP).length;
+    expect(shape(100)).toBe(2);
+    expect(shape(400)).toBe(1);
+  });
+
+  it('まとまりは写真の幅に揃い、広げても貸す側の名前の場所が残る', () => {
+    for (const widths of [
+      [80, 180, 80],
+      [100, 100, 170, 100],
+      [80, 400, 80, 80, 300],
+    ]) {
+      const groups = headingGroups(rowOf(widths), fullWidth(widths));
       expect(
         groups.reduce((sum, { width }) => sum + width + PHOTO_GAP, -PHOTO_GAP),
       ).toBeCloseTo(fullWidth(widths));
-      for (const { width, cells } of groups) {
-        const borrowed = cells.reduce(
-          (sum, { maxWidth }) => sum + (maxWidth ?? 0),
-          0,
+      for (const { width, cells } of groups.filter(
+        (group) => group.cells.length > 1,
+      )) {
+        const needed = cells.reduce(
+          (sum, { maxWidth }) => sum + (maxWidth ?? 168) + PHOTO_GAP,
+          -PHOTO_GAP,
         );
-        expect(borrowed + PHOTO_GAP * (cells.length - 1)).toBeLessThanOrEqual(
-          width,
-        );
+        expect(needed).toBeLessThanOrEqual(width);
       }
-    },
-  );
+    }
+  });
 });
