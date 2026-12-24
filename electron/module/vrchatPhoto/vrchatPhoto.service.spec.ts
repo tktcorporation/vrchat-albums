@@ -18,6 +18,9 @@ vi.mock('node:fs/promises', () => ({
   readdir: vi.fn().mockResolvedValue([]),
   unlink: vi.fn().mockResolvedValue(undefined),
   rename: vi.fn().mockResolvedValue(undefined),
+  access: vi.fn().mockResolvedValue(undefined),
+  utimes: vi.fn().mockResolvedValue(undefined),
+  rm: vi.fn().mockResolvedValue(undefined),
 }));
 
 // @napi-rs/imageモジュールをモック
@@ -233,6 +236,7 @@ describe('vrchatPhoto.service', () => {
           return Promise.resolve({
             size: 200 * 1024 * 1024, // 200MB each
             mtimeMs: Date.now(),
+            atimeMs: 0,
           }) as unknown as ReturnType<typeof fsPromises.stat>;
         }
         return Promise.reject(new Error('ENOENT'));
@@ -265,6 +269,7 @@ describe('vrchatPhoto.service', () => {
             return Promise.resolve({
               size: data.size,
               mtimeMs: data.mtime,
+              atimeMs: 0,
             }) as unknown as ReturnType<typeof fsPromises.stat>;
           }
         }
@@ -297,6 +302,7 @@ describe('vrchatPhoto.service', () => {
         return Promise.resolve({
           size: 100 * 1024 * 1024, // 100MB each
           mtimeMs: now - (index + 1) * 1000, // それぞれ異なる時刻
+          atimeMs: 0,
         }) as unknown as ReturnType<typeof fsPromises.stat>;
       });
 
@@ -319,12 +325,14 @@ describe('vrchatPhoto.service', () => {
           return Promise.resolve({
             size: 250 * 1024 * 1024,
             mtimeMs: now - 2000, // 古い
+            atimeMs: 0,
           }) as unknown as ReturnType<typeof fsPromises.stat>;
         }
         if (pathStr.includes('success')) {
           return Promise.resolve({
             size: 250 * 1024 * 1024,
             mtimeMs: now - 1000, // 新しい
+            atimeMs: 0,
           }) as unknown as ReturnType<typeof fsPromises.stat>;
         }
         return Promise.reject(new Error('ENOENT'));

@@ -110,9 +110,12 @@ describe('cleanupThumbnailCache（実ファイルシステム）', () => {
     tempDir = fs.mkdtempSync(
       path.join(os.tmpdir(), 'vrchat-albums-thumb-test-'),
     );
-    // キャッシュディレクトリは殻の一時ディレクトリ配下に作られるため、テストごとの一時ディレクトリへ向ける
-    registerHost(createTestHost({ paths: { temp: tempDir } }));
-    cacheDir = path.join(tempDir, 'vrchat-albums-thumbnails');
+    registerHost(
+      createTestHost({
+        paths: { userData: tempDir, temp: path.join(tempDir, 'temp') },
+      }),
+    );
+    cacheDir = path.join(tempDir, 'thumbnails');
     fs.mkdirSync(cacheDir, { recursive: true });
   });
 
@@ -166,5 +169,38 @@ describe('cleanupThumbnailCache（実ファイルシステム）', () => {
     await cleanupThumbnailCache();
 
     expect(fs.readFileSync(target, 'utf8')).toBe('regenerated');
+  });
+
+  it('上限を超えたら、作った順ではなく使っていない順に消す', async () => {
+    const writeLarge = (
+      name: string,
+      savedDaysAgo: number,
+      usedDaysAgo: number,
+    ) => {
+      const filePath = path.join(cacheDir, name);
+      fs.writeFileSync(filePath, '');
+      fs.truncateSync(filePath, THUMBNAIL_CACHE_LIMITS.maxBytes * 0.46);
+      fs.utimesSync(
+        filePath,
+        new Date(Date.now() - usedDaysAgo * DAY),
+        new Date(Date.now() - savedDaysAgo * DAY),
+      );
+    };
+    writeLarge('used.webp', 300, 1);
+    writeLarge('unused.webp', 100, 100);
+
+    await cleanupThumbnailCache();
+
+    expect(fs.readdirSync(cacheDir)).toEqual(['used.webp']);
+  });
+
+  it('一時ディレクトリに残った古いフォルダを消す', async () => {
+    const legacyDir = path.join(tempDir, 'temp', 'vrchat-albums-thumbnails');
+    fs.mkdirSync(legacyDir, { recursive: true });
+    fs.writeFileSync(path.join(legacyDir, 'a.webp'), 'x');
+
+    await cleanupThumbnailCache();
+
+    expect(fs.existsSync(legacyDir)).toBe(false);
   });
 });
