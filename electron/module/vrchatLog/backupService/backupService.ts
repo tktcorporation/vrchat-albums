@@ -25,6 +25,11 @@ import { type ImportJournal, ImportJournalSchema } from './importJournal';
 const METADATA_FILE_NAME = 'backup-metadata.json';
 const JOURNAL_FILE_NAME = 'import-journal.json';
 
+const isNotFound = (error: unknown): boolean =>
+  match(error)
+    .with({ code: 'ENOENT' }, () => true)
+    .otherwise(() => false);
+
 /**
  * BackupServiceError からユーザー向けメッセージを取得
  */
@@ -230,7 +235,10 @@ export class BackupService {
           logger.warn(
             `Failed to read backup metadata for ${folderName}: ${String(readExit.failure)}`,
           );
-          hasUnreadableImport ||= yield* this.hasJournal(folderName);
+          // メタデータは logStore を変える前に書くので、ファイル自体が無ければ、何も取り込まずに終わっている
+          hasUnreadableImport ||=
+            !isNotFound(readExit.failure) &&
+            (yield* this.hasJournal(folderName));
           continue;
         }
 

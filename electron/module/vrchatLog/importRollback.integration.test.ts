@@ -1,4 +1,5 @@
 import * as nodeFs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { Effect } from 'effect';
@@ -518,6 +519,37 @@ describe('ログの取り込みと、元に戻す処理', () => {
       );
       await expectUnchanged();
     });
+  });
+
+  it('履歴だけを保存できずに終わった取り込みがあっても、次の取り込みは元に戻せる', async () => {
+    const rename = nodeFs.promises.rename;
+    vi.spyOn(nodeFs.promises, 'rename').mockImplementation(async (from, to) => {
+      if (String(to).endsWith('backup-metadata.json')) {
+        throw new Error('ENOSPC');
+      }
+      await rename(from, to);
+    });
+    await expect(importMonths(OLD_MONTHS)).rejects.toThrow(
+      'バックアップの保存に失敗しました',
+    );
+    vi.restoreAllMocks();
+    expect(env.readLogStoreLines()).toEqual(CURRENT_LINES);
+
+    await importMonths(OLD_MONTHS);
+    await rollbackLatest();
+
+    expect(env.readLogStoreLines()).toEqual(CURRENT_LINES);
+  });
+
+  it('書き出したフォルダを、別の PC に取り込める', async () => {
+    const exported = nodeFs.mkdtempSync(path.join(os.tmpdir(), 'exported-'));
+    await caller.exportLogStoreData({ outputPath: exported });
+    env.reset();
+
+    await caller.importLogStoreFiles({ filePaths: [exported] });
+
+    nodeFs.rmSync(exported, { recursive: true });
+    expect(recordedNames()).toEqual(CURRENT_RECORDS);
   });
 
   it('v0.34.0 以前の版のバックアップは、元に戻せないが、写しを取り込み元として読める', async () => {
