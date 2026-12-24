@@ -178,7 +178,7 @@ const js = (theme, css, panel) =>
         const d = document.createElement('div');
         d.id = 'panel';
         d.style.cssText =
-          'position:fixed;left:228px;top:52px;right:0;bottom:0;z-index:-1;border-top-left-radius:12px;background:hsl(var(--background));';
+          'position:fixed;left:218px;top:52px;right:0;bottom:0;z-index:-1;border-top-left-radius:12px;background:hsl(var(--background));';
         document.body.prepend(d);
       }
     },
@@ -219,12 +219,6 @@ const back = (css) =>
     w.moveTop();
     w.focus();
   }, css);
-const vib = (m) =>
-  inMain(({ BrowserWindow }, mm) => {
-    BrowserWindow.getAllWindows()
-      .toSorted((p, q) => p.id - q.id)[0]
-      .setVibrancy(mm);
-  }, m);
 const theme = async (t) => {
   await page.evaluate((x) => {
     localStorage.setItem('theme', x);
@@ -236,8 +230,6 @@ const theme = async (t) => {
   }, t);
   await wait(2500);
 };
-const tint = (n, bar) =>
-  `:root{--glass-tint:${n}% !important}.album-toolbar::before{background:hsl(var(--background) / ${bar}%) !important}`;
 
 console.log(
   JSON.stringify(await inMain(({ app: a }) => a.getGPUFeatureStatus())),
@@ -273,37 +265,75 @@ const scroll = () =>
         f();
       }),
   );
+
+const panel = 'A';
+const css = {
+  0: ':root,.dark{--glass-tint:0% !important}',
+  15: ':root,.dark{--glass-tint:15% !important}',
+  30: ':root,.dark{--glass-tint:30% !important}',
+  45: ':root,.dark{--glass-tint:45% !important}',
+  60: ':root,.dark{--glass-tint:60% !important}',
+  100: ':root,.dark{--glass-tint:100% !important}',
+};
 for (const t of ['dark', 'light']) {
   await theme(t);
-  await back(backs.photo);
-  for (const [vn, material, n, bar, panel] of [
-    ['a-hud', 'hud', 15, 15, true],
-    ['a-fullscreen', 'fullscreen-ui', 15, 15, true],
-    ['a-popover', 'popover', 15, 15, true],
-    ['b-hud', 'hud', 15, 15, false],
-    ['b-hud40', 'hud', 40, 40, false],
-  ]) {
-    await vib(material);
-    await js(t, tint(n, bar), panel);
-    await wait(900);
-    shot(`${t}-${vn}`);
+  for (const bn of ['white', 'black', 'photo', 'color']) {
+    await back(backs[bn]);
+    for (const n of bn === 'photo' ? [15, 30, 45, 60] : [0, 30, 45]) {
+      await js(t, css[n], false);
+      await wait(700);
+      shot(`${t}-${bn}-b${n}`);
+    }
+    await js(t, css[30], panel);
+    await wait(700);
+    shot(`${t}-${bn}-a30`);
   }
+  await back(backs.photo);
+  await js(t, css[30], false);
+  await page.evaluate(() => {
+    document.querySelector('[data-testid="gallery-scroll"]').scrollTop = 330;
+  });
+  await wait(1200);
+  shot(`${t}-scrolled`);
+  await page.setViewportSize?.({ width: 860, height: 600 }).catch(() => {});
+  await inMain(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows().toSorted((p, q) => p.id - q.id)[0];
+    w.setSize(820, 560);
+    globalThis.backdrop.focus();
+    w.moveTop();
+  });
+  await wait(1200);
+  shot(`${t}-inactive`);
 }
+// 動かしているときに、テーマを切り替えた跡が残らないか
+await page.evaluate(() => localStorage.setItem('theme', 'light'));
+await page.reload();
+await wait(4000);
+await inMain(({ nativeTheme }) => {
+  nativeTheme.themeSource = 'dark';
+});
+await wait(1500);
+shot('light-on-dark-os');
 await theme('dark');
 await back(backs.photo);
-for (let round = 0; round < 3; round++) {
-  for (const [vn, material, n, bar, panel] of [
-    ['opaque', null, 100, 80, false],
-    ['a', 'hud', 15, 15, true],
-    ['b', 'hud', 15, 15, false],
-  ]) {
-    await vib(material);
-    await js('dark', tint(n, bar), panel);
+await page.evaluate(() => {
+  document
+    .querySelector(
+      '[data-testid="gallery-scroll"] button img, [data-testid="gallery-scroll"] img',
+    )
+    ?.closest('button')
+    ?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+});
+await wait(3000);
+shot('viewer');
+for (let round = 0; round < 4; round++) {
+  for (const n of [100, 30]) {
+    await js('dark', css[n], false);
     await wait(700);
     const p = cpu();
     await scroll();
     const q = cpu();
-    console.log(vn, (q.ws - p.ws).toFixed(2), (q.app - p.app).toFixed(2));
+    console.log(n, (q.ws - p.ws).toFixed(2), (q.app - p.app).toFixed(2));
   }
 }
 await app.close().catch(() => {});

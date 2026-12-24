@@ -93,7 +93,7 @@
     --secondary-foreground: var(--foreground);
     --accent-foreground: var(--foreground);
     --edge: 240 6% 10% / 7%;
-    --glass-tint: 45%;
+    --glass-tint: 15%;
     --rim: 0 0% 100% / 80%;
     --sheen: 0 0% 100% / 0%;
     --scrim: 240 6% 10% / 32%;
@@ -146,6 +146,23 @@
   }
 }
 
+/*
+ * 地を透かさない場合。透明度を下げる設定と、OS が暗い外観なのに明るいテーマを選んだとき。
+ * 後者は、OS がぼかす素材が暗いので、明るい地に重ねると濁る。
+ */
+@layer base {
+  @media (prefers-reduced-transparency: reduce) {
+    :root,
+    .dark {
+      --glass-tint: 100%;
+    }
+  }
+  @media (prefers-color-scheme: dark) {
+    html:not(.dark) {
+      --glass-tint: 100%;
+    }
+  }
+}
 @layer base {
   * {
     @apply border-border;
@@ -231,6 +248,11 @@
   scroll-padding-top: calc(
     var(--album-toolbar-height) + var(--gallery-top-gap)
   );
+  /* 操作バーは地をそのまま見せるので、下に入る写真のほうを薄くして文字と重ねない。 */
+  mask-image: linear-gradient(
+    transparent calc(var(--album-toolbar-height) * 0.6),
+    black calc(var(--album-toolbar-height) + var(--gallery-top-gap))
+  );
 }
 
 .album-toolbar {
@@ -238,7 +260,6 @@
 }
 
 /* fixed の検索画面の基準が変わらないよう、ぼかすのは背景の疑似要素だけ。 */
-.album-toolbar::before,
 .album-rail::before {
   content: '';
   position: absolute;
@@ -255,7 +276,6 @@
 
 @supports (backdrop-filter: blur(1px)) {
   @media not (prefers-reduced-transparency: reduce) {
-    .album-toolbar::before,
     .album-rail::before {
       background: hsl(var(--background) / 80%);
       backdrop-filter: blur(24px) saturate(160%);

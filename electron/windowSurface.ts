@@ -3,6 +3,7 @@ import {
   type BrowserWindowConstructorOptions,
   ipcMain,
   nativeTheme,
+  systemPreferences,
 } from 'electron';
 import { match } from 'ts-pattern';
 import { z } from 'zod';
@@ -53,21 +54,29 @@ export const surfaceEdge = (surface: WindowSurface): string | null =>
   isDark(surface) && !nativeTheme.inForcedColorsMode ? DARK_EDGE : null;
 
 /**
- * 一覧の地に、ウィンドウの後ろをぼかして透かすか。ぼかすのは macOS で、画面は薄い色だけを重ねる。
- * 素材の明るさは OS の外観に合うので、アプリのテーマと食い違うときは透かさない。
+ * 一覧の地に、ウィンドウの後ろをぼかして透かすか。ぼかすのは macOS で、画面は薄い色だけを重ねる
+ * （`src/index.css` の `--glass-tint`）。ほかの OS では、画面の薄い色の下に同じ色の面がある。
  */
 const isGlass = (surface: WindowSurface): boolean =>
-  process.platform === 'darwin' &&
-  surface === 'page' &&
-  isDark(surface) === nativeTheme.shouldUseDarkColors;
+  process.platform === 'darwin' && surface === 'page';
 
-/** ウィンドウを作るときの地。透かす指定を後から足すと、前に描いた画面が透けた所に残る */
+/**
+ * ウィンドウを作るときの地。
+ *
+ * 透かす指定は作るときに渡す。不透明で作ってから透かすと、前に描いた画面が透けた所に残る。
+ */
 export const surfaceOptions = (
   surface: WindowSurface,
 ): BrowserWindowConstructorOptions =>
   isGlass(surface)
     ? { vibrancy: 'hud' }
     : { backgroundColor: surfaceColor(surface) };
+
+/**
+ * macOS のウィンドウの角の丸み（pt）。操作バーを持つ Finder などと同じにする。
+ * 何も指定しないと、操作バーを OS の部品で作っていないウィンドウは 16pt になる。
+ */
+const CORNER_RADIUS = 26;
 
 /** 開いているウィンドウの塗り直し */
 const painters = new Set<() => void>();
@@ -82,12 +91,11 @@ export const followTheme = (
   window: BrowserWindow,
   surface: WindowSurface,
 ): void => {
+  if (isGlass(surface)) {
+    return;
+  }
   const paint = (): void => {
-    const glass = isGlass(surface);
-    window.setBackgroundColor(glass ? '#00000000' : surfaceColor(surface));
-    if (process.platform === 'darwin') {
-      window.setVibrancy(glass ? 'hud' : null);
-    }
+    window.setBackgroundColor(surfaceColor(surface));
     if (process.platform === 'win32') {
       window.setAccentColor(surfaceEdge(surface));
     }
@@ -97,6 +105,20 @@ export const followTheme = (
   window.once('closed', () => {
     painters.delete(paint);
   });
+};
+
+/**
+ * macOS のウィンドウの角を丸くする。最初のウィンドウを作る前に呼ぶ。
+ *
+ * AppKit が読む非公開の設定なので、対応しない版では OS の既定の丸みのままになる。
+ * アプリの中だけの既定値として渡し、利用者が OS 全体に指定した丸みを上書きしない。
+ */
+export const roundWindowCorners = (): void => {
+  if (process.platform === 'darwin') {
+    systemPreferences.registerDefaults({
+      NSConvolutionOverride1: CORNER_RADIUS,
+    });
+  }
 };
 
 /** テーマの変化を受け取り、ウィンドウの面と縁に反映する。起動時に 1 度だけ呼ぶ */

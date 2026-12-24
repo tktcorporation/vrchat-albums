@@ -181,7 +181,7 @@ export const StartupTimelineScreen = ({
 
   return (
     <div
-      className="h-screen flex flex-col overflow-hidden bg-background"
+      className="h-screen flex flex-col overflow-hidden"
       data-testid="loading-screen"
     >
       <AppHeader showGalleryControls={false} />

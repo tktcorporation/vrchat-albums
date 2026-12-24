@@ -118,7 +118,7 @@ function Sheet() {
   return (
     <main className="h-full overflow-auto scroll-pt-16">
       <div className="max-w-6xl mx-auto px-6 sm:px-10 pb-12 space-y-10">
-        <div className="album-toolbar sticky top-0 z-20 flex items-center justify-between font-visit">
+        <div className="album-toolbar bg-background sticky top-0 z-20 flex items-center justify-between font-visit">
           <h1 className="text-lg font-semibold">{copy.title}</h1>
           <label className="flex items-center gap-3 text-sm">
             {copy.theme}
