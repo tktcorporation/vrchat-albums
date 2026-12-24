@@ -42,6 +42,8 @@ const createDefaultTestPaths = (): HostPaths => {
  */
 const createNoopTestShell = (): HostShell => ({
   openPath: async () => '',
+  trashItem: async () => {},
+  photoRemoved: async () => {},
   openExternal: async () => {},
   showOpenDialog: async () => ({ canceled: true }),
   showSaveDialog: async () => ({ canceled: true }),

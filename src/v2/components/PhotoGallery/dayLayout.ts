@@ -316,26 +316,6 @@ const layoutSplitRows = (
   ];
 };
 
-/** 日の区画の上端から、その写真の行の上端までの距離。その日に無い写真なら null。 */
-export const photoOffsetInDay = (
-  { height, mode, rows }: DayLayout,
-  photoId: string,
-): number | null => {
-  const rowIndex = rows.findIndex(({ photos }) =>
-    photos.some(({ photo }) => photo.id === photoId),
-  );
-  if (rowIndex === -1) {
-    return null;
-  }
-  const rowsTop = mode === 'band' ? height - DAY_GAP - rowsHeight(rows) : 0;
-  return (
-    rowsTop +
-    rows
-      .slice(0, rowIndex)
-      .reduce((sum, row) => sum + row.height + PHOTO_GAP, 0)
-  );
-};
-
 const splitBand = (count: number, width: number): number[][] => {
   const perRow = Math.min(
     BAND_MAX_PER_ROW,

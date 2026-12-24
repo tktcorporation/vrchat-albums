@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Photo } from '../../../types/photo';
 import { usePhotoGallery } from '../usePhotoGallery';
 
+const { setData } = vi.hoisted(() => ({ setData: vi.fn() }));
+
 // モックデータ
 const mockPhotos = [
   {
@@ -124,6 +126,9 @@ vi.mock('../useGroupPhotos', () => ({
 
 vi.mock('./../../../../trpc', () => ({
   trpcReact: {
+    useUtils: () => ({
+      vrchatPhoto: { getVrchatPhotoPathModelList: { setData } },
+    }),
     vrchatPhoto: {
       getVrchatPhotoPathModelList: {
         useQuery: () => mockState.getState(),
@@ -390,6 +395,31 @@ describe('usePhotoGallery', () => {
 
     rerender({ searchQuery: 'Unknown Player' });
     expect(Object.keys(result.current.groupedPhotos).length).toBe(0);
+  });
+
+  it('写真のウィンドウで消した写真を、読み直さずに一覧と選択から外す', () => {
+    let notify: (photoIds: string[]) => void = () => {};
+    vi.stubGlobal('Main', {
+      onPhotosRemoved: (listener: typeof notify) => {
+        notify = listener;
+        return () => {};
+      },
+    });
+    mockState.setState(false, mockPhotos);
+    const { result } = renderHook(() => usePhotoGallery(''));
+    act(() => result.current.setSelectedPhotos(['1', '2']));
+
+    act(() => notify(['1']));
+
+    const [query, update] = setData.mock.calls[0];
+    expect(query).toEqual({ orderByPhotoTakenAt: 'desc' });
+    expect(update(mockPhotos).map(({ id }: { id: string }) => id)).toEqual([
+      '2',
+      '3',
+      '4',
+    ]);
+    expect(result.current.selectedPhotos).toEqual(['2']);
+    vi.unstubAllGlobals();
   });
 
   it('Windows形式とUNIX形式のパスを正しく処理する', () => {

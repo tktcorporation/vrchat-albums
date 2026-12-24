@@ -5,7 +5,7 @@ import { performance } from 'node:perf_hooks';
 
 import { Transformer } from '@napi-rs/image';
 import * as dateFns from 'date-fns';
-import { Cause, Effect, Exit, Option, Result } from 'effect';
+import { Cause, Data, Effect, Exit, Option, Result } from 'effect';
 import { xxhash128 } from 'hash-wasm';
 import * as path from 'pathe';
 import { match, P } from 'ts-pattern';
@@ -980,6 +980,8 @@ const getChangedFolder = async (
  */
 interface FilterMtimeResult {
   newFiles: string[];
+  /** 前回のスキャンより古いファイル */
+  olderFiles: string[];
   statErrors: {
     fileNotFound: number;
     permissionDenied: number;
@@ -998,6 +1000,7 @@ const filterNewFilesByMtime = async (
   // ブランド型をstringにキャストしてpath.joinに渡す
   const folderPathStr = folderPath as string;
   const newFiles: string[] = [];
+  const olderFiles: string[] = [];
   const statErrors = { fileNotFound: 0, permissionDenied: 0 };
 
   for (const fileName of fileNames) {
@@ -1074,10 +1077,12 @@ const filterNewFilesByMtime = async (
     // mtime > lastScannedAt なら新規/更新ファイル
     if (statsResult.success.mtime > lastScannedAt) {
       newFiles.push(filePath);
+    } else {
+      olderFiles.push(filePath);
     }
   }
 
-  return { newFiles, statErrors };
+  return { newFiles, olderFiles, statErrors };
 };
 
 /**
@@ -1217,6 +1222,34 @@ export interface PhotoIndexResult {
 }
 
 /**
+ * 起動してからゴミ箱へ移した写真。
+ * スキャンの途中で移した写真を、そのスキャンが登録し直さないようにするために使う。
+ */
+const trashedPhotoPaths: string[] = [];
+
+/** どのフォルダの中身とも一致しない digest */
+const STALE_FOLDER_DIGEST = FolderDigestSchema.parse('0'.repeat(32));
+
+/**
+ * 写真のあるフォルダを、次の差分スキャンで必ず見直させる。
+ * ゴミ箱へ移した写真を次のスキャンより前に戻すと、フォルダの中身は前回と同じに見えて飛ばされるため。
+ */
+const withStaleFolders = (
+  states: PhotoFolderScanStates,
+  photoPaths: readonly string[],
+): PhotoFolderScanStates => {
+  const folders = new Set(photoPaths.map((photo) => path.dirname(photo)));
+  return Object.fromEntries(
+    Object.entries(states).map(([folder, state]) => [
+      folder,
+      folders.has(path.normalize(folder))
+        ? { ...state, digest: STALE_FOLDER_DIGEST }
+        : state,
+    ]),
+  );
+};
+
+/**
  * 写真ディレクトリを走査してインデックスを更新する
  * logSync などから呼び出される
  *
@@ -1278,6 +1311,9 @@ export const createVRChatPhotoPathIndex = async (
     ? settingStore.getPhotoFolderScanStates()
     : {};
   const updatedStates: PhotoFolderScanStates = { ...savedStates };
+  const trashedBefore = trashedPhotoPaths.length;
+  /** このスキャンを始めてからゴミ箱へ移した写真 */
+  const trashedDuringScan = () => trashedPhotoPaths.slice(trashedBefore);
 
   logger.info(
     `Starting photo index creation with ${allDirs.length} directories (mode: ${isIncremental ? 'incremental' : 'full'})`,
@@ -1309,7 +1345,7 @@ export const createVRChatPhotoPathIndex = async (
       // lastScannedAt には、Stage 3 の終了時刻ではなくファイル一覧を取る直前の時刻を保存する。
       // 一覧を取った後に作られたファイルは今回の対象に入らないが、mtime がこの時刻より新しいので
       // 次回の差分スキャンで拾われる。終了時刻を保存すると、登録中に作られたファイルの mtime が
-      // lastScannedAt より古くなり、以後の差分スキャンで永久に除外される。
+      // lastScannedAt より古くなり、取り込み済みかを DB に問い合わせるまで見つからない。
       const scannedAt = new Date();
       const { folders, worldJoinPhotoPaths: dirWorldJoinPhotoPaths } =
         await getPhotoFolders(dir, (listed, total) => {
@@ -1367,10 +1403,18 @@ export const createVRChatPhotoPathIndex = async (
         : null;
 
       // Stage 2: ファイルmtimeチェック
-      const { newFiles, statErrors } = await filterNewFilesByMtime(
-        changedFolder,
-        lastScannedAt,
-      );
+      const {
+        newFiles: recentFiles,
+        olderFiles,
+        statErrors,
+      } = await filterNewFilesByMtime(changedFolder, lastScannedAt);
+      // ゴミ箱から戻した写真や、日時を保ったまま移してきた写真は、更新日時が古い。
+      // 変わったフォルダでは、古くても取り込んでいないものを登録する。
+      const indexed = await model.filterIndexedPhotoPaths(olderFiles);
+      const newFiles = [
+        ...recentFiles,
+        ...olderFiles.filter((filePath) => !indexed.has(filePath)),
+      ];
 
       // デバッグ: mtime フィルタ結果
       logger.debug(
@@ -1433,7 +1477,11 @@ export const createVRChatPhotoPathIndex = async (
         await memoryMonitor.checkMemory(`batch ${batchNumber} start`);
 
         const batchStartTime = performance.now();
-        const processedBatch = await processPhotoBatch(batch);
+        const photosInBatch = await processPhotoBatch(batch);
+        const trashed = new Set(trashedDuringScan());
+        const processedBatch = photosInBatch.filter(
+          ({ photoPath }) => !trashed.has(photoPath),
+        );
 
         if (processedBatch.length > 0) {
           const dbStartTime = performance.now();
@@ -1499,7 +1547,9 @@ export const createVRChatPhotoPathIndex = async (
     // effect-lint-allow-try-catch: finally 内の try-catch はオリジナルエラーを隠さないための防御的パターン。
     // 外側の try-finally と一体で機能するため個別変換は不可。
     try {
-      settingStore.setPhotoFolderScanStates(updatedStates);
+      settingStore.setPhotoFolderScanStates(
+        withStaleFolders(updatedStates, trashedDuringScan()),
+      );
     } catch (stateError) {
       logger.error({
         message: 'Failed to persist photo folder scan states',
@@ -1594,6 +1644,70 @@ export const validateVRChatPhotoPathModel = async ({
   }
   return 'VALID';
 };
+
+/** 取り込んだ写真の一覧に無いパスを、削除の対象として渡された */
+export class PhotoNotIndexed extends Data.TaggedError('PhotoNotIndexed')<{
+  message: string;
+}> {}
+
+/** OS がファイルをゴミ箱へ移せなかった */
+export class PhotoTrashFailed extends Data.TaggedError('PhotoTrashFailed')<{
+  message: string;
+}> {}
+
+/**
+ * 写真をゴミ箱へ移して取り込みの記録を消し、開いているすべてのウィンドウに知らせる。
+ * 任意のファイルを消せないよう、アプリが取り込んだ写真だけを受け付ける。
+ * ファイルがもう無い写真は、移し終えたものとして扱う。
+ *
+ * @param photo 画面が持っている写真の ID とパス。ID は知らせにだけ使う
+ */
+export const trashVRChatPhoto = (photo: {
+  id: string;
+  photoPath: string;
+}): Effect.Effect<void, PhotoNotIndexed | PhotoTrashFailed> =>
+  Effect.gen(function* () {
+    const pathModel = yield* Effect.promise(() =>
+      model.getVRChatPhotoPathByPhotoPath(photo.photoPath),
+    );
+    const isGone = () => !fs.existsSyncSafe(photo.photoPath);
+    if (pathModel) {
+      yield* Effect.tryPromise({
+        try: () => getHost().shell.trashItem(pathModel.photoPath),
+        catch: (error) =>
+          new PhotoTrashFailed({
+            message: error instanceof Error ? error.message : String(error),
+          }),
+      }).pipe(
+        Effect.catchTag('PhotoTrashFailed', (error) =>
+          isGone() ? Effect.void : Effect.fail(error),
+        ),
+      );
+      trashedPhotoPaths.push(pathModel.photoPath);
+      yield* Effect.promise(() => model.deleteVRChatPhotoPathModel(pathModel));
+      const settingStore = getSettingStore();
+      settingStore.setPhotoFolderScanStates(
+        withStaleFolders(settingStore.getPhotoFolderScanStates(), [
+          pathModel.photoPath,
+        ]),
+      );
+    } else if (!isGone()) {
+      return yield* new PhotoNotIndexed({
+        message: `Photo is not indexed: ${photo.photoPath}`,
+      });
+    }
+    yield* Effect.promise(() => getHost().shell.photoRemoved(photo.id));
+  });
+
+/** 写真ファイルの大きさ（バイト）。ファイルが読めなければ null */
+export const getVRChatPhotoFileSize = (
+  photoPath: string,
+): Promise<number | null> =>
+  Effect.runPromise(
+    Effect.tryPromise(() => fsPromises.stat(photoPath)).pipe(
+      Effect.match({ onSuccess: ({ size }) => size, onFailure: () => null }),
+    ),
+  );
 
 /**
  * 画像ファイルを読み込み Base64 文字列で返す

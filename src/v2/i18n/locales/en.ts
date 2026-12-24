@@ -36,7 +36,8 @@ const en: Translations = {
     contextMenu: {
       copyPhotoData: 'Copy',
       selectPhoto: 'Select photo',
-      openInPhotoApp: 'Open in photo app',
+      openInPhotoApp: 'Open in default photo app',
+      openInViewer: 'Open in viewer',
       showInExplorer: 'Show in folder',
     },
     share: 'Share',
@@ -60,6 +61,21 @@ const en: Translations = {
     copyPlayers: 'Copy player names',
   },
   viewer: {
+    rotate: 'Rotate',
+    info: 'Info',
+    filmstrip: 'Filmstrip',
+    slideshow: 'Slideshow',
+    pause: 'Pause',
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+    actualSize: 'Actual size',
+    fit: 'Fit to window',
+    fullScreen: 'Full screen',
+    exitFullScreen: 'Exit full screen',
+    trash: 'Move to trash',
+    trashTitle: 'Move this photo to the trash?',
+    trashFailed: "Couldn't move the photo to the trash.",
+    cancel: 'Cancel',
     previous: 'Previous photo',
     next: 'Next photo',
     unavailable:
@@ -87,6 +103,11 @@ const en: Translations = {
       title: 'Gallery layout',
       split: 'Side by side',
       band: 'World band',
+    },
+    photoOpen: {
+      title: 'When you click a photo',
+      viewer: 'Viewer',
+      system: 'Default photo app',
     },
     system: {
       startupLaunch: 'Open when the PC starts',

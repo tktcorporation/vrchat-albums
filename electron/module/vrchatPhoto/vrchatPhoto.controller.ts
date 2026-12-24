@@ -3,6 +3,8 @@ import z from 'zod';
 
 import { THUMBNAIL_WIDTH } from '../../constants/thumbnail';
 import { canReadDirectory } from '../../lib/canReadDirectory';
+import { runEffect } from '../../lib/effectTRPC';
+import { toUserFacing } from '../../lib/errorMapping';
 import { logger } from './../../lib/logger';
 import { eventEmitter, procedure, router as trpcRouter } from './../../trpc';
 import * as utilsService from './../electronUtil/service';
@@ -123,6 +125,23 @@ export const vrchatPhotoRouter = () =>
     getVRChatPhotoOriginal: procedure
       .input(z.string())
       .query((ctx) => readPhotoAsDataUrl({ photoPath: ctx.input })),
+    getVRChatPhotoFileSize: procedure
+      .input(z.string())
+      .query((ctx) => vrchatPhotoService.getVRChatPhotoFileSize(ctx.input)),
+    /** 写真をゴミ箱へ移す */
+    trashVRChatPhoto: procedure
+      .input(z.object({ id: z.string(), photoPath: z.string() }))
+      .mutation((ctx) =>
+        runEffect(
+          vrchatPhotoService.trashVRChatPhoto(ctx.input).pipe(
+            Effect.mapError(
+              toUserFacing({
+                userMessage: '写真をゴミ箱に移せませんでした。',
+              }),
+            ),
+          ),
+        ),
+      ),
     validateVRChatPhotoPath: procedure
       .input(z.string())
       .mutation(async (ctx) => {

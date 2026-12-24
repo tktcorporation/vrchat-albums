@@ -3,6 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- 写真のウィンドウは、最初の描画から暗くする（src/v2/viewer/ViewerApp.tsx） -->
+    <script>
+      if (location.hash === '#viewer') {
+        document.documentElement.classList.add('dark');
+      }
+    </script>
     <title>VRChatAlbums</title>
   </head>
   <body class="rounded-md">

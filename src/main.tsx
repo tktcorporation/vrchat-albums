@@ -6,14 +6,15 @@ import './components/lib/wdyr';
 
 import './index.css';
 import App from './v2/App';
+import { ViewerApp } from './v2/viewer/ViewerApp';
 
 const container = document.querySelector('#root');
 if (!container) {
   throw new Error('Root element not found');
 }
+// 写真のウィンドウは同じ画面を `#viewer` 付きで読み込む（electron/viewerWindow.ts）。
+const isViewer = window.location.hash === '#viewer';
 const root = createRoot(container);
 root.render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
+  <React.StrictMode>{isViewer ? <ViewerApp /> : <App />}</React.StrictMode>,
 );

@@ -9,7 +9,7 @@
  *
  * Electron に依存しないため、main プロセスの各所とテストから直接使える。
  *
- * @see electron/electronUtil.ts - ウィンドウのナビゲーション / window.open ガード
+ * @see electron/appWindow.ts - ウィンドウのナビゲーション / window.open ガード
  * @see electron/module/electronUtil/service.ts - openUrlInDefaultBrowser
  */
 

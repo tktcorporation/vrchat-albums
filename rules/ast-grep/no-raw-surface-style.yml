@@ -2,11 +2,12 @@ id: no-raw-surface-style
 language: Tsx
 severity: error
 message: |
-  色・角丸・影は src/index.css のトークンで指定してください。
+  色・角丸・影・半透明の面は src/index.css のトークンで指定してください。
 note: |
   - 色: text-foreground / text-muted-foreground / bg-foreground/6 / bg-popover / text-destructive など
   - 角丸: rounded-media / item / control / panel / dialog / full
   - 影: shadow-lift / float / dialog
+  - 半透明の面: album-toolbar / album-glass / photo-scrim
   写真の上に載せる文字や操作だけは white / black を使えます。使い分けは DESIGN.md を参照。
 rule:
   kind: string_fragment
@@ -15,6 +16,7 @@ rule:
     - regex: '(^|[\s:])(text|bg|border|ring|outline|fill|stroke|from|via|to|shadow)-\[(#|rgb|hsl|oklch)'
     - regex: '(^|[\s:])rounded(-[trblse]{1,2})?(-(xs|sm|md|lg|xl|[234]xl|\[[0-9.][^\]]*\]))?(\s|$)'
     - regex: '(^|[\s:])(drop-)?shadow(-(2xs|xs|sm|md|lg|xl|2xl|\[[^\]]+\]))?(\s|$)'
+    - regex: '(^|[\s:])(backdrop-|(bg|from|via|to)-(black|white|stage|background|popover|card|muted|secondary|accent|surface-elevated|surface-sunken)/)'
 files:
   - src/**/*.tsx
 ignores:

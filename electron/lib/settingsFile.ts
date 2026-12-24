@@ -47,6 +47,13 @@ const WindowBoundsSchema = z.object({
 
 export type WindowBounds = z.infer<typeof WindowBoundsSchema>;
 
+/** 写真のウィンドウの位置と大きさ。最大化して閉じたときは、最大化する前の値と一緒に覚える */
+export const ViewerWindowStateSchema = WindowBoundsSchema.extend({
+  maximized: z.boolean(),
+});
+
+export type ViewerWindowState = z.infer<typeof ViewerWindowStateSchema>;
+
 /**
  * main が読む値だけのスキーマ。項目ごとに検証し、壊れた項目は「未設定」として扱う。
  * 1 つの項目が壊れているだけで、他の項目まで読めなくしないため。
@@ -56,6 +63,7 @@ const SettingsSnapshotSchema = z.object({
   termsVersion: z.string().optional().catch(undefined),
   backgroundFileCreateFlag: z.boolean().optional().catch(undefined),
   windowBounds: WindowBoundsSchema.optional().catch(undefined),
+  viewerWindow: ViewerWindowStateSchema.optional().catch(undefined),
 });
 
 /** main が読む設定。未設定の項目は、処理本体の `settingStore` と同じ既定値に倒す */
@@ -64,6 +72,7 @@ export interface SettingsSnapshot {
   readonly termsVersion: string;
   readonly backgroundFileCreateFlag: boolean;
   readonly windowBounds: WindowBounds | undefined;
+  readonly viewerWindow: ViewerWindowState | undefined;
 }
 
 const EMPTY_SNAPSHOT: SettingsSnapshot = {
@@ -71,6 +80,7 @@ const EMPTY_SNAPSHOT: SettingsSnapshot = {
   termsVersion: '',
   backgroundFileCreateFlag: false,
   windowBounds: undefined,
+  viewerWindow: undefined,
 };
 
 type ReadFailure =
@@ -131,5 +141,6 @@ export const readSettingsSnapshot = (filePath: string): SettingsSnapshot => {
       result.data.backgroundFileCreateFlag ??
       EMPTY_SNAPSHOT.backgroundFileCreateFlag,
     windowBounds: result.data.windowBounds,
+    viewerWindow: result.data.viewerWindow,
   };
 };

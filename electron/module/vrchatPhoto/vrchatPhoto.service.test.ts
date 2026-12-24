@@ -3,9 +3,12 @@ import type { Dirent, PathLike } from 'node:fs';
 import * as nodefsPromises from 'node:fs/promises';
 
 import * as dateFns from 'date-fns';
+import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type FolderDigest, FolderDigestSchema } from '../../lib/brandedTypes';
+import { registerHost } from '../../lib/host';
+import { createTestHost } from '../../lib/host/testHost';
 import {
   getSettingStore,
   type PhotoFolderScanStates,
@@ -242,6 +245,10 @@ describe('createVRChatPhotoPathIndex', () => {
 
     // DB model モック
     vi.mocked(model.createOrUpdateListVRChatPhotoPath).mockResolvedValue([]);
+    // 前回のスキャンより古いファイルは、取り込み済みとして扱う
+    vi.mocked(model.filterIndexedPhotoPaths).mockImplementation(
+      async (paths) => new Set(paths),
+    );
   });
 
   afterEach(() => {
@@ -326,7 +333,7 @@ describe('createVRChatPhotoPathIndex', () => {
       expect(statCalls).toContain(extraFilePath);
     });
 
-    it('mtimeが前回スキャン以前のファイルはスキップする', async () => {
+    it('mtimeが前回スキャン以前の、取り込み済みのファイルはスキップする', async () => {
       // 2024-02フォルダは変更あり（ダイジェスト不一致）だがmtimeは古い
       savedScanStates = {
         [yearMonthFolder2024_02]: {
@@ -348,6 +355,39 @@ describe('createVRChatPhotoPathIndex', () => {
       // file1Path（1時間前）とextraFilePath（現在）は含まれる
       expect(savedPaths).toContain(file1Path);
       expect(savedPaths).toContain(extraFilePath);
+    });
+
+    it('スキャンの途中でゴミ箱へ移した写真は登録せず、そのフォルダを次も見直す', async () => {
+      registerHost(createTestHost());
+      vi.mocked(model.getVRChatPhotoPathByPhotoPath).mockResolvedValue({
+        photoPath: file1Path,
+      } as model.VRChatPhotoPathModel);
+      vi.mocked(model.deleteVRChatPhotoPathModel).mockResolvedValue(undefined);
+      let isTrashed = false;
+      vi.mocked(readImageDimensionsBatch).mockImplementation(async (paths) => {
+        if (!isTrashed) {
+          isTrashed = true;
+          await Effect.runPromise(
+            service.trashVRChatPhoto({ id: '1', photoPath: file1Path }),
+          );
+        }
+        return paths.map(() => ({ width: 1920, height: 1080 }));
+      });
+
+      await service.createVRChatPhotoPathIndex(true);
+
+      const savedPaths = vi
+        .mocked(model.createOrUpdateListVRChatPhotoPath)
+        .mock.calls.flatMap((call) => call[0])
+        .map((d) => d.photoPath);
+      expect(savedPaths).not.toContain(file1Path);
+      expect(savedPaths).toContain(file2Path);
+      expect(savedScanStates[yearMonthFolder2024_01].digest).toBe(
+        '0'.repeat(32),
+      );
+      expect(savedScanStates[yearMonthFolder2024_02].digest).not.toBe(
+        '0'.repeat(32),
+      );
     });
 
     it('前回スキャン日時がないフォルダは全ファイルを処理する', async () => {
@@ -1162,7 +1202,8 @@ describe('createVRChatPhotoPathIndex', () => {
       expect(result.worldJoinPhotoPaths).toContain(wrldPngPath);
     });
 
-    it('走査済みのフォルダへ古い mtime のままコピーされたファイルも返す', async () => {
+    it('走査済みのフォルダへ古い mtime のまま入ったファイルも、登録して返す', async () => {
+      vi.mocked(model.filterIndexedPhotoPaths).mockResolvedValue(new Set());
       savedScanStates = {
         [yearMonthFolder2024_01]: {
           // コピー前のファイル一覧のダイジェスト
@@ -1189,12 +1230,11 @@ describe('createVRChatPhotoPathIndex', () => {
 
       const result = await service.createVRChatPhotoPathIndex(true);
 
-      // mtime が前回スキャンより古いので登録対象からは外れる
       const savedPaths = vi
         .mocked(model.createOrUpdateListVRChatPhotoPath)
         .mock.calls.flatMap((call) => call[0])
         .map((d) => d.photoPath);
-      expect(savedPaths).not.toContain(wrldPngPath);
+      expect(savedPaths).toContain(wrldPngPath);
       expect(result.worldJoinPhotoPaths).toContain(wrldPngPath);
     });
 

@@ -88,7 +88,7 @@ const requestPlayers = createPlayerBatcher((joinDateTimes) =>
   trpcClient.logInfo.getSessionInfoBatch.query(joinDateTimes),
 );
 
-/** その訪問の間にいた人。まだ分からない間と、取れなかったときは null。 */
+/** その訪問の間にいた人。まだ分からない間は null、取れなかったときは空。 */
 export const useSessionPlayers = (
   joinDateTime: Date,
   enabled: boolean,
@@ -112,6 +112,9 @@ export const useSessionPlayers = (
       })
       .catch((error: unknown) => {
         logger.warn({ message: 'Failed to load players of a visit', error });
+        if (isCurrent) {
+          setLoaded({ time: joinDateTime.getTime(), players: [] });
+        }
       });
     return () => {
       isCurrent = false;

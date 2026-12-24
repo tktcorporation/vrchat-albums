@@ -8,6 +8,7 @@ import { captureException, captureMessage } from '@sentry/electron/main';
 import { app, BrowserWindow, dialog } from 'electron';
 import { autoUpdater } from 'electron-updater';
 
+import { registerWindowControls, revealWindow } from './appWindow';
 import * as electronUtil from './electronUtil';
 import { createAppLifecycle } from './lib/appLifecycle';
 import { createBackendSupervisor } from './lib/backendProcess/supervisor';
@@ -27,6 +28,7 @@ import {
   settingStoreFilePath,
 } from './lib/settingsFile';
 import { startTrpcBroker } from './lib/trpcTransport';
+import { announcePhotoRemoved, registerViewerWindow } from './viewerWindow';
 
 const hostInfo = createElectronHostInfo(app);
 
@@ -54,6 +56,7 @@ const backend = createBackendSupervisor({
   shell: createElectronHostShell({
     reloadWindow: electronUtil.reloadMainWindow,
     onTermsAccepted: () => initializeMainSentry(readSettings),
+    photoRemoved: announcePhotoRemoved,
   }),
   // 更新のインストールでも、通常の終了と同じ手順で処理本体を終えてからインストーラに渡す
   updater: createElectronUpdater(autoUpdater, {
@@ -81,7 +84,7 @@ const lifecycle = createAppLifecycle({
   app,
   backend,
   getWindows: () => BrowserWindow.getAllWindows(),
-  saveWindowBounds: electronUtil.saveMainWindowBounds,
+  saveWindowBounds: electronUtil.saveOpenWindowBounds,
   isBackgroundEnabled: () => readSettings().backgroundFileCreateFlag,
   platform: process.platform,
 });
@@ -89,7 +92,7 @@ const lifecycle = createAppLifecycle({
 /** 利用者の操作（トレイ・Dock・二重起動）でウィンドウを出す。終了の手順の間は出さない */
 const showWindow = (): void => {
   lifecycle.whenRunning(() => {
-    electronUtil.revealWindow(electronUtil.createOrGetWindow());
+    revealWindow(electronUtil.createOrGetWindow());
   });
 };
 
@@ -100,6 +103,14 @@ startTrpcBroker({ backend });
 electronUtil.initializeWindowBoundsStore({
   load: () => readSettings().windowBounds,
   save: (bounds) => backend.send({ kind: 'setWindowBounds', bounds }),
+});
+
+registerWindowControls();
+registerViewerWindow({
+  loadState: () => readSettings().viewerWindow,
+  saveState: (state) => backend.send({ kind: 'setViewerWindow', state }),
+  getMainWindow: electronUtil.getWindow,
+  whenRunning: lifecycle.whenRunning,
 });
 
 /**
@@ -142,5 +153,10 @@ process.on('unhandledRejection', (error) => logger.error({ message: error }));
 app.on('second-instance', showWindow);
 
 // macOS では起動直後（ウィンドウの描画前）にも activate が届く。描画前のウィンドウは
-// revealWindow が見せないので、最初の表示は createWindow の ready-to-show に任せられる
-app.on('activate', showWindow);
+// revealWindow が見せないので、最初の表示は createAppWindow の ready-to-show に任せられる。
+// 見えているウィンドウがあれば OS がそれを前面に出すので、一覧を写真のウィンドウに重ねない
+app.on('activate', (_event, hasVisibleWindows) => {
+  if (!hasVisibleWindows) {
+    showWindow();
+  }
+});

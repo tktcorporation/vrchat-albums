@@ -1,16 +1,7 @@
-import {
-  Copy,
-  Download,
-  Minus,
-  RefreshCw,
-  Settings,
-  Square,
-  X,
-} from 'lucide-react';
+import { Copy, Download, RefreshCw, Settings, X } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 
-import { cn } from '@/components/lib/utils';
 import { Button } from '@/components/ui/button';
 
 import { trpcReact as trpc } from '../../trpc';
@@ -19,6 +10,11 @@ import type { UseLoadingStateResult } from '../hooks/useLoadingState';
 import { LOG_SYNC_MODE, useLogSync } from '../hooks/useLogSync';
 import { useI18n } from '../i18n/store';
 import SearchCombobox from './SearchCombobox';
+import {
+  maximizeOnDoubleClick,
+  ToolbarButton,
+  WindowButtons,
+} from './ToolbarButton';
 
 interface AppHeaderProps {
   /** 一覧の上端にある月（帯の並べ方では日まで） */
@@ -36,21 +32,6 @@ interface AppHeaderProps {
   >;
   showGalleryControls?: boolean;
 }
-
-/** ウィンドウを最小化する */
-const handleMinimize = () => {
-  window.Main?.Minimize();
-};
-
-/** ウィンドウを最大化する */
-const handleMaximize = () => {
-  window.Main?.Maximize();
-};
-
-/** アプリケーションを終了する */
-const handleClose = () => {
-  window.Main?.Close();
-};
 
 /**
  * 窓の上端の操作バー。いま見ている月・検索・設定と、窓の操作を 1 段にまとめる。
@@ -129,7 +110,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   return (
     <div
       className="album-toolbar window-drag relative z-20 flex shrink-0 items-center gap-3 pr-2 pl-6 font-visit select-none"
-      onDoubleClick={handleMaximize}
+      onDoubleClick={maximizeOnDoubleClick}
     >
       {showGalleryControls && isMultiSelectMode ? (
         <div className="window-no-drag -ml-2.5 flex min-w-0 flex-1 items-center gap-1">
@@ -196,41 +177,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             </ToolbarButton>
           </>
         )}
-        <div className="ml-3 flex items-center gap-0.5">
-          <ToolbarButton label={t('window.minimize')} onClick={handleMinimize}>
-            <Minus />
-          </ToolbarButton>
-          <ToolbarButton label={t('window.maximize')} onClick={handleMaximize}>
-            <Square className="scale-85" />
-          </ToolbarButton>
-          <ToolbarButton
-            label={t('common.close')}
-            onClick={handleClose}
-            className="hover:bg-destructive hover:text-destructive-foreground"
-          >
-            <X />
-          </ToolbarButton>
-        </div>
+        <WindowButtons className="ml-3" />
       </div>
     </div>
   );
 };
-
-/** 操作バーのアイコンだけのボタン。名前は読み上げとツールチップで伝える。 */
-const ToolbarButton = ({
-  label,
-  className,
-  children,
-  ...props
-}: { label: string } & React.ComponentProps<typeof Button>) => (
-  <Button
-    variant="ghost"
-    size="icon-sm"
-    aria-label={label}
-    title={label}
-    className={cn('text-muted-foreground [&>svg]:size-4', className)}
-    {...props}
-  >
-    {children}
-  </Button>
-);

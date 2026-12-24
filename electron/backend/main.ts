@@ -147,6 +147,9 @@ const start = async (init: InitMessage): Promise<BackendRuntime> => {
     setWindowBounds: (bounds) => {
       settingStore.setWindowBounds(bounds);
     },
+    setViewerWindow: (state) => {
+      settingStore.setViewerWindow(state);
+    },
     // 新しい処理が始まらないよう、タイマーと画面との接続を先に止める。実行中の DB の処理を待ってから
     // DB を閉じ、殻の操作の待ちは最後に打ち切る（DB の処理の途中で殻の操作を待つことがあるため）
     shutdown: async () => {

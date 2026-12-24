@@ -67,6 +67,10 @@ export interface HostShell {
    * 失敗時は OS が返したエラーメッセージを、成功時は空文字列を返す（Electron の `shell.openPath` と同じ）。
    */
   openPath(targetPath: string): Promise<string>;
+  /** ファイルを OS のゴミ箱へ移す。移せなければ reject する */
+  trashItem(targetPath: string): Promise<void>;
+  /** 写真を一覧から外したことを、開いているすべてのウィンドウに知らせる */
+  photoRemoved(photoId: string): Promise<void>;
   /** 既定のブラウザで URL を開く。URL の許可判定は呼び出し側が済ませてから渡す */
   openExternal(url: string): Promise<void>;
   showOpenDialog(

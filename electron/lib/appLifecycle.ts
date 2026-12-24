@@ -41,7 +41,7 @@ export interface AppLifecycleDeps {
   readonly app: LifecycleApp;
   readonly backend: Pick<BackendSupervisor, 'send' | 'stop'>;
   readonly getWindows: () => readonly LifecycleWindow[];
-  /** メインウィンドウの位置と大きさの保存を処理本体へ頼む */
+  /** 開いているウィンドウ（一覧と写真）の位置と大きさの保存を処理本体へ頼む */
   readonly saveWindowBounds: () => void;
   /** 設定の「ウィンドウを閉じても常駐する」。ウィンドウをすべて閉じたときに読む */
   readonly isBackgroundEnabled: () => boolean;
@@ -59,7 +59,7 @@ export interface AppLifecycle {
   /** 終了の手順が始まっているか */
   readonly isShuttingDown: () => boolean;
   /**
-   * 終了の手順が始まっていなければ `fn` を実行する。トレイ・二重起動・Dock からウィンドウを出す入口が使う
+   * 終了の手順が始まっていなければ `fn` を実行する。ウィンドウを出す入口（トレイ・二重起動・Dock・一覧で押した写真）が使う
    */
   readonly whenRunning: (fn: () => void) => void;
   /**

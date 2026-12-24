@@ -7,7 +7,10 @@ import { useSessionPlayers } from './hooks/useSessionPlayers';
 import { useWorldInfo } from './useWorldInfo';
 
 /** 訪問 1 件の表示に要る情報（ワールド名・種別・いた人）をまとめて返す。 */
-export const useVisit = ({ worldInfo, joinDateTime }: Visit) => {
+export const useVisit = ({
+  worldInfo,
+  joinDateTime,
+}: Pick<Visit, 'worldInfo' | 'joinDateTime'>) => {
   const { t } = useI18n();
   const world = useWorldInfo(worldInfo?.worldId ?? null);
   const ready = useDetailsReady();

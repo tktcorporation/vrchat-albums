@@ -50,6 +50,7 @@ describe('readSettingsSnapshot', () => {
     termsVersion: '',
     backgroundFileCreateFlag: false,
     windowBounds: undefined,
+    viewerWindow: undefined,
   };
 
   it('ファイルが無ければ既定値を返す', () => {
@@ -73,6 +74,7 @@ describe('readSettingsSnapshot', () => {
         termsVersion: '1.0.0',
         backgroundFileCreateFlag: 'yes',
         windowBounds: { x: 1, y: 2, width: 800, height: 600 },
+        viewerWindow: { x: 3, y: 4, width: 900, height: 700, maximized: true },
         logFilesDir: '/ignored',
       }),
     );
@@ -82,6 +84,7 @@ describe('readSettingsSnapshot', () => {
       termsVersion: '1.0.0',
       backgroundFileCreateFlag: false,
       windowBounds: { x: 1, y: 2, width: 800, height: 600 },
+      viewerWindow: { x: 3, y: 4, width: 900, height: 700, maximized: true },
     });
   });
 

@@ -8,6 +8,7 @@ import { getHost } from '../lib/host';
 import {
   resolveSettingStoreName,
   type SettingStoreName as StoreName,
+  type ViewerWindowState,
 } from '../lib/settingsFile';
 
 const settingStoreKey = [
@@ -310,6 +311,10 @@ const setSettingStore = (name: StoreName) => {
     setWindowBounds: (bounds: Rectangle) => {
       store.set('windowBounds', bounds);
     },
+    // 読むのは main（`electron/lib/settingsFile.ts`）だけ
+    setViewerWindow: (state: ViewerWindowState) => {
+      store.set('viewerWindow', state);
+    },
     getWindowBounds: (): Rectangle | undefined => {
       const bounds = store.get('windowBounds');
       if (
@@ -413,6 +418,7 @@ export interface SettingStore {
   setBackgroundFileCreateFlag: (flag: boolean) => void;
   getWindowBounds: () => Rectangle | undefined;
   setWindowBounds: (bounds: Rectangle) => void;
+  setViewerWindow: (state: ViewerWindowState) => void;
   getTermsAccepted: () => boolean;
   setTermsAccepted: (accepted: boolean) => void;
   getTermsVersion: () => string;

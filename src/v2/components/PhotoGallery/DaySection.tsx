@@ -1,4 +1,4 @@
-import { format } from 'date-fns';
+import { format, isSameYear } from 'date-fns';
 import { ja } from 'date-fns/locale';
 import { memo, type ReactNode, useMemo, useRef, useState } from 'react';
 import { match } from 'ts-pattern';
@@ -31,7 +31,7 @@ export interface PhotoInteraction {
   /** 写真の ID → 選択した順番（1 から） */
   selectionOrder: ReadonlyMap<string, number>;
   isMultiSelectMode: boolean;
-  onOpen: (photo: Photo) => void;
+  onOpenInViewer: (photo: Photo) => void;
   onToggleSelect: (photo: Photo) => void;
   onCopySelected?: () => void;
 }
@@ -44,16 +44,21 @@ interface DaySectionProps {
 
 const useDayLabel = (date: Date) => {
   const { language } = useI18n();
+  // 今年でない日は、何年前の同じ日か分かるように年も添える。
+  const isThisYear = isSameYear(date, new Date());
   return language === 'ja'
     ? {
         day: format(date, 'M月d日', { locale: ja }),
-        weekday: format(date, 'E', { locale: ja }),
+        detail: format(date, isThisYear ? 'E' : 'yyyy年 E', { locale: ja }),
       }
-    : { day: format(date, 'MMM d'), weekday: format(date, 'EEE') };
+    : {
+        day: format(date, 'MMM d'),
+        detail: format(date, isThisYear ? 'EEE' : 'yyyy EEE'),
+      };
 };
 
 const DayHeading = ({ date }: { date: Date }) => {
-  const { day, weekday } = useDayLabel(date);
+  const { day, detail } = useDayLabel(date);
   return (
     <h2
       className="flex items-baseline gap-2 text-2xl font-bold tracking-tight"
@@ -61,7 +66,7 @@ const DayHeading = ({ date }: { date: Date }) => {
     >
       {day}
       <span className="text-sm font-normal tracking-normal text-muted-foreground">
-        {weekday}
+        {detail}
       </span>
     </h2>
   );
@@ -132,9 +137,9 @@ const BandPanel = ({ visit }: { visit: Visit }) => {
         <WorldImage
           worldId={visit.worldInfo?.worldId ?? null}
           size="large"
-          className="absolute inset-0"
+          className="absolute inset-0 transition-[filter] duration-150 group-hover/panel:brightness-90 motion-reduce:transition-none"
         />
-        <span className="photo-caption absolute inset-0 flex flex-col justify-end pr-5 pb-2.5 pl-4 transition-colors duration-150 group-hover/panel:bg-black/10">
+        <span className="photo-caption absolute inset-0 flex flex-col justify-end pr-5 pb-2.5 pl-4">
           <span className="truncate text-sm font-semibold">{details.name}</span>
           <span className="flex items-center gap-2 text-xs opacity-80 tabular-nums">
             {format(visit.joinDateTime, 'H:mm')}
@@ -234,7 +239,7 @@ const PhotoRows = ({
           selectionOrder={selectionOrder.get(photo.id) ?? 0}
           selectedCount={selectionOrder.size}
           isMultiSelectMode={interaction.isMultiSelectMode}
-          onOpen={interaction.onOpen}
+          onOpenInViewer={interaction.onOpenInViewer}
           onToggleSelect={interaction.onToggleSelect}
           onCopySelected={interaction.onCopySelected}
           dimmed={highlightedVisit !== null && highlightedVisit !== visitIndex}

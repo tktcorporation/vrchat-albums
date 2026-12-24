@@ -36,7 +36,8 @@ const ja: Translations = {
     contextMenu: {
       copyPhotoData: 'コピー',
       selectPhoto: '写真を選択',
-      openInPhotoApp: '写真アプリで開く',
+      openInPhotoApp: '標準の写真アプリで開く',
+      openInViewer: 'ビューアで開く',
       showInExplorer: 'フォルダで表示',
     },
     share: '共有',
@@ -60,6 +61,21 @@ const ja: Translations = {
     copyPlayers: 'いた人の名前をコピー',
   },
   viewer: {
+    rotate: '回転',
+    info: '情報',
+    filmstrip: '写真の列',
+    slideshow: 'スライドショー',
+    pause: '一時停止',
+    zoomIn: '拡大',
+    zoomOut: '縮小',
+    actualSize: '等倍',
+    fit: '全体を表示',
+    fullScreen: '全画面',
+    exitFullScreen: '全画面を終える',
+    trash: 'ゴミ箱に移す',
+    trashTitle: 'この写真をゴミ箱に移しますか？',
+    trashFailed: '写真をゴミ箱に移せませんでした。',
+    cancel: 'キャンセル',
     previous: '前の写真',
     next: '次の写真',
     unavailable:
@@ -87,6 +103,11 @@ const ja: Translations = {
       title: '一覧の並べ方',
       split: '左右に分ける',
       band: '帯に載せる',
+    },
+    photoOpen: {
+      title: '写真を押したとき',
+      viewer: 'ビューア',
+      system: '標準の写真アプリ',
     },
     system: {
       startupLaunch: 'PCの起動時に開く',
