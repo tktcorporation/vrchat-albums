@@ -448,6 +448,36 @@ describe('書き出しと、書き出したものの取り込み', () => {
     expect(readExported(exportedFiles)).toEqual([failedJoin]);
   });
 
+  it('DB に無い参加の名前の行を、行を失った古い参加のものにしない', async () => {
+    const lost = logLine.worldJoin('2025.05.10 10:00:00', 1, 'Home');
+    const stored = logLine.worldJoin('2025.05.12 10:00:00', 2, 'Home');
+    await record(lost);
+    overwriteMonth('2025-05', stored);
+
+    const { exportedFiles } = await exportLogs();
+
+    expect(readExported(exportedFiles)).toEqual([...stored, ...lost]);
+  });
+
+  it('ID の行が前の月にある名前の行を、月の初めの失敗した参加の組にしない', async () => {
+    const first = [
+      logLine.worldJoin('2025.04.30 23:59:59', 1)[0],
+      logLine.worldJoin('2025.05.01 00:00:01', 1)[1],
+    ];
+    const [failedJoin] = logLine.worldJoin('2025.05.01 00:00:00', 9);
+    env.writeRawLog(first, { fileName: 'output_log_2025-04-30_09-00-00.txt' });
+    await record([failedJoin]);
+    overwriteMonth('2025-05', [failedJoin, first[1]]);
+    const expected = readRecords();
+    expect(expected.worlds).toHaveLength(1);
+
+    const { exportedFiles } = await exportLogs();
+    env.reset();
+    await caller.importLogStoreFiles({ filePaths: exportedFiles });
+
+    expect(readRecords()).toEqual(expected);
+  });
+
   it('2 つ同時に動いた VRChat の片方の ID の行を失っていても、取り込んだログから両方を読み直せる', async () => {
     const lost = logLine.worldJoin('2025.05.10 10:00:00', 1);
     const other = logLine.worldJoin('2025.05.10 10:00:01', 2);

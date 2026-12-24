@@ -20,6 +20,7 @@ import {
   readAllStoredLines,
   yearMonthOf,
 } from '../fileHandlers/logStorageManager';
+import { parseLogDateTime } from '../parsers/baseParser';
 import {
   extractWorldName,
   findWorldNameIndex,
@@ -89,9 +90,21 @@ const createPeriodTest = ({ from, to }: LogPeriod) => {
   };
 };
 
-/** 行の先頭の日時。文字の順がそのまま日時の順になる */
-const dateTimeOf = (line: string): string =>
-  line.slice(0, LOG_DATE_TIME.length);
+/** 行の先頭の日時（ミリ秒）。日時の無い行では NaN を返す */
+const timeOf = (line: string): number => {
+  const [at] = LOG_DATE_TIME_PATTERN.exec(line) ?? [];
+  if (at === undefined) {
+    return Number.NaN;
+  }
+  const [date, time] = at.split(' ');
+  return parseLogDateTime(date, time).getTime();
+};
+
+/**
+ * ID の行を失った参加と、残っている名前の行を、組とみなす時間の差の上限。名前の行は、ふつう ID の行のすぐ後に出る。
+ * 上限が無いと、DB に無い参加や、PC の時刻帯を変えて日時がずれた参加の名前の行を、古い参加のものにしてしまう
+ */
+const NAME_LINE_DELAY_LIMIT_MS = 5 * 60 * 1000;
 
 /** 同じ出来事の行なら同じになる値。ログの種別の欄と、古い版の DB に無いことがあるプレイヤー ID は除く */
 const identifyEvent = (line: string): string =>
@@ -104,13 +117,10 @@ const identifyEvent = (line: string): string =>
 interface WorldJoin {
   idLine: string;
   name: string;
-  at: string;
+  at: number;
   /** 保存済みの ID の行の位置。行を失っていれば null */
   idIndex: number | null;
 }
-
-const compareText = (x: string, y: string): number =>
-  x === y ? 0 : x < y ? -1 : 1;
 
 const groupBy = <T, K>(
   items: readonly T[],
@@ -168,7 +178,7 @@ const assignNameLines = (
         (line, offset) =>
           !owners.has(start + offset) &&
           extractWorldName(line) === join.name &&
-          dateTimeOf(line) >= join.at,
+          timeOf(line) >= join.at,
       );
     if (nameIndex !== -1) {
       owners.set(start + nameIndex, join);
@@ -180,29 +190,29 @@ const assignNameLines = (
     worldJoins.filter(({ idIndex }) => idIndex === null),
     ({ name }) => name,
   );
-  const nameIndexes = [...lines.keys()]
-    .filter((index) => {
-      const name = extractWorldName(lines[index]);
-      return name !== null && lostByName.has(name) && !owners.has(index);
-    })
-    .toSorted((x, y) =>
-      compareText(dateTimeOf(lines[x]), dateTimeOf(lines[y])),
-    );
-  const nameIndexesByName = groupBy(nameIndexes, (index) =>
-    extractWorldName(lines[index]),
-  );
+  const nameLines = [...lines.entries()].flatMap(([index, line]) => {
+    const name = extractWorldName(line);
+    return name !== null &&
+      lostByName.has(name) &&
+      !owners.has(index) &&
+      LOG_DATE_TIME_PATTERN.test(line)
+      ? [{ index, name, at: timeOf(line) }]
+      : [];
+  });
+  const nameLinesByName = groupBy(nameLines, ({ name }) => name);
   for (const [name, joins] of lostByName) {
-    const waiting = joins.toSorted((x, y) => compareText(x.at, y.at));
+    const waiting = joins.toSorted((x, y) => x.at - y.at);
     const passed: WorldJoin[] = [];
     let next = 0;
-    for (const index of nameIndexesByName.get(name) ?? []) {
-      const nameAt = dateTimeOf(lines[index]);
-      while (next < waiting.length && waiting[next].at <= nameAt) {
+    for (const { index, at } of (nameLinesByName.get(name) ?? []).toSorted(
+      (x, y) => x.at - y.at,
+    )) {
+      while (next < waiting.length && waiting[next].at <= at) {
         passed.push(waiting[next]);
         next++;
       }
       const join = passed.at(-1);
-      if (join) {
+      if (join && at - join.at <= NAME_LINE_DELAY_LIMIT_MS) {
         owners.set(index, join);
         passed.pop();
       }
@@ -240,6 +250,8 @@ const mergeLines = (
     pushAll(monthLines, added);
     linesByMonth.set(yearMonth, monthLines);
   };
+  /** ID の行が別の月か期間の外にある名前の行。ほかの参加の組にならないよう、月の先頭に書く */
+  const detachedLines = new Map<string, string[]>();
 
   /** 同じ行が 2 回保存されていれば、取り込む側が残す、先の方の位置 */
   const storedIndexes = new Map<string, number>();
@@ -261,7 +273,7 @@ const mergeLines = (
             {
               idLine,
               name,
-              at: dateTimeOf(idLine),
+              at: timeOf(idLine),
               idIndex: storedIndexes.get(event) ?? null,
             },
           ];
@@ -299,7 +311,12 @@ const mergeLines = (
           ? toWorldNameLine(line, join.name)
           : lines[nameIndex],
       ]);
-    } else if (owner && nameIndexes.has(owner)) {
+    } else if (owner && !nameIndexes.has(owner)) {
+      detachedLines.set(yearMonth, [
+        ...(detachedLines.get(yearMonth) ?? []),
+        line,
+      ]);
+    } else if (owner) {
       if (owner.idIndex === null) {
         addLines(yearMonth, [owner.idLine, line]);
         restoredIdLines.add(owner.idLine);
@@ -331,6 +348,12 @@ const mergeLines = (
     ) {
       addLines(yearMonthOf(record[0]), record);
     }
+  }
+  for (const [yearMonth, detached] of detachedLines) {
+    linesByMonth.set(yearMonth, [
+      ...detached,
+      ...(linesByMonth.get(yearMonth) ?? []),
+    ]);
   }
   return linesByMonth;
 };
