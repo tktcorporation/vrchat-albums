@@ -198,6 +198,9 @@ describe('createVRChatPhotoPathIndex', () => {
         }
 
         // withFileTypes なしの場合は string[] を返す（ファイル一覧取得用）
+        if (pathStr === mockPhotoDir.value) {
+          return ['2024-01', '2024-02'];
+        }
         if (pathStr === yearMonthFolder2024_01) {
           return [file1Name, 'not-a-vrchat-file.txt'];
         }
@@ -357,38 +360,60 @@ describe('createVRChatPhotoPathIndex', () => {
       expect(savedPaths).toContain(extraFilePath);
     });
 
-    it('スキャンの途中でゴミ箱へ移した写真は登録せず、そのフォルダを次も見直す', async () => {
-      registerHost(createTestHost());
-      vi.mocked(model.getVRChatPhotoPathByPhotoPath).mockResolvedValue({
-        photoPath: file1Path,
-      } as model.VRChatPhotoPathModel);
-      vi.mocked(model.deleteVRChatPhotoPathModel).mockResolvedValue(undefined);
-      let isTrashed = false;
-      vi.mocked(readImageDimensionsBatch).mockImplementation(async (paths) => {
-        if (!isTrashed) {
-          isTrashed = true;
-          await Effect.runPromise(
+    it.each([
+      [
+        'ゴミ箱へ移した',
+        () =>
+          Effect.runPromise(
             service.trashVRChatPhoto({ id: '1', photoPath: file1Path }),
+          ),
+      ],
+      [
+        '消えていると分かった',
+        async () => {
+          vi.mocked(nodefsPromises.stat).mockRejectedValueOnce(
+            Object.assign(new Error('gone'), { code: 'ENOENT' }),
           );
-        }
-        return paths.map(() => ({ width: 1920, height: 1080 }));
-      });
+          await service.validateVRChatPhotoPathModel({ fullpath: file1Path });
+        },
+      ],
+    ])(
+      'スキャンの途中で%s写真は登録せず、そのフォルダを次も見直す',
+      async (_, remove) => {
+        registerHost(createTestHost());
+        vi.mocked(model.getVRChatPhotoPathByPhotoPath).mockResolvedValue({
+          photoPath: file1Path,
+        } as model.VRChatPhotoPathModel);
+        vi.mocked(model.deleteVRChatPhotoPathModel).mockResolvedValue(
+          undefined,
+        );
+        let isRemoved = false;
+        vi.mocked(readImageDimensionsBatch).mockImplementation(
+          async (paths) => {
+            if (!isRemoved) {
+              isRemoved = true;
+              await remove();
+            }
+            return paths.map(() => ({ width: 1920, height: 1080 }));
+          },
+        );
 
-      await service.createVRChatPhotoPathIndex(true);
+        await service.createVRChatPhotoPathIndex(true);
 
-      const savedPaths = vi
-        .mocked(model.createOrUpdateListVRChatPhotoPath)
-        .mock.calls.flatMap((call) => call[0])
-        .map((d) => d.photoPath);
-      expect(savedPaths).not.toContain(file1Path);
-      expect(savedPaths).toContain(file2Path);
-      expect(savedScanStates[yearMonthFolder2024_01].digest).toBe(
-        '0'.repeat(32),
-      );
-      expect(savedScanStates[yearMonthFolder2024_02].digest).not.toBe(
-        '0'.repeat(32),
-      );
-    });
+        const savedPaths = vi
+          .mocked(model.createOrUpdateListVRChatPhotoPath)
+          .mock.calls.flatMap((call) => call[0])
+          .map((d) => d.photoPath);
+        expect(savedPaths).not.toContain(file1Path);
+        expect(savedPaths).toContain(file2Path);
+        expect(savedScanStates[yearMonthFolder2024_01].digest).toBe(
+          '0'.repeat(32),
+        );
+        expect(savedScanStates[yearMonthFolder2024_02].digest).not.toBe(
+          '0'.repeat(32),
+        );
+      },
+    );
 
     it('前回スキャン日時がないフォルダは全ファイルを処理する', async () => {
       // 2024-01はダイジェスト不一致（初回スキャン扱い）
