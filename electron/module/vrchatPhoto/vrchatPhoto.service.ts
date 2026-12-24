@@ -64,7 +64,7 @@ const isWorldJoinPhotoFileName = (filename: string): boolean =>
 
 // サムネイルキャッシュの設定
 const THUMBNAIL_CACHE_DIR_NAME = 'thumbnails';
-/** OS の一時ディレクトリに残っていることのある、引き継ぎ元のフォルダ */
+/** 一時ディレクトリを保存先にしていた版のフォルダ */
 const LEGACY_THUMBNAIL_CACHE_DIR_NAME = 'vrchat-albums-thumbnails';
 /** 使った時刻を書き直す間隔。読むたびに書き込みが起きないように、1 日より細かくは記録しない */
 const LAST_USED_RESOLUTION_MS = 24 * 60 * 60 * 1000;
@@ -113,24 +113,7 @@ const getThumbnailCacheDir = (): string =>
 const getLegacyThumbnailCacheDir = (): string =>
   path.join(getHost().info.paths.temp, LEGACY_THUMBNAIL_CACHE_DIR_NAME);
 
-/**
- * 一時ディレクトリに残るサムネイルを、作り直さずに使えるように引き継ぐ。
- * 別のドライブにあるなどで移せなければ、引き継がずに新しく作り始める。
- */
-const adoptLegacyCacheDir = async (cacheDir: string): Promise<void> => {
-  await Effect.runPromise(
-    Effect.tryPromise(() => fsPromises.access(cacheDir)).pipe(
-      Effect.catch(() =>
-        Effect.tryPromise(() =>
-          fsPromises.rename(getLegacyThumbnailCacheDir(), cacheDir),
-        ),
-      ),
-      Effect.ignore,
-    ),
-  );
-};
-
-/** 引き継げずに一時ディレクトリへ残ったサムネイルを消す。残すと容量の上限が効かない */
+/** 一時ディレクトリに残っているサムネイルを消す。どこからも読まれず、容量の上限も効かない */
 const removeLegacyCacheDir = async (): Promise<void> => {
   await Effect.runPromise(
     Effect.tryPromise(() =>
@@ -170,10 +153,7 @@ interface CacheDirError {
 const ensureCacheDir = (): Effect.Effect<string, CacheDirError> => {
   const cacheDir = getThumbnailCacheDir();
   return Effect.tryPromise({
-    try: async () => {
-      await adoptLegacyCacheDir(cacheDir);
-      await fsPromises.mkdir(cacheDir, { recursive: true });
-    },
+    try: () => fsPromises.mkdir(cacheDir, { recursive: true }),
     catch: (error): CacheDirError => {
       const nodeError = error as NodeJS.ErrnoException;
       if (nodeError.code === 'EEXIST') {
@@ -285,11 +265,42 @@ const readMtime = (filePath: string): Promise<number | 'missing' | 'unknown'> =>
   );
 
 /**
- * 保存したサムネイルを使ってよいか、元の写真と比べる。
+ * 写真の入った写真フォルダが見えているか。見えなければ、写真が無くても消されたとは言えない。
  *
- * - 写真か、写真の入ったフォルダが消えていれば使わない。読み込みを失敗させ、消えた写真を一覧から外す処理につなげる
- * - その上のフォルダも見えなければ使う。外付けのドライブを外している間も一覧を見られるようにする
- * - 更新日時が未来の写真は、何度作り直しても古いと判定されるため、書き換えとはみなさない
+ * 外付けのドライブを外すと、フォルダごと見えなくなるか、空のフォルダだけが残る。
+ * 設定から外したフォルダの写真は、戻ってくるのを待つ理由が無いので、見えているものとして扱う。
+ */
+const isPhotoRootVisible = async (photoPath: string): Promise<boolean> => {
+  const roots = [
+    getVRChatPhotoDirPath(),
+    ...getSettingStore().getVRChatPhotoExtraDirList(),
+  ].map(({ value }) => value);
+  const root = roots.find((dir) => {
+    const relative = path.relative(dir, photoPath);
+    return !relative.startsWith('..') && !path.isAbsolute(relative);
+  });
+  if (root === undefined) {
+    return true;
+  }
+  return Effect.runPromise(
+    Effect.tryPromise(() => fsPromises.readdir(root)).pipe(
+      Effect.match({
+        onSuccess: (names) => names.length > 0,
+        onFailure: () => false,
+      }),
+    ),
+  );
+};
+
+/** 秒への換算やファイルシステムの丸めで、同じ時刻がこの範囲でずれる */
+const MTIME_TOLERANCE_MS = 2;
+
+/**
+ * 保存したサムネイルが、今の写真から作ったものか。
+ *
+ * サムネイルの更新日時には、元の写真の更新日時を入れてある。前後ではなく一致で比べるので、
+ * 古い日付のファイルに差し替えられても分かる。
+ * 写真を確かめられない間は、保存したものを使う。
  */
 const isThumbnailUsable = async (
   photoPath: string,
@@ -297,13 +308,12 @@ const isThumbnailUsable = async (
 ): Promise<boolean> => {
   const photoMtime = await readMtime(photoPath);
   if (photoMtime === 'missing') {
-    const photosRoot = path.dirname(path.dirname(photoPath));
-    return typeof (await readMtime(photosRoot)) !== 'number';
+    // 写真が消されていれば読み込みを失敗させ、一覧から外す処理につなげる
+    return !(await isPhotoRootVisible(photoPath));
   }
   return (
     photoMtime === 'unknown' ||
-    photoMtime <= thumbnailMtimeMs ||
-    photoMtime > Date.now()
+    Math.abs(photoMtime - thumbnailMtimeMs) < MTIME_TOLERANCE_MS
   );
 };
 
@@ -323,14 +333,14 @@ const isCompleteWebp = (data: Buffer): boolean =>
  * サムネイルを使った時刻を記録する。容量の上限を超えたときに、使っていないものから消すため。
  *
  * 読み取りで atime を更新しない環境があるので、明示的に書く。
- * mtime は作った時刻として元の写真と比べるので変えない。
+ * mtime は元の写真と比べるので変えない。
  */
 const recordThumbnailUse = async (
   cachePath: string,
   { atimeMs, mtimeMs }: { atimeMs: number; mtimeMs: number },
 ): Promise<void> => {
   const now = Date.now();
-  if (now - Math.max(atimeMs, mtimeMs) < LAST_USED_RESOLUTION_MS) {
+  if (now - atimeMs < LAST_USED_RESOLUTION_MS) {
     return;
   }
   await Effect.runPromise(
@@ -440,8 +450,7 @@ const getCachedThumbnail = async (
  * - 最初のリクエストのみが書き込みを実行
  * - 後続のリクエストは早期リターン（既に書き込み中のため）
  *
- * 作った時刻には、元の写真を読み始めた時刻を入れる。作っている間に写真が書き換えられても、
- * 次に使うときに古いと分かるようにする。
+ * 更新日時には元の写真の更新日時を入れ、次に使うときに比べられるようにする。
  *
  * アトミック書き込み:
  * - 一時ファイル (.tmp) に書き込み
@@ -451,7 +460,7 @@ const getCachedThumbnail = async (
 const saveThumbnailToCache = async (
   cacheKey: string,
   buffer: Buffer,
-  photoReadAt: Date,
+  photoMtimeMs: number,
 ): Promise<void> => {
   // 既に書き込み中の場合はスキップ
   if (pendingCacheWrites.has(cacheKey)) {
@@ -477,7 +486,11 @@ const saveThumbnailToCache = async (
     yield* Effect.tryPromise({
       try: async () => {
         await fsPromises.writeFile(tempPath, buffer);
-        await fsPromises.utimes(tempPath, photoReadAt, photoReadAt);
+        await fsPromises.utimes(
+          tempPath,
+          Date.now() / 1000,
+          photoMtimeMs / 1000,
+        );
         await fsPromises.rename(tempPath, cachePath);
       },
       catch: (error) => error,
@@ -529,9 +542,7 @@ const saveThumbnailToCache = async (
  */
 type CacheFileStatResult = {
   filePath: string;
-  stats: Awaited<ReturnType<typeof fsPromises.stat>>;
   size: number;
-  mtime: number;
   lastUsedMs: number;
 } | null;
 
@@ -543,10 +554,8 @@ const statCacheFileForCleanup = (
       .stat(filePath)
       .then((stats): CacheFileStatResult => ({
         filePath,
-        stats,
         size: Number(stats.size),
-        mtime: Number(stats.mtimeMs),
-        lastUsedMs: Math.max(Number(stats.atimeMs), Number(stats.mtimeMs)),
+        lastUsedMs: Number(stats.atimeMs),
       }))
       .catch((error): null => {
         const nodeError = error as NodeJS.ErrnoException;
@@ -619,8 +628,6 @@ const readCacheDir = (
 export interface ThumbnailCacheEntry {
   filePath: string;
   size: number;
-  /** 書き込んだ時刻 */
-  mtimeMs: number;
   /** 最後に使った時刻。まだ使っていなければ書き込んだ時刻 */
   lastUsedMs: number;
 }
@@ -639,7 +646,7 @@ export const selectThumbnailCacheFilesToDelete = (
   const isTempFile = (entry: ThumbnailCacheEntry) =>
     entry.filePath.endsWith(TEMP_FILE_SUFFIX);
   const isAbandoned = (entry: ThumbnailCacheEntry) =>
-    isTempFile(entry) && nowMs - entry.mtimeMs > limits.staleTempFileMs;
+    isTempFile(entry) && nowMs - entry.lastUsedMs > limits.staleTempFileMs;
 
   const abandoned = entries.filter(isAbandoned);
   const kept = entries.filter((entry) => !isAbandoned(entry));
@@ -705,7 +712,6 @@ export const cleanupThumbnailCache = async (): Promise<void> => {
     .map((f): ThumbnailCacheEntry => ({
       filePath: f.filePath,
       size: f.size,
-      mtimeMs: f.mtime,
       lastUsedMs: f.lastUsedMs,
     }));
 
@@ -725,10 +731,7 @@ export const cleanupThumbnailCache = async (): Promise<void> => {
     if (current === null) {
       continue;
     }
-    if (
-      current.mtime !== selected.mtimeMs ||
-      current.lastUsedMs !== selected.lastUsedMs
-    ) {
+    if (current.lastUsedMs !== selected.lastUsedMs) {
       skippedCount++;
       continue;
     }
@@ -740,7 +743,7 @@ export const cleanupThumbnailCache = async (): Promise<void> => {
   }
 
   logger.info(
-    `Thumbnail cache cleanup completed. Deleted ${deletedCount}/${toDelete.length} files (kept ${skippedCount} regenerated), freed ${(freedBytes / 1024 / 1024).toFixed(2)}MB`,
+    `Thumbnail cache cleanup completed. Deleted ${deletedCount}/${toDelete.length} files (skipped ${skippedCount} in use), freed ${(freedBytes / 1024 / 1024).toFixed(2)}MB`,
   );
 };
 
@@ -1766,24 +1769,51 @@ export const getVRChatPhotoPathList = async (query?: {
   return model.getVRChatPhotoPathList(query);
 };
 
+type PhotoPathModel = NonNullable<
+  Awaited<ReturnType<typeof model.getVRChatPhotoPathByPhotoPath>>
+>;
+
+/** 取り込みの記録を消す。写真が元の場所に戻ったら、次のスキャンで取り込み直す */
+const removePhotoFromIndex = async (
+  pathModel: PhotoPathModel,
+): Promise<void> => {
+  await model.deleteVRChatPhotoPathModel(pathModel);
+  const settingStore = getSettingStore();
+  settingStore.setPhotoFolderScanStates(
+    withStaleFolders(settingStore.getPhotoFolderScanStates(), [
+      pathModel.photoPath,
+    ]),
+  );
+};
+
 /**
- * VRChat の写真のパスが有効かどうかを検証する
- * 無効な場合は削除する
+ * VRChat の写真のパスが有効かどうかを検証する。
+ * 写真が消されていれば記録を消し、開いているすべてのウィンドウに知らせる。
  */
 export const validateVRChatPhotoPathModel = async ({
   fullpath,
 }: {
   fullpath: string;
-}): Promise<'MODEL_NOT_FOUND' | 'VALID' | 'FILE_NOT_FOUND_MODEL_DELETED'> => {
+}): Promise<
+  | 'MODEL_NOT_FOUND'
+  | 'VALID'
+  | 'PHOTO_NOT_REACHABLE'
+  | 'FILE_NOT_FOUND_MODEL_DELETED'
+> => {
   const pathModel = await model.getVRChatPhotoPathByPhotoPath(fullpath);
   if (!pathModel) {
     return 'MODEL_NOT_FOUND';
   }
-  if (!fs.existsSyncSafe(pathModel.photoPath)) {
-    await model.deleteVRChatPhotoPathModel(pathModel);
-    return 'FILE_NOT_FOUND_MODEL_DELETED';
+  const mtime = await readMtime(pathModel.photoPath);
+  if (typeof mtime === 'number') {
+    return 'VALID';
   }
-  return 'VALID';
+  if (mtime === 'unknown' || !(await isPhotoRootVisible(pathModel.photoPath))) {
+    return 'PHOTO_NOT_REACHABLE';
+  }
+  await removePhotoFromIndex(pathModel);
+  await getHost().shell.photoRemoved(pathModel.id);
+  return 'FILE_NOT_FOUND_MODEL_DELETED';
 };
 
 /** 取り込んだ写真の一覧に無いパスを、削除の対象として渡された */
@@ -1825,13 +1855,7 @@ export const trashVRChatPhoto = (photo: {
         ),
       );
       trashedPhotoPaths.push(pathModel.photoPath);
-      yield* Effect.promise(() => model.deleteVRChatPhotoPathModel(pathModel));
-      const settingStore = getSettingStore();
-      settingStore.setPhotoFolderScanStates(
-        withStaleFolders(settingStore.getPhotoFolderScanStates(), [
-          pathModel.photoPath,
-        ]),
-      );
+      yield* Effect.promise(() => removePhotoFromIndex(pathModel));
     } else if (!isGone()) {
       return yield* new PhotoNotIndexed({
         message: `Photo is not indexed: ${photo.photoPath}`,
@@ -1866,11 +1890,14 @@ const generateThumbnail = (
     );
   const generated = thumbnailQueue
     .add(async () => {
-      const photoReadAt = new Date();
+      // 読んでいる間に書き換えられても次に気づけるように、読む前の更新日時を残す
+      const photoMtime = await readMtime(photoPath);
       const photo = await fsPromises.readFile(photoPath);
       const thumbnail = await new Transformer(photo).resize(width).webp(80);
-      // 応答を遅らせないように、保存は待たない。失敗は saveThumbnailToCache がログに残す
-      void saveThumbnailToCache(cacheKey, thumbnail, photoReadAt);
+      if (typeof photoMtime === 'number') {
+        // 応答を遅らせないように、保存は待たない。失敗は saveThumbnailToCache がログに残す
+        void saveThumbnailToCache(cacheKey, thumbnail, photoMtime);
+      }
       return thumbnail;
     })
     .finally(() => pendingThumbnails.delete(cacheKey));

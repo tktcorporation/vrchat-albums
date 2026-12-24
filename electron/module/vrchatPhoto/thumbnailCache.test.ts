@@ -10,7 +10,8 @@ import { registerHost } from '../../lib/host';
 import { createTestHost } from '../../lib/host/testHost';
 import { getVRChatPhotoItemData } from './vrchatPhoto.service';
 
-const { utimes, readHook } = vi.hoisted(() => ({
+const { utimes, readHook, photoDirs } = vi.hoisted(() => ({
+  photoDirs: { main: '', extra: [] as string[] },
   // 読み取りだけで atime が進む環境でも、明示的に記録したことを確かめる
   utimes: vi.fn(),
   readHook: {
@@ -31,6 +32,14 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   };
 });
 
+vi.mock('../settingStore', () => ({
+  getSettingStore: () => ({
+    getVRChatPhotoDir: () => photoDirs.main,
+    getVRChatPhotoExtraDirList: () =>
+      photoDirs.extra.map((value) => ({ value })),
+  }),
+}));
+
 const DAY = 24 * 60 * 60 * 1000;
 const WIDTH = 32;
 type Color = [number, number, number];
@@ -47,64 +56,61 @@ const solidImage = (color: Color, width: number, height: number) =>
   );
 const toDataUrl = (webp: Buffer) =>
   `data:image/webp;base64,${webp.toString('base64')}`;
-const sleep = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, ms));
 const daysAgo = (days: number) => new Date(Date.now() - days * DAY);
 
 describe('サムネイルのキャッシュ（実ファイルシステム）', () => {
   let tempDir: string;
+  let driveDir: string;
   let photosRoot: string;
   let photoPath: string;
   let cacheDir: string;
-  let bluePng: Buffer;
 
   const read = () =>
     Effect.runPromise(getVRChatPhotoItemData({ photoPath, width: WIDTH }));
-  /** 保存が終わったサムネイルの場所 */
-  const waitForSaved = () =>
-    vi.waitFor(() => {
-      const saved = fs
-        .readdirSync(cacheDir)
-        .find((name) => name.endsWith('.webp'));
-      expect(saved).toBeDefined();
-      return path.join(cacheDir, String(saved));
-    });
+  const createThumbnail = async () =>
+    toDataUrl(
+      await new Transformer(fs.readFileSync(photoPath)).resize(WIDTH).webp(80),
+    );
   /**
-   * 写真から作ったものと見分けの付くサムネイルを、過去に保存した状態にする。
+   * 写真のサムネイルを保存し、作り直したものと見分けの付く中身に入れ替える。
    * @returns 保存したものを返したときの値
    */
-  const placeSavedThumbnail = async (savedAt: Date) => {
+  const placeSavedThumbnail = async (usedAt: Date) => {
     await read();
-    const thumbnailPath = await waitForSaved();
+    const thumbnailPath = await vi.waitFor(() => {
+      const name = fs.readdirSync(cacheDir).find((n) => n.endsWith('.webp'));
+      expect(name).toBeDefined();
+      return path.join(cacheDir, String(name));
+    });
+    const { mtime } = fs.statSync(thumbnailPath);
     const marker = await solidImage([0, 200, 0], WIDTH, WIDTH).webp(80);
     fs.writeFileSync(thumbnailPath, marker);
-    fs.utimesSync(thumbnailPath, savedAt, savedAt);
+    fs.utimesSync(thumbnailPath, usedAt, mtime);
     utimes.mockClear();
     return { saved: toDataUrl(marker), thumbnailPath };
   };
-
-  beforeEach(async () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vrchat-albums-cache-'));
-    registerHost(
-      createTestHost({
-        paths: {
-          userData: path.join(tempDir, 'userData'),
-          temp: path.join(tempDir, 'temp'),
-        },
-      }),
-    );
-    fs.mkdirSync(path.join(tempDir, 'userData'));
-    cacheDir = path.join(tempDir, 'userData', 'thumbnails');
-    photosRoot = path.join(tempDir, 'drive', 'VRChat');
+  const placePhoto = async (root: string) => {
+    photosRoot = root;
     photoPath = path.join(
-      photosRoot,
+      root,
       '2024-01',
       'VRChat_2024-01-15_10-00-00.000_1920x1080.png',
     );
     fs.mkdirSync(path.dirname(photoPath), { recursive: true });
     fs.writeFileSync(photoPath, await solidImage(RED, 64, 36).png());
     fs.utimesSync(photoPath, daysAgo(900), daysAgo(900));
-    bluePng = await solidImage(BLUE, 64, 36).png();
+    fs.mkdirSync(path.join(root, '2024-02'));
+  };
+
+  beforeEach(async () => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vrchat-albums-cache-'));
+    utimes.mockClear();
+    registerHost(createTestHost({ paths: { userData: tempDir } }));
+    cacheDir = path.join(tempDir, 'thumbnails');
+    driveDir = path.join(tempDir, 'drive');
+    photoDirs.main = path.join(driveDir, 'VRChat');
+    photoDirs.extra = [];
+    await placePhoto(photoDirs.main);
   });
 
   afterEach(() => {
@@ -114,32 +120,32 @@ describe('サムネイルのキャッシュ（実ファイルシステム）', (
     registerHost(createTestHost());
   });
 
-  it('元の写真が変わらなければ、1 年前に保存したものを使う', async () => {
+  it('元の写真が変わらなければ、1 年使っていなくても作り直さない', async () => {
     const { saved } = await placeSavedThumbnail(daysAgo(365));
     expect(await read()).toBe(saved);
   });
 
-  it('元の写真が後から書き換えられたら作り直す', async () => {
-    const { saved } = await placeSavedThumbnail(daysAgo(10));
-    fs.utimesSync(photoPath, daysAgo(5), daysAgo(5));
-    expect(await read()).not.toBe(saved);
+  it.each([
+    ['新しい', 5],
+    ['古い', 1200],
+  ])('元の写真が%s日付のものに変わったら作り直す', async (_, days) => {
+    await placeSavedThumbnail(daysAgo(10));
+    fs.writeFileSync(photoPath, await solidImage(BLUE, 64, 36).png());
+    fs.utimesSync(photoPath, daysAgo(days), daysAgo(days));
+    expect(await read()).toBe(await createThumbnail());
   });
 
   it('作っている間に写真が書き換えられたら、次に使うときに作り直す', async () => {
+    const bluePng = await solidImage(BLUE, 64, 36).png();
     readHook.afterRead = async (filePath) => {
       if (filePath === photoPath) {
         readHook.afterRead = undefined;
-        // 読み始め・書き換え・保存の順が、更新日時の粗い OS でも入れ替わらないように間を空ける
-        await sleep(20);
-        const rewrittenAt = new Date();
         fs.writeFileSync(photoPath, bluePng);
-        fs.utimesSync(photoPath, rewrittenAt, rewrittenAt);
-        await sleep(20);
       }
     };
-    const red = await read();
-    await waitForSaved();
-    expect(await read()).not.toBe(red);
+    await read();
+    await vi.waitFor(() => expect(fs.readdirSync(cacheDir)).toHaveLength(1));
+    expect(await read()).toBe(await createThumbnail());
   });
 
   it.each([
@@ -151,44 +157,72 @@ describe('サムネイルのキャッシュ（実ファイルシステム）', (
     await expect(read()).rejects.toThrow('InputFileIsMissing');
   });
 
-  it('ドライブごと見えない間は、保存したものを使う', async () => {
+  it.each([
+    [
+      '写真フォルダごと見えない',
+      () => fs.rmSync(driveDir, { recursive: true }),
+    ],
+    [
+      '空の写真フォルダだけが残っている',
+      () => {
+        fs.rmSync(photosRoot, { recursive: true });
+        fs.mkdirSync(photosRoot);
+      },
+    ],
+  ])('%s間は、保存したものを使う', async (_, unplug) => {
     const { saved } = await placeSavedThumbnail(daysAgo(10));
-    fs.rmSync(path.join(tempDir, 'drive'), { recursive: true });
+    unplug();
     expect(await read()).toBe(saved);
   });
 
-  it('更新日時が未来の写真を、読むたびに作り直さない', async () => {
+  it('追加の写真フォルダが見えない間も、保存したものを使う', async () => {
+    const extraRoot = path.join(tempDir, 'extra', 'photos');
+    photoDirs.extra = [extraRoot];
+    await placePhoto(extraRoot);
     const { saved } = await placeSavedThumbnail(daysAgo(10));
-    fs.utimesSync(photoPath, daysAgo(-365), daysAgo(-365));
+    fs.rmSync(path.join(tempDir, 'extra'), { recursive: true });
     expect(await read()).toBe(saved);
   });
+
+  // Windows では、同じ状況の stat が ENOENT（写真が無い）になる
+  it.skipIf(process.platform === 'win32')(
+    '写真を確かめられないときは、保存したものを使う',
+    async () => {
+      const { saved } = await placeSavedThumbnail(daysAgo(10));
+      // フォルダのあった場所がファイルになると、stat は ENOTDIR で失敗する
+      fs.rmSync(path.dirname(photoPath), { recursive: true });
+      fs.writeFileSync(path.dirname(photoPath), '');
+      expect(await read()).toBe(saved);
+    },
+  );
 
   it.each([
     ['空', 0],
     ['途中まで', 40],
   ])('保存したファイルが%sなら作り直す', async (_, size) => {
     const { thumbnailPath } = await placeSavedThumbnail(daysAgo(10));
+    const { mtime } = fs.statSync(thumbnailPath);
     fs.truncateSync(thumbnailPath, size);
-    fs.utimesSync(thumbnailPath, daysAgo(10), daysAgo(10));
-    const data = await read();
-    expect(data).toBe(
-      toDataUrl(
-        await new Transformer(fs.readFileSync(photoPath))
-          .resize(WIDTH)
-          .webp(80),
-      ),
-    );
+    fs.utimesSync(thumbnailPath, mtime, mtime);
+    expect(await read()).toBe(await createThumbnail());
   });
 
-  it('使った時刻を記録し、保存した時刻は変えない', async () => {
-    const savedAt = daysAgo(30);
-    const { thumbnailPath } = await placeSavedThumbnail(savedAt);
+  it('昔の写真から作ったばかりのサムネイルも、使った時刻は今にする', async () => {
+    await read();
+    await vi.waitFor(() => expect(utimes).toHaveBeenCalled());
+    const [, usedAtSec] = utimes.mock.lastCall ?? [];
+    expect(usedAtSec).toBeGreaterThan(daysAgo(1).getTime() / 1000);
+  });
+
+  it('使った時刻を記録し、写真と比べる日時は変えない', async () => {
+    const { saved, thumbnailPath } = await placeSavedThumbnail(daysAgo(30));
     await read();
     await vi.waitFor(() => expect(utimes).toHaveBeenCalledOnce());
     await utimes.mock.results[0].value;
-    const { atimeMs, mtimeMs } = fs.statSync(thumbnailPath);
-    expect(atimeMs).toBeGreaterThan(Date.now() - DAY);
-    expect(mtimeMs).toBeCloseTo(savedAt.getTime(), 0);
+    expect(fs.statSync(thumbnailPath).atimeMs).toBeGreaterThan(
+      Date.now() - DAY,
+    );
+    expect(await read()).toBe(saved);
   });
 
   it('1 日以内に使ったサムネイルには、読むたびに書き込まない', async () => {
@@ -196,16 +230,5 @@ describe('サムネイルのキャッシュ（実ファイルシステム）', (
     await read();
     await read();
     expect(utimes).not.toHaveBeenCalled();
-  });
-
-  it('一時ディレクトリに残るサムネイルを引き継ぐ', async () => {
-    const { saved } = await placeSavedThumbnail(daysAgo(10));
-    fs.mkdirSync(path.join(tempDir, 'temp'));
-    fs.renameSync(
-      cacheDir,
-      path.join(tempDir, 'temp', 'vrchat-albums-thumbnails'),
-    );
-    expect(await read()).toBe(saved);
-    expect(fs.readdirSync(path.join(tempDir, 'temp'))).toEqual([]);
   });
 });
