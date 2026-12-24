@@ -61,6 +61,10 @@ describe('拡大と縮小', () => {
 
   it('収まる大きさより小さくはならず、収めた表示に戻る', () => {
     expect(zoomBy(zoomTo(FIT_VIEW, 0.6, frame), 0.5, frame)).toEqual(FIT_VIEW);
+    const wide = { ...frame, stage: { width: 1360, height: 900 } };
+    expect(zoomBy(zoomBy(FIT_VIEW, 1.25, wide), 1 / 1.25, wide)).toEqual(
+      FIT_VIEW,
+    );
   });
 
   it('等倍の 8 倍で止まる', () => {

@@ -175,6 +175,11 @@ export const PhotoStage = ({
     return () => element.removeEventListener('wheel', handleWheel);
   }, [frame, onViewChange]);
 
+  /**
+   * 続けて押したうちの、1 回目を押したときの写真。
+   * 送るボタンを 2 度押すと、2 回目は替わった後の写真に届くので、拡大の操作とみなさない。
+   */
+  const firstClicked = useRef<string | null>(null);
   /** つかんでいる間の、直前のポインターの位置 */
   const dragFrom = useRef<Point>({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
@@ -192,8 +197,13 @@ export const PhotoStage = ({
         'relative size-full touch-none overflow-hidden select-none',
         canPan && (isDragging ? 'cursor-grabbing' : 'cursor-grab'),
       )}
+      onClick={(event) => {
+        if (event.detail === 1) {
+          firstClicked.current = photo.id;
+        }
+      }}
       onDoubleClick={(event) => {
-        if (frame) {
+        if (frame && firstClicked.current === photo.id) {
           const anchor = anchorOf(event, event.currentTarget);
           onViewChange((current) => toggleActualSize(current, frame, anchor));
         }

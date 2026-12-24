@@ -593,9 +593,8 @@ const StepButton = ({
     aria-label={label}
     title={label}
     onMouseDown={keepFocus}
-    // 写真の面の上にあるので、つかむ操作とダブルクリックの拡大を始めさせない。
+    // 写真の面の上にあるので、つかむ操作を始めさせない。
     onPointerDown={(event) => event.stopPropagation()}
-    onDoubleClick={(event) => event.stopPropagation()}
     onClick={onClick}
     className={cn(
       'absolute top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-black/40 text-white opacity-0 backdrop-blur-md hover:bg-black/60 transition-opacity duration-150 group-hover/stage:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-white motion-reduce:transition-none [&>svg]:size-6',

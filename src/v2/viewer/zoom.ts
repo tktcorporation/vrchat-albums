@@ -89,7 +89,8 @@ export const zoomTo = (
   anchor: Point = { x: 0, y: 0 },
 ): View => {
   const fit = fitScale(frame);
-  if (scale <= fit) {
+  // 拡大して同じだけ縮めた倍率は、計算の誤差で `fit` をわずかに上回ることがある。
+  if (scale <= fit * (1 + 1e-6)) {
     return FIT_VIEW;
   }
   const next = Math.min(scale, actualScale(frame) * MAX_ZOOM);

@@ -291,13 +291,25 @@ describe('写真のウィンドウ', () => {
     expect(shown()).toBe('1.png');
   });
 
-  it('送るボタンの上でもホイールで拡大し、続けて押しても拡大しない', () => {
+  it('送るボタンの上でもホイールで拡大する', () => {
     open();
-    const next = screen.getByLabelText('次の写真');
-    fireEvent.doubleClick(next);
-    expect(percent()).toBe('50%');
-    fireEvent.wheel(next, { deltaY: -100 });
+    fireEvent.wheel(screen.getByLabelText('次の写真'), { deltaY: -100 });
     expect(percent()).toBe('64%');
+  });
+
+  it('同じ写真を続けて押したときだけ等倍にし、送るボタンの続けて押しでは変えない', () => {
+    open();
+    const stage = screen.getByTestId('photo-stage');
+    // 最後の写真へ送ると次のボタンは消え、2 回目は写真の面に届く。
+    fireEvent.click(screen.getByLabelText('次の写真'), { detail: 1 });
+    expect(screen.queryByLabelText('次の写真')).toBeNull();
+    fireEvent.click(stage, { detail: 2 });
+    fireEvent.doubleClick(stage);
+    expect(percent()).toBe('50%');
+    fireEvent.click(stage, { detail: 1 });
+    fireEvent.click(stage, { detail: 2 });
+    fireEvent.doubleClick(stage);
+    expect(percent()).toBe('100%');
   });
 
   it('最後の 1 枚を消したら、ウィンドウを閉じる', () => {
