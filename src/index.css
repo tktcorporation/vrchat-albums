@@ -260,7 +260,7 @@
   height: var(--album-toolbar-height);
 }
 
-/* fixed の検索画面の基準が変わらないよう、ぼかすのは背景の疑似要素だけ。 */
+/* 目盛りの文字はぼかさず、面だけを疑似要素でぼかす。 */
 .album-rail::before {
   content: '';
   position: absolute;

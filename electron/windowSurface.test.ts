@@ -16,13 +16,16 @@ const { nativeTheme, ipcMain } = await vi.hoisted(async () => {
     ipcMain: new EventEmitter(),
   };
 });
-vi.mock('electron', () => ({ nativeTheme, ipcMain }));
+const systemPreferences = vi.hoisted(() => ({ registerDefaults: vi.fn() }));
+vi.mock('electron', () => ({ nativeTheme, ipcMain, systemPreferences }));
 
 import {
   followTheme,
   registerThemeSource,
+  roundWindowCorners,
   surfaceColor,
   surfaceEdge,
+  surfaceOptions,
 } from './windowSurface';
 
 /** `src/index.css` の `--名前: 色相 彩度% 明度%` を、先頭から数えて `index` 番目の定義で読み、#rrggbb にする */
@@ -44,6 +47,20 @@ const cssColor = (name: string, index: number): string => {
       .padStart(2, '0');
   };
   return `#${channel(0)}${channel(8)}${channel(4)}`;
+};
+
+/** `--glass-tint` の濃さ（0〜1）を、先頭から数えて `index` 番目の定義で読む */
+const glassTint = (index: number): number => {
+  const css = fs.readFileSync(
+    path.join(import.meta.dirname, '../src/index.css'),
+    'utf8',
+  );
+  return Number([...css.matchAll(/--glass-tint: (\d+)%;/g)][index][1]) / 100;
+};
+
+const contrast = (a: string, b: string): number => {
+  const [light, dark] = [luminance(a), luminance(b)].toSorted((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
 };
 
 const luminance = (hex: string): number => {
@@ -84,6 +101,55 @@ describe('ウィンドウの面と縁', () => {
     nativeTheme.inForcedColorsMode = true;
     expect(surfaceEdge('page')).toBeNull();
     expect(surfaceEdge('stage')).toBeNull();
+  });
+});
+
+describe('macOS のガラスの地', () => {
+  beforeEach(() => {
+    vi.stubGlobal('process', { ...process, platform: 'darwin' });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('一覧だけを、作るときから透かす', () => {
+    expect(surfaceOptions('page')).toEqual({ vibrancy: 'hud' });
+    expect(surfaceOptions('stage')).toEqual({ backgroundColor: '#0e0e10' });
+    vi.stubGlobal('process', { ...process, platform: 'win32' });
+    expect(surfaceOptions('page')).toEqual({
+      backgroundColor: surfaceColor('page'),
+    });
+  });
+
+  // 素材の明るさは、macOS 26 の画面を撮って測った。文字が最も読みにくくなる、テーマと逆の色の背景での値
+  it.each([
+    { name: '明るいテーマ、真っ黒な背景', index: 0, material: 112 },
+    { name: '暗いテーマ、真っ白な背景', index: 1, material: 160 },
+  ])('$name でも文字を読める濃さにする', ({ index, material }) => {
+    const tint = glassTint(index);
+    const page = cssColor('background', index);
+    const ground = `#${[1, 3, 5]
+      .map((start) => Number.parseInt(page.slice(start, start + 2), 16))
+      .map((c) => Math.round(c * tint + material * (1 - tint)))
+      .map((c) => c.toString(16).padStart(2, '0'))
+      .join('')}`;
+    expect(
+      contrast(cssColor('foreground', index), ground),
+    ).toBeGreaterThanOrEqual(5);
+    expect(
+      contrast(cssColor('muted-foreground', index), ground),
+    ).toBeGreaterThanOrEqual(3);
+  });
+
+  it('角の丸みは、利用者の指定を上書きしない既定値として渡す', () => {
+    roundWindowCorners();
+    expect(systemPreferences.registerDefaults).toHaveBeenCalledWith({
+      NSConvolutionOverride1: 26,
+    });
+    systemPreferences.registerDefaults.mockClear();
+    vi.stubGlobal('process', { ...process, platform: 'win32' });
+    roundWindowCorners();
+    expect(systemPreferences.registerDefaults).not.toHaveBeenCalled();
   });
 });
 
@@ -143,6 +209,13 @@ describe('テーマに合わせた塗り直し', () => {
   it('縁の色を選べない OS では、縁に触らない', () => {
     vi.stubGlobal('process', { ...process, platform: 'darwin' });
     expect(openWindow('stage').setAccentColor).not.toHaveBeenCalled();
+  });
+
+  it('透かす地には、不透明な色を塗らない', () => {
+    vi.stubGlobal('process', { ...process, platform: 'darwin' });
+    const window = openWindow('page');
+    nativeTheme.emit('updated');
+    expect(window.setBackgroundColor).not.toHaveBeenCalled();
   });
 
   it('閉じたウィンドウは塗らない', () => {
