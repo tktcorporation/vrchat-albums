@@ -49,7 +49,7 @@ const mainBridge = {
     ipcRenderer.send('viewer:set-fullscreen', enabled);
   },
   onViewerFullScreen: listen<boolean>('viewer:fullscreen'),
-  /** ゴミ箱へ移した写真の ID。どのウィンドウで消しても、すべてのウィンドウに届く */
+  /** 一覧から外した写真の ID。どのウィンドウで外しても、すべてのウィンドウに届く */
   onPhotosRemoved: listen<string[]>('photos-removed'),
 };
 contextBridge.exposeInMainWorld('Main', mainBridge);

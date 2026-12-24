@@ -265,8 +265,9 @@ const readMtime = (filePath: string): Promise<number | 'missing' | 'unknown'> =>
   );
 
 /**
- * 写真の入った写真フォルダが見えているか。見えなければ、写真が無くても消されたとは言えない。
+ * 写真を含む写真フォルダが、すべて見えているか。見えなければ、写真が無くても消されたとは言えない。
  *
+ * 写真フォルダの中に、別のドライブにつながる写真フォルダを足していることもあるので、含むものをすべて確かめる。
  * 外付けのドライブを外すと、フォルダごと見えなくなるか、空のフォルダだけが残る。
  * 設定から外したフォルダの写真は、戻ってくるのを待つ理由が無いので、見えているものとして扱う。
  */
@@ -275,22 +276,29 @@ const isPhotoRootVisible = async (photoPath: string): Promise<boolean> => {
     getVRChatPhotoDirPath(),
     ...getSettingStore().getVRChatPhotoExtraDirList(),
   ].map(({ value }) => value);
-  const root = roots.find((dir) => {
+  const containing = roots.filter((dir) => {
     const relative = path.relative(dir, photoPath);
     return !relative.startsWith('..') && !path.isAbsolute(relative);
   });
-  if (root === undefined) {
-    return true;
-  }
-  return Effect.runPromise(
-    Effect.tryPromise(() => fsPromises.readdir(root)).pipe(
-      Effect.match({
-        onSuccess: (names) => names.length > 0,
-        onFailure: () => false,
-      }),
+  const visible = await Promise.all(
+    containing.map((dir) =>
+      Effect.runPromise(
+        Effect.tryPromise(() => fsPromises.readdir(dir)).pipe(
+          Effect.match({
+            onSuccess: (names) => names.length > 0,
+            onFailure: () => false,
+          }),
+        ),
+      ),
     ),
   );
+  return visible.every(Boolean);
 };
+
+/** 写真が消されたと言い切れるか。写真フォルダが見えない間や、読めない理由が分からないときは false */
+const isPhotoDeleted = async (photoPath: string): Promise<boolean> =>
+  (await readMtime(photoPath)) === 'missing' &&
+  (await isPhotoRootVisible(photoPath));
 
 /** 秒への換算やファイルシステムの丸めで、同じ時刻がこの範囲でずれる */
 const MTIME_TOLERANCE_MS = 2;
@@ -1366,17 +1374,17 @@ export interface PhotoIndexResult {
 }
 
 /**
- * 起動してからゴミ箱へ移した写真。
- * スキャンの途中で移した写真を、そのスキャンが登録し直さないようにするために使う。
+ * 起動してから取り込みの記録を消した写真。
+ * スキャンの途中で消した写真を、そのスキャンが登録し直さないようにするために使う。
  */
-const trashedPhotoPaths: string[] = [];
+const removedPhotoPaths: string[] = [];
 
 /** どのフォルダの中身とも一致しない digest */
 const STALE_FOLDER_DIGEST = FolderDigestSchema.parse('0'.repeat(32));
 
 /**
  * 写真のあるフォルダを、次の差分スキャンで必ず見直させる。
- * ゴミ箱へ移した写真を次のスキャンより前に戻すと、フォルダの中身は前回と同じに見えて飛ばされるため。
+ * 消えた写真を次のスキャンより前に戻すと、フォルダの中身は前回と同じに見えて飛ばされるため。
  */
 const withStaleFolders = (
   states: PhotoFolderScanStates,
@@ -1455,9 +1463,9 @@ export const createVRChatPhotoPathIndex = async (
     ? settingStore.getPhotoFolderScanStates()
     : {};
   const updatedStates: PhotoFolderScanStates = { ...savedStates };
-  const trashedBefore = trashedPhotoPaths.length;
-  /** このスキャンを始めてからゴミ箱へ移した写真 */
-  const trashedDuringScan = () => trashedPhotoPaths.slice(trashedBefore);
+  const removedBefore = removedPhotoPaths.length;
+  /** このスキャンを始めてから記録を消した写真 */
+  const removedDuringScan = () => removedPhotoPaths.slice(removedBefore);
 
   logger.info(
     `Starting photo index creation with ${allDirs.length} directories (mode: ${isIncremental ? 'incremental' : 'full'})`,
@@ -1622,9 +1630,9 @@ export const createVRChatPhotoPathIndex = async (
 
         const batchStartTime = performance.now();
         const photosInBatch = await processPhotoBatch(batch);
-        const trashed = new Set(trashedDuringScan());
+        const removed = new Set(removedDuringScan());
         const processedBatch = photosInBatch.filter(
-          ({ photoPath }) => !trashed.has(photoPath),
+          ({ photoPath }) => !removed.has(photoPath),
         );
 
         if (processedBatch.length > 0) {
@@ -1692,7 +1700,7 @@ export const createVRChatPhotoPathIndex = async (
     // 外側の try-finally と一体で機能するため個別変換は不可。
     try {
       settingStore.setPhotoFolderScanStates(
-        withStaleFolders(updatedStates, trashedDuringScan()),
+        withStaleFolders(updatedStates, removedDuringScan()),
       );
     } catch (stateError) {
       logger.error({
@@ -1777,6 +1785,7 @@ type PhotoPathModel = NonNullable<
 const removePhotoFromIndex = async (
   pathModel: PhotoPathModel,
 ): Promise<void> => {
+  removedPhotoPaths.push(pathModel.photoPath);
   await model.deleteVRChatPhotoPathModel(pathModel);
   const settingStore = getSettingStore();
   settingStore.setPhotoFolderScanStates(
@@ -1804,11 +1813,10 @@ export const validateVRChatPhotoPathModel = async ({
   if (!pathModel) {
     return 'MODEL_NOT_FOUND';
   }
-  const mtime = await readMtime(pathModel.photoPath);
-  if (typeof mtime === 'number') {
+  if (fs.existsSyncSafe(pathModel.photoPath)) {
     return 'VALID';
   }
-  if (mtime === 'unknown' || !(await isPhotoRootVisible(pathModel.photoPath))) {
+  if (!(await isPhotoDeleted(pathModel.photoPath))) {
     return 'PHOTO_NOT_REACHABLE';
   }
   await removePhotoFromIndex(pathModel);
@@ -1829,7 +1837,7 @@ export class PhotoTrashFailed extends Data.TaggedError('PhotoTrashFailed')<{
 /**
  * 写真をゴミ箱へ移して取り込みの記録を消し、開いているすべてのウィンドウに知らせる。
  * 任意のファイルを消せないよう、アプリが取り込んだ写真だけを受け付ける。
- * ファイルがもう無い写真は、移し終えたものとして扱う。
+ * 消されている写真は、移し終えたものとして扱う。
  *
  * @param photo 画面が持っている写真の ID とパス。ID は知らせにだけ使う
  */
@@ -1841,7 +1849,7 @@ export const trashVRChatPhoto = (photo: {
     const pathModel = yield* Effect.promise(() =>
       model.getVRChatPhotoPathByPhotoPath(photo.photoPath),
     );
-    const isGone = () => !fs.existsSyncSafe(photo.photoPath);
+    const isGone = Effect.promise(() => isPhotoDeleted(photo.photoPath));
     if (pathModel) {
       yield* Effect.tryPromise({
         try: () => getHost().shell.trashItem(pathModel.photoPath),
@@ -1851,12 +1859,13 @@ export const trashVRChatPhoto = (photo: {
           }),
       }).pipe(
         Effect.catchTag('PhotoTrashFailed', (error) =>
-          isGone() ? Effect.void : Effect.fail(error),
+          isGone.pipe(
+            Effect.flatMap((gone) => (gone ? Effect.void : Effect.fail(error))),
+          ),
         ),
       );
-      trashedPhotoPaths.push(pathModel.photoPath);
       yield* Effect.promise(() => removePhotoFromIndex(pathModel));
-    } else if (!isGone()) {
+    } else if (!(yield* isGone)) {
       return yield* new PhotoNotIndexed({
         message: `Photo is not indexed: ${photo.photoPath}`,
       });

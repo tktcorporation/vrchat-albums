@@ -23,10 +23,11 @@ import { validateVRChatPhotoPathModel } from './vrchatPhoto.service';
 
 let scanStates: PhotoFolderScanStates = {};
 let photosRoot = '';
+let extraRoots: string[] = [];
 vi.mock('../settingStore', () => ({
   getSettingStore: () => ({
     getVRChatPhotoDir: () => photosRoot,
-    getVRChatPhotoExtraDirList: () => [],
+    getVRChatPhotoExtraDirList: () => extraRoots.map((value) => ({ value })),
     getPhotoFolderScanStates: () => scanStates,
     setPhotoFolderScanStates: (next: PhotoFolderScanStates) => {
       scanStates = next;
@@ -52,6 +53,7 @@ describe('validateVRChatPhotoPathModel', () => {
     registerHost(createTestHost({ shell: { photoRemoved } }));
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vrchat-albums-valid-'));
     photosRoot = path.join(tempDir, 'VRChat');
+    extraRoots = [];
     photoPath = path.join(
       photosRoot,
       '2024-01',
@@ -102,5 +104,13 @@ describe('validateVRChatPhotoPathModel', () => {
     expect(await validate()).toBe('PHOTO_NOT_REACHABLE');
     expect(await findRecord()).not.toBeNull();
     expect(photoRemoved).not.toHaveBeenCalled();
+  });
+
+  it('中にある別の写真フォルダだけが見えない間も、記録を残す', async () => {
+    extraRoots = [path.dirname(photoPath)];
+    fs.rmSync(path.dirname(photoPath), { recursive: true });
+    fs.mkdirSync(path.join(photosRoot, '2024-02'));
+    expect(await validate()).toBe('PHOTO_NOT_REACHABLE');
+    expect(await findRecord()).not.toBeNull();
   });
 });
