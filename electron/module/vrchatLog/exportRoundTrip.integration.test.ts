@@ -399,6 +399,40 @@ describe('書き出しと、書き出したものの取り込み', () => {
 
       await expectRestorable(expected);
     });
+
+    it.each([
+      [
+        '同じ月',
+        '2025.05.10 10:00:00',
+        '2025.05.10 10:00:05',
+        '2025.05.10 10:00:07',
+      ],
+      [
+        '月の境目',
+        '2025.04.30 23:59:50',
+        '2025.04.30 23:59:55',
+        '2025.05.01 00:00:01',
+      ],
+    ])(
+      '名前の行が出なかった参加に、ID の行を失ったワールドの名前を付けない（%s）',
+      async (_, failedAt, lostAt, nameAt) => {
+        const [failedJoin] = logLine.worldJoin(failedAt, 9);
+        const [lostIdLine] = logLine.worldJoin(lostAt, 1);
+        const [, remainingNameLine] = logLine.worldJoin(nameAt, 1);
+        await record([failedJoin, lostIdLine, remainingNameLine]);
+        for (const file of nodeFs.globSync(`${env.logStoreDir}/**/*.txt`)) {
+          const lines = nodeFs.readFileSync(file, 'utf8').split('\n');
+          nodeFs.writeFileSync(
+            file,
+            lines.filter((line) => line !== lostIdLine).join('\n'),
+          );
+        }
+        const expected = readRecords();
+        expect(expected.worlds).toHaveLength(1);
+
+        await expectRestorable(expected);
+      },
+    );
   });
 
   describe('無作為に作ったログ', () => {
@@ -411,10 +445,7 @@ describe('書き出しと、書き出したものの取り込み', () => {
       };
     };
     /** 月の境目をまたぐ、同じ秒の行や、2 行の間に別の行が入るワールド参加を含むログ */
-    const createLines = (
-      random: (max: number) => number,
-      withFailedJoins: boolean,
-    ): string[] => {
+    const createLines = (random: (max: number) => number): string[] => {
       const lines: string[] = [];
       let at = new Date(2025, 3, 30, 23, 58, 0).getTime();
       const tick = () => {
@@ -437,7 +468,8 @@ describe('書き出しと、書き出したものの取り込み', () => {
           for (let i = random(4); i > 0; i--) {
             lines.push(logLine.playerJoin(tick(), 100 * n + i));
           }
-          if (!withFailedJoins || random(4) > 0) {
+          // 残りは、名前の行が出ない、失敗した参加
+          if (random(4) > 0) {
             lines.push(logLine.worldJoin(tick(), n)[1]);
           }
         }
@@ -454,7 +486,7 @@ describe('書き出しと、書き出したものの取り込み', () => {
       async (seed) => {
         const random = createRandom(seed + 1);
         const isDamaged = seed % 2 === 0;
-        await record(createLines(random, !isDamaged));
+        await record(createLines(random));
         // 行の一部を失い、DB にだけ残っている出来事を作る
         for (const yearMonth of isDamaged ? ['2025-04', '2025-05'] : []) {
           const filePath = path.join(
@@ -606,27 +638,30 @@ describe('書き出しと、書き出したものの取り込み', () => {
     expect(env.readLogStoreLines()).toEqual([]);
   });
 
-  it('Windows のドライブごと選んでも、読めないシステムのフォルダで止まらない', async () => {
-    await record(LINES);
-    const { exportedFiles } = await exportLogs();
-    const systemDir = path.join(outputPath, 'System Volume Information');
-    nodeFs.mkdirSync(systemDir);
-    const readdir = nodeFs.promises.readdir;
-    vi.spyOn(nodeFs.promises, 'readdir').mockImplementation((async (
-      ...args: Parameters<typeof readdir>
-    ) => {
-      if (args[0] === systemDir) {
-        throw new Error('EPERM');
-      }
-      return readdir(...args);
-    }) as typeof readdir);
+  it.each(['System Volume Information', '$Recycle.Bin'])(
+    'ドライブごと選んでも、読めないシステムのフォルダ %s で止まらない',
+    async (name) => {
+      await record(LINES);
+      const { exportedFiles } = await exportLogs();
+      const systemDir = path.join(outputPath, name);
+      nodeFs.mkdirSync(systemDir);
+      const readdir = nodeFs.promises.readdir;
+      vi.spyOn(nodeFs.promises, 'readdir').mockImplementation((async (
+        ...args: Parameters<typeof readdir>
+      ) => {
+        if (args[0] === systemDir) {
+          throw new Error('EPERM');
+        }
+        return readdir(...args);
+      }) as typeof readdir);
 
-    const { importedData } = await caller.importLogStoreFiles({
-      filePaths: [outputPath],
-    });
+      const { importedData } = await caller.importLogStoreFiles({
+        filePaths: [outputPath],
+      });
 
-    expect(importedData.processedFiles).toHaveLength(exportedFiles.length);
-  });
+      expect(importedData.processedFiles).toHaveLength(exportedFiles.length);
+    },
+  );
 
   it('途中で落ちた書き出しは、フォルダごと取り込んでも混ざらない', async () => {
     await record(LINES);

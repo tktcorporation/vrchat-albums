@@ -313,6 +313,32 @@ describe('migration service integration', () => {
       ).toBe(false);
     });
 
+    it('移すログが無くても移行を終わらせ、次の起動で案内しない', async () => {
+      await nodeFsPromises.mkdir(path.join(mockOldAppPath, 'logStore'), {
+        recursive: true,
+      });
+      await nodeFsPromises.writeFile(
+        path.join(mockOldAppPath, 'config.json'),
+        '{}',
+      );
+      const { ImportNoFilesFound } =
+        await import('../vrchatLog/importService/errors');
+      vi.mocked(importService['importLogStoreFiles']).mockReturnValue(
+        Effect.fail(new ImportNoFilesFound({ paths: [] })),
+      );
+
+      const migrationResult = await Effect.runPromise(
+        migrationService.performMigration(),
+      );
+
+      expect(migrationResult.errors).toEqual([]);
+      expect(
+        nodeFs.existsSync(
+          path.join(mockCurrentAppPath, '.migration-completed'),
+        ),
+      ).toBe(true);
+    });
+
     it('should use importService for logStore migration', async () => {
       // Create logStore with nested structure
       const logStorePath = path.join(mockOldAppPath, 'logStore');
