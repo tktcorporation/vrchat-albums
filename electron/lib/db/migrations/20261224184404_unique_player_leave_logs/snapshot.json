@@ -496,14 +496,14 @@
     },
     {
       "table": "VRChatPlayerLeaveLogModels",
-      "name": "playerName-leaveDateTime",
+      "name": "leaveDateTime-playerName",
       "columns": [
         {
-          "value": "playerName",
+          "value": "leaveDateTime",
           "isExpression": false
         },
         {
-          "value": "leaveDateTime",
+          "value": "playerName",
           "isExpression": false
         }
       ],

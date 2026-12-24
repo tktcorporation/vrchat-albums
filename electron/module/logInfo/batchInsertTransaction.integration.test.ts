@@ -93,16 +93,21 @@ describe('ログの一括登録のトランザクション', () => {
             playerJoin('Alice', joinDate),
             playerJoin('Bob', joinDate),
           ]),
+          leave: insertVRChatPlayerLeaveLogs(tx, [
+            { leaveDateTime: joinDate, playerName: 'Alice', playerId: null },
+          ]),
         })),
       );
 
     const first = await insertAll();
     expect(first.world).toHaveLength(1);
     expect(first.player.map((row) => row.playerName)).toEqual(['Alice', 'Bob']);
+    expect(first.leave).toHaveLength(1);
 
     const second = await insertAll();
     expect(second.world).toEqual([]);
     expect(second.player).toEqual([]);
-    expect(countRows()).toEqual({ world: 1, playerJoin: 2, playerLeave: 0 });
+    expect(second.leave).toEqual([]);
+    expect(countRows()).toEqual({ world: 1, playerJoin: 2, playerLeave: 1 });
   });
 });

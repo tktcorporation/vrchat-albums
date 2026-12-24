@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import * as datefns from 'date-fns';
 import { drizzle } from 'drizzle-orm/node-sqlite';
+import { migrateSync } from 'drizzle-orm/sqlite-core';
 import { Cause, Effect, Exit } from 'effect';
 import path from 'pathe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -134,7 +135,7 @@ describe('applyMigrations', () => {
     expect(appliedMigrationNames(fresh.sqlite)).toEqual(ALL_MIGRATION_NAMES);
   });
 
-  it('Sequelize が作った DB を複製してから、定義を変えずに引き継ぐ', async () => {
+  it('Sequelize が作った DB を複製してから、基準より後の変更だけを加えて引き継ぐ', async () => {
     const target = openFileDatabase(SEQUELIZE_FIXTURE);
 
     await migrate(target);
@@ -325,33 +326,42 @@ describe('applyMigrations', () => {
     expect(sqliteMaster(target.sqlite)).toEqual(before);
   });
 
-  it('重複した退出の記録を、プレイヤーIDのある 1 行にしてから、一意にする', async () => {
-    const target = openFileDatabase(SEQUELIZE_FIXTURE);
-    target.sqlite.exec(`
-      INSERT INTO VRChatPlayerLeaveLogModels (id, leaveDateTime, playerName, playerId, createdAt, updatedAt)
-      SELECT 'duplicate-' || n.value, leaveDateTime, playerName, 'usr_bob', createdAt, updatedAt
-      FROM VRChatPlayerLeaveLogModels, json_each('[1, 2]') AS n;
-      UPDATE VRChatPlayerLeaveLogModels SET playerId = NULL WHERE id NOT LIKE 'duplicate-%';
-      INSERT INTO VRChatPlayerLeaveLogModels (id, leaveDateTime, playerName, playerId, createdAt, updatedAt)
-      SELECT 'other-player', leaveDateTime, 'Alice', playerId, createdAt, updatedAt
-      FROM VRChatPlayerLeaveLogModels LIMIT 1;
-    `);
-    const readPlayers = () =>
-      target.sqlite
-        .prepare(
-          'SELECT playerName, playerId FROM VRChatPlayerLeaveLogModels ORDER BY playerName',
-        )
-        .all()
-        .map((row) => [row.playerName, row.playerId]);
-    expect(readPlayers()).toHaveLength(4);
+  it.each([
+    { from: 'Sequelize が作った DB', baselineApplied: false },
+    { from: '基準のマイグレーションまで当てた DB', baselineApplied: true },
+  ])(
+    '$from で重複した退出の記録を、プレイヤーIDのある 1 行にしてから、一意にする',
+    async ({ baselineApplied }) => {
+      const target = openFileDatabase(
+        baselineApplied ? undefined : SEQUELIZE_FIXTURE,
+      );
+      if (baselineApplied) {
+        migrateSync(loadEmbeddedMigrations().slice(0, 1), target.db._.session);
+      }
+      target.sqlite.exec(`
+        DELETE FROM VRChatPlayerLeaveLogModels;
+        INSERT INTO VRChatPlayerLeaveLogModels
+          (id, leaveDateTime, playerName, playerId, createdAt, updatedAt)
+        SELECT
+          json_extract(value, '$[0]'), '2025-01-01 00:00:00.000 +00:00',
+          json_extract(value, '$[1]'), json_extract(value, '$[2]'),
+          '2025-01-01 00:00:00.000 +00:00', '2025-01-01 00:00:00.000 +00:00'
+        FROM json_each('[
+          ["1", "Bob", null], ["2", "Bob", "usr_bob"], ["3", "Bob", "usr_bob"], ["4", "Alice", null]
+        ]');
+      `);
 
-    await migrate(target);
+      await migrate(target);
 
-    expect(readPlayers()).toEqual([
-      ['Alice', null],
-      ['Bob', 'usr_bob'],
-    ]);
-  });
+      expect(
+        target.sqlite
+          .prepare('SELECT id FROM VRChatPlayerLeaveLogModels ORDER BY id')
+          .all()
+          .map((row) => row.id),
+      ).toEqual(['2', '4']);
+      expect(appliedMigrationNames(target.sqlite)).toEqual(ALL_MIGRATION_NAMES);
+    },
+  );
 
   it('2 回目以降は何もしない', async () => {
     const target = openFileDatabase(SEQUELIZE_FIXTURE);

@@ -121,10 +121,10 @@ export const vrchatPlayerLeaveLogs = sqliteTable(
     ...timestamps,
   },
   (table) => [
-    // 同じログを読み直しても 1 行にする。一括登録は重複を無視して挿入する
-    uniqueIndex('playerName-leaveDateTime').on(
-      table.playerName,
+    // 同じログを読み直しても 1 行にする。日時を先に置き、同期のたびに最新の退出を探すのにも使う
+    uniqueIndex('leaveDateTime-playerName').on(
       table.leaveDateTime,
+      table.playerName,
     ),
   ],
 );
