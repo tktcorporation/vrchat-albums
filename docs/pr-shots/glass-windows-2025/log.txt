@@ -1,0 +1,14 @@
+win32 10.0.26100 {"2d_canvas":"disabled_software","direct_rendering_display_compositor":"disabled_off_ok","gpu_compositing":"disabled_software","multiple_raster_threads":"enabled_on","opengl":"disabled_off","rasterization":"disabled_software","raw_draw":"disabled_off_ok","skia_graphite":"disabled_off","trees_in_viz":"disabled_off","video_decode":"disabled_software","video_encode":"disabled_software","webgl":"disabled_off","webgpu":"disabled_off","webnn":"disabled_off"}
+Windows Server 2025 Datacenter
+Microsoft Hyper-V Video
+
+reduced false
+{"x":0,"y":0,"width":1024,"height":768} {"x":0,"y":0,"width":1024,"height":720}
+cpu opaque os 1.109375 1.375 app% [["Browser",0.050836429783521424],["GPU",0.894267644735644],["Utility",0.010513236530969004],["Tab",0.002422062955283865],["Tab",0.8332953918979682],["Tab",0.0021000165530716537],["Tab",0.002201489495145076],["Tab",0.0021397265244205883]]
+cpu mica os 1.375 1.8125 app% [["Browser",0.025930754182793184],["GPU",0.9609265404371694],["Utility",0],["Tab",0],["Tab",0.001211306466702727],["Tab",0.8588954190776066],["Tab",0],["Tab",0]]
+cpu acrylic os 1.828125 2.234375 app% [["Browser",0.02620405838994993],["GPU",0.9921055901805214],["Utility",0.0011032380123922754],["Tab",0.0010635221948697455],["Tab",0.0009796781218987891],["Tab",0.0020564436410879204],["Tab",0.8896243254330538],["Tab",0.001103243854666951]]
+cpu tabbed os 2.234375 2.671875 app% [["Browser",0.16499498566273588],["GPU",0.9866739099826844],["Utility",0.001954036129995716],["Tab",0],["Tab",0],["Tab",0],["Tab",0.0015614546193650014],["Tab",0.8721076920253954]]
+opaque max true {"x":-8,"y":-8,"width":1040,"height":736}
+opaque restored {"x":20,"y":60,"width":231,"height":360}
+acrylic max true {"x":-8,"y":-8,"width":1040,"height":736}
+acrylic restored {"x":522,"y":60,"width":231,"height":360}
