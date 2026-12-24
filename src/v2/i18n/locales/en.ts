@@ -39,6 +39,7 @@ const en: Translations = {
       openInPhotoApp: 'Open in default photo app',
       openInViewer: 'Open in viewer',
       showInExplorer: 'Show in folder',
+      worldInfo: 'World info',
     },
     share: 'Share',
     copy: 'Copy',
@@ -98,11 +99,6 @@ const en: Translations = {
       startup: 'Startup & updates',
       data: 'Data',
       about: 'About',
-    },
-    layout: {
-      title: 'Gallery layout',
-      split: 'Side by side',
-      band: 'World band',
     },
     photoOpen: {
       title: 'When you click a photo',

@@ -530,7 +530,7 @@ export const Viewer = ({
             type="button"
             title={`${t('viewer.actualSize')} (1)`}
             aria-label={`${t('viewer.actualSize')} (${frame ? zoomPercent(view, frame) : 100}%)`}
-            className="h-tool w-13 rounded-full text-xs text-muted-foreground tabular-nums hover:bg-foreground/6 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            className="h-tool w-13 rounded-control text-xs text-muted-foreground tabular-nums hover:bg-foreground/6 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
             onClick={zoomToActual}
           >
             {frame ? `${zoomPercent(view, frame)}%` : ''}

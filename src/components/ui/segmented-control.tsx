@@ -20,7 +20,7 @@ export function SegmentedControl<Value extends string>({
     <div
       role="group"
       aria-label={label}
-      className="flex flex-wrap gap-1 rounded-panel bg-foreground/5 p-1"
+      className="flex flex-wrap gap-0.5 rounded-control bg-foreground/5 p-0.5"
     >
       {options.map((option) => {
         const selected = option.value === value;
@@ -31,7 +31,7 @@ export function SegmentedControl<Value extends string>({
             variant="ghost"
             size="sm"
             aria-pressed={selected}
-            className="flex-1 gap-1 px-2 text-muted-foreground aria-pressed:bg-surface-elevated aria-pressed:hover:bg-surface-elevated aria-pressed:text-foreground aria-pressed:shadow-lift forced-colors:aria-pressed:outline"
+            className="flex-1 gap-1 rounded-item px-2.5 text-muted-foreground aria-pressed:bg-surface-raised aria-pressed:hover:bg-surface-raised aria-pressed:text-foreground aria-pressed:shadow-lift forced-colors:aria-pressed:outline"
             onClick={() => onValueChange(option.value)}
           >
             {selected && <Check aria-hidden className="size-3.5 shrink-0" />}

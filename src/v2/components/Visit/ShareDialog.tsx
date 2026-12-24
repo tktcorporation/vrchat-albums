@@ -167,7 +167,7 @@ export const ShareDialog = ({
                 <img
                   src={`data:image/png;base64,${previewBase64}`}
                   alt={worldName ?? t('locationHeader.share')}
-                  className="max-h-full max-w-full rounded-item object-contain shadow-float"
+                  className="max-h-full max-w-full rounded-media object-contain shadow-float"
                 />
               ) : (
                 <>

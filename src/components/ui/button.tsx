@@ -25,8 +25,8 @@ const buttonVariants = cva(
         default: 'h-control px-4',
         sm: 'h-compact px-3',
         lg: 'h-11 px-6',
-        icon: 'size-control shrink-0 rounded-full',
-        'icon-sm': 'size-tool shrink-0 rounded-full',
+        icon: 'size-control shrink-0',
+        'icon-sm': 'size-tool shrink-0',
       },
     },
     defaultVariants: {

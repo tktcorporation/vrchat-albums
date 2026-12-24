@@ -11,6 +11,7 @@ import {
   type EntryState,
   hasConsented,
   initialEntryState,
+  isShownByEntryScreen,
   reduceEntryFlow,
 } from '../entryFlow';
 
@@ -163,5 +164,16 @@ describe('hasConsented', () => {
     ];
     expect(before.map(hasConsented)).toEqual([false, false, false]);
     expect(after.map(hasConsented)).toEqual([true, true, true, true]);
+  });
+});
+
+describe('isShownByEntryScreen', () => {
+  it('フォルダが見つからない通知は、ギャラリーを出すまで画面に任せる', () => {
+    const { SETUP_REQUIRED, DATABASE_ERROR } = ERROR_CATEGORIES;
+    expect(isShownByEntryScreen('initializing', SETUP_REQUIRED)).toBe(true);
+    expect(isShownByEntryScreen('setupRequired', SETUP_REQUIRED)).toBe(true);
+    expect(isShownByEntryScreen('ready', SETUP_REQUIRED)).toBe(false);
+    expect(isShownByEntryScreen('initializing', DATABASE_ERROR)).toBe(false);
+    expect(isShownByEntryScreen('initializing', undefined)).toBe(false);
   });
 });
