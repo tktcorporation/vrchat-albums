@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { trpcReact } from '@/trpc';
 
@@ -9,6 +9,7 @@ import { MigrationDialog } from './MigrationDialog';
  */
 export const useMigrationNotice = () => {
   const [showMigrationDialog, setShowMigrationDialog] = useState(false);
+  const hasFailedRef = useRef(false);
   const [isInitializing, setIsInitializing] = useState(true);
 
   // 初期化を遅延実行（アプリの起動を妨げない）
@@ -70,8 +71,10 @@ export const useMigrationNotice = () => {
   };
 
   const handleMigrationCancel = () => {
-    // Mark the notice as shown when user cancels
-    setMigrationNoticeShown.mutate();
+    // 移せなかったときは「案内済み」にせず、次の起動でもう一度案内する。案内済みにすると古いログを移す入口が無くなる
+    if (!hasFailedRef.current) {
+      setMigrationNoticeShown.mutate();
+    }
 
     setShowMigrationDialog(false);
   };
@@ -85,6 +88,9 @@ export const useMigrationNotice = () => {
         open={showMigrationDialog}
         onClose={handleMigrationCancel}
         onMigrationComplete={() => void handleMigrationComplete()}
+        onMigrationFailed={() => {
+          hasFailedRef.current = true;
+        }}
       />
     ),
   };

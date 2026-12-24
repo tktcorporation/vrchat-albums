@@ -279,7 +279,7 @@ export const performMigration = (): Effect.Effect<MigrationResult> => {
       }
 
       // 3. Create migration marker if any migration was successful
-      // ログを移せなかったときはマーカーを書かず、次の起動で再試行させる。書くと古いログを二度と読まない。
+      // ログを移せなかったときはマーカーを書かず、次の起動でもう一度案内させる。
       // 再実行しても config.json の再コピーは旧アプリの同じファイルで上書きするだけで、
       // アプリの設定は v0-settings.json 側にあるため現在の設定を失わない
       if (

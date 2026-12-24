@@ -568,11 +568,13 @@ describe('書き出しと、書き出したものの取り込み', () => {
       '書き出しの途中で止まったフォルダです',
     ],
     ['無くなったファイル', 'logStore-2019-05.txt', 'ENOENT'],
+    ['ログの無いフォルダ', 'empty', '見つかりませんでした'],
   ])(
     '選んだものに%sがあれば、残りだけを取り込まずに失敗する',
     async (_, name, message) => {
       await record(LINES);
       const { exportedFiles } = await exportLogs();
+      nodeFs.mkdirSync(path.join(outputPath, 'empty'));
       env.reset();
 
       await expect(

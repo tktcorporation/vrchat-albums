@@ -50,7 +50,8 @@ export const getImportErrorMessage = (error: ImportServiceError): string =>
   match(error)
     .with(
       { _tag: 'ImportNoFilesFound' },
-      () => 'インポート対象のlogStoreファイルが見つかりませんでした',
+      (e) =>
+        `インポート対象のlogStoreファイルが見つかりませんでした: ${e.paths.map((p) => path.basename(p)).join(', ')}`,
     )
     .with(
       { _tag: 'ImportBackupFailed' },
@@ -71,7 +72,7 @@ export const getImportErrorMessage = (error: ImportServiceError): string =>
     )
     .exhaustive();
 
-/** 選んだものの一部だけを取り込んで成功と伝えないよう、読めないパスがあれば取り込みを止める */
+/** 読めないパスがあれば取り込みを止める */
 const failAccess =
   (targetPath: string) =>
   (cause: unknown): never => {
@@ -142,9 +143,11 @@ export class ImportService {
         try: () => this.collectLogStoreFiles(paths),
         catch: (e): ImportServiceError =>
           match(e)
-            .with(P.instanceOf(ImportFileAccessFailed), (accessError) => {
-              return accessError;
-            })
+            .with(
+              P.instanceOf(ImportFileAccessFailed),
+              P.instanceOf(ImportNoFilesFound),
+              (expected) => expected,
+            )
             .otherwise((unexpected) => {
               // Unexpected errors should propagate
               throw unexpected;
@@ -262,10 +265,12 @@ export class ImportService {
 
   /**
    * 指定されたパスからlogStoreファイルを収集（ディレクトリ再帰検索対応）
+   * 選んだものの一部だけを取り込んで成功と伝えないよう、ログの無いパスが 1 つでもあれば失敗する
    * 予期しないエラーはthrowされる（Sentryに送信）
    */
   private async collectLogStoreFiles(paths: string[]): Promise<string[]> {
     const allFiles: string[] = [];
+    const pathsWithoutLogs: string[] = [];
 
     for (const targetPath of paths) {
       if (isInPartialExport(targetPath)) {
@@ -276,27 +281,19 @@ export class ImportService {
         });
       }
       const stat = await fs.stat(targetPath).catch(failAccess(targetPath));
-
-      if (stat.isFile()) {
-        // ファイルの場合：logStoreファイルかどうかチェック
-        if (this.isLogStoreFile(targetPath)) {
-          allFiles.push(targetPath);
-          logger.info(`Added file: ${path.basename(targetPath)}`);
-        } else {
-          logger.warn(
-            `Skipping non-logStore file: ${path.basename(targetPath)}`,
-          );
-        }
-      } else if (stat.isDirectory()) {
-        // ディレクトリの場合：再帰検索
-        const foundFiles = await this.findLogStoreFilesInDirectory(targetPath);
-        pushAll(allFiles, foundFiles);
-        logger.info(
-          `Found ${foundFiles.length} files in directory: ${path.basename(
-            targetPath,
-          )}`,
-        );
+      const files = await match(stat)
+        .when(
+          (target) => target.isDirectory(),
+          () => this.findLogStoreFilesInDirectory(targetPath),
+        )
+        .otherwise(() => (this.isLogStoreFile(targetPath) ? [targetPath] : []));
+      if (files.length === 0) {
+        pathsWithoutLogs.push(targetPath);
       }
+      pushAll(allFiles, files);
+    }
+    if (pathsWithoutLogs.length > 0) {
+      throw new ImportNoFilesFound({ paths: pathsWithoutLogs });
     }
 
     // 重複除去

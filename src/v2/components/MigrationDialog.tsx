@@ -20,6 +20,7 @@ interface MigrationDialogProps {
   open: boolean;
   onClose: () => void;
   onMigrationComplete: () => void;
+  onMigrationFailed: () => void;
 }
 
 /**
@@ -29,6 +30,7 @@ export const MigrationDialog: React.FC<MigrationDialogProps> = ({
   open,
   onClose,
   onMigrationComplete,
+  onMigrationFailed,
 }) => {
   const { toast } = useToast();
   const { t, language } = useI18n();
@@ -70,6 +72,7 @@ export const MigrationDialog: React.FC<MigrationDialogProps> = ({
         description: error.message,
       });
       setIsProcessing(false);
+      onMigrationFailed();
     },
   });
 
