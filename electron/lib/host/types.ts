@@ -17,7 +17,7 @@
 
 /** OS が決めるディレクトリ。Electron の `app.getPath()` の値に対応する */
 export interface HostPaths {
-  /** 設定・DB・ログの保存先。例: `%APPDATA%\\VRChatAlbums` */
+  /** 設定・DB・ログ・サムネイルの保存先。例: `%APPDATA%\\VRChatAlbums` */
   readonly userData: string;
   /** ログの保存先。例: `%APPDATA%\\VRChatAlbums\\logs` */
   readonly logs: string;

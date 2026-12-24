@@ -18,6 +18,8 @@ vi.mock('node:fs/promises', () => ({
   readdir: vi.fn().mockResolvedValue([]),
   unlink: vi.fn().mockResolvedValue(undefined),
   rename: vi.fn().mockResolvedValue(undefined),
+  utimes: vi.fn().mockResolvedValue(undefined),
+  rm: vi.fn().mockResolvedValue(undefined),
 }));
 
 // @napi-rs/imageモジュールをモック
@@ -232,7 +234,7 @@ describe('vrchatPhoto.service', () => {
         if (pathStr.includes('file1') || pathStr.includes('file2')) {
           return Promise.resolve({
             size: 200 * 1024 * 1024, // 200MB each
-            mtimeMs: Date.now(),
+            atimeMs: Date.now(),
           }) as unknown as ReturnType<typeof fsPromises.stat>;
         }
         return Promise.reject(new Error('ENOENT'));
@@ -264,7 +266,7 @@ describe('vrchatPhoto.service', () => {
           if (pathStr.includes(key)) {
             return Promise.resolve({
               size: data.size,
-              mtimeMs: data.mtime,
+              atimeMs: data.mtime,
             }) as unknown as ReturnType<typeof fsPromises.stat>;
           }
         }
@@ -296,7 +298,7 @@ describe('vrchatPhoto.service', () => {
         const index = files.findIndex((f) => String(filePath).endsWith(f));
         return Promise.resolve({
           size: 100 * 1024 * 1024, // 100MB each
-          mtimeMs: now - (index + 1) * 1000, // それぞれ異なる時刻
+          atimeMs: now - (index + 1) * 1000, // それぞれ異なる時刻
         }) as unknown as ReturnType<typeof fsPromises.stat>;
       });
 
@@ -318,13 +320,13 @@ describe('vrchatPhoto.service', () => {
         if (pathStr.includes('fail')) {
           return Promise.resolve({
             size: 250 * 1024 * 1024,
-            mtimeMs: now - 2000, // 古い
+            atimeMs: now - 2000, // 古い
           }) as unknown as ReturnType<typeof fsPromises.stat>;
         }
         if (pathStr.includes('success')) {
           return Promise.resolve({
             size: 250 * 1024 * 1024,
-            mtimeMs: now - 1000, // 新しい
+            atimeMs: now - 1000, // 新しい
           }) as unknown as ReturnType<typeof fsPromises.stat>;
         }
         return Promise.reject(new Error('ENOENT'));
@@ -479,58 +481,8 @@ describe('vrchatPhoto.service', () => {
     });
   });
 
-  describe('Cache Expiry (getCachedThumbnail)', () => {
-    // CACHE_EXPIRY_DAYS = 7
+  describe('サムネイルのキャッシュ', () => {
     const mockStat = vi.mocked(fsPromises.stat);
-    const mockReadFile = vi.mocked(fsPromises.readFile);
-
-    it('有効期限内のキャッシュは使用される', async () => {
-      const mockPhotoPath =
-        '/path/to/VRChat_2023-10-26_10-30-00.123_1920x1080.png';
-      const cachedData = Buffer.from('cached_thumbnail_data');
-
-      // キャッシュファイルが存在し、6日前（有効期限内）
-      const sixDaysAgo = Date.now() - 6 * 24 * 60 * 60 * 1000;
-      mockStat.mockResolvedValue({
-        size: cachedData.length,
-        mtimeMs: sixDaysAgo,
-      } as unknown as Awaited<ReturnType<typeof fsPromises.stat>>);
-      mockReadFile.mockResolvedValue(cachedData);
-
-      await Effect.runPromise(
-        getVRChatPhotoItemData({
-          photoPath: mockPhotoPath,
-          width: 256,
-        }),
-      );
-      // readFileが呼ばれる（キャッシュからデータを取得したため）
-      expect(mockReadFile).toHaveBeenCalled();
-    });
-
-    it('有効期限切れのキャッシュは無視され再生成される', async () => {
-      const mockPhotoPath =
-        '/path/to/VRChat_2023-10-26_10-30-00.123_1920x1080.png';
-      const newThumbnailData = Buffer.from('new_thumbnail_data');
-
-      // キャッシュファイルが存在するが、8日前（有効期限切れ）
-      const eightDaysAgo = Date.now() - 8 * 24 * 60 * 60 * 1000;
-      mockStat.mockResolvedValue({
-        size: 1000,
-        mtimeMs: eightDaysAgo,
-      } as unknown as Awaited<ReturnType<typeof fsPromises.stat>>);
-
-      // Transformerで新しいサムネイルを生成
-      mockWebp.mockResolvedValue(newThumbnailData);
-
-      await Effect.runPromise(
-        getVRChatPhotoItemData({
-          photoPath: mockPhotoPath,
-          width: 256,
-        }),
-      );
-      // Transformerが呼ばれる（キャッシュが期限切れなので再生成）
-      expect(Transformer).toHaveBeenCalled();
-    });
 
     it('キャッシュファイルが存在しない場合は新規生成', async () => {
       const mockPhotoPath =
@@ -675,10 +627,16 @@ describe('vrchatPhoto.service', () => {
       // mkdir モックを設定（ensureCacheDir で使用）
       mockMkdir.mockResolvedValue(undefined);
 
-      // キャッシュミスを強制（ENOENT）
+      // 写真はあり、キャッシュは無い（ENOENT）
       const enoentError = new Error('ENOENT') as Error & { code: string };
       enoentError.code = 'ENOENT';
-      mockStat.mockRejectedValue(enoentError);
+      mockStat.mockImplementation((filePath) =>
+        String(filePath).endsWith('.png')
+          ? (Promise.resolve({ mtimeMs: 0 }) as unknown as ReturnType<
+              typeof fsPromises.stat
+            >)
+          : Promise.reject(enoentError),
+      );
     });
 
     it('キャッシュ書き込みが10回連続失敗すると警告ログが出力される', async () => {

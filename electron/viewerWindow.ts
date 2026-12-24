@@ -33,7 +33,7 @@ let session: string | null = null;
 let isMaximized = false;
 /** 閉じ始めてから閉じ終わるまでの間か。`reopen` は、その間に別の写真を頼まれたか */
 let closing: { reopen: boolean } | null = null;
-/** 起動してからゴミ箱へ移した写真。画面を読み込み直しても、`session` の中の消した写真を出さない */
+/** 起動してから一覧から外した写真。画面を読み込み直しても、`session` の中の消した写真を出さない */
 const removedPhotoIds: string[] = [];
 
 const initialBounds = (mainWindow: BrowserWindow | null): Rectangle => {
@@ -153,7 +153,7 @@ const openViewerWindow = (): void => {
   });
 };
 
-/** 写真をゴミ箱へ移したことを、開いているすべてのウィンドウに知らせる */
+/** 写真を一覧から外したことを、開いているすべてのウィンドウに知らせる */
 export const announcePhotoRemoved = (photoId: string): void => {
   removedPhotoIds.push(photoId);
   for (const window of BrowserWindow.getAllWindows()) {
