@@ -1,3 +1,4 @@
+import * as Dialog from '@radix-ui/react-dialog';
 import { Search, X } from 'lucide-react';
 import { memo, useState } from 'react';
 
@@ -21,53 +22,45 @@ const SearchCombobox = memo(
     const { t } = useI18n();
     const [isOverlayOpen, setIsOverlayOpen] = useState(false);
 
-    const handleOpenOverlay = () => {
-      setIsOverlayOpen(true);
-    };
-
     const handleCloseOverlay = () => {
       setIsOverlayOpen(false);
     };
 
-    const handleSearch = (query: string, type?: 'world' | 'player') => {
-      onSearch(query, type);
-      setIsOverlayOpen(false);
-    };
-
     return (
-      <>
+      <Dialog.Root open={isOverlayOpen} onOpenChange={setIsOverlayOpen}>
         <div
           className={cn(
-            'flex items-center rounded-full bg-muted hover:bg-accent focus-within:ring-2 focus-within:ring-ring',
+            'flex items-center rounded-full bg-muted/85 hover:bg-accent transition-colors',
             className,
           )}
         >
-          <button
-            type="button"
-            onClick={handleOpenOverlay}
-            className="flex min-w-0 flex-1 items-center gap-2 h-8 px-3 text-sm rounded-full"
-            aria-label={t('common.search.open')}
-          >
-            <Search
-              aria-hidden
-              className="size-4 shrink-0 text-muted-foreground"
-            />
-            <span
-              className={cn(
-                'truncate',
-                searchQuery ? 'text-foreground' : 'text-muted-foreground',
-              )}
+          <Dialog.Trigger asChild>
+            <button
+              type="button"
+              className="ui-control flex min-w-0 flex-1 items-center gap-2 h-compact px-4 rounded-full"
+              aria-label={t('common.search.open')}
             >
-              {searchQuery || t('common.search.placeholder')}
-            </span>
-          </button>
+              <Search
+                aria-hidden
+                className="size-4 shrink-0 text-muted-foreground"
+              />
+              <span
+                className={cn(
+                  'truncate',
+                  searchQuery ? 'text-foreground' : 'text-muted-foreground',
+                )}
+              >
+                {searchQuery || t('common.search.placeholder')}
+              </span>
+            </button>
+          </Dialog.Trigger>
           {searchQuery && (
             <button
               type="button"
               onClick={() => onSearch('')}
               aria-label={t('common.search.clear')}
               title={t('common.search.clear')}
-              className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="ui-control grid size-compact shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <X aria-hidden className="size-4" />
             </button>
@@ -78,10 +71,10 @@ const SearchCombobox = memo(
         <SearchOverlay
           isOpen={isOverlayOpen}
           onClose={handleCloseOverlay}
-          onSearch={handleSearch}
+          onSearch={onSearch}
           initialQuery={searchQuery}
         />
-      </>
+      </Dialog.Root>
     );
   },
 );

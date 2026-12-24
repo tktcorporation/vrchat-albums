@@ -36,7 +36,7 @@ describe('PlayerList', () => {
     ];
     render(<PlayerList players={players} maxVisiblePlayers={5} />);
 
-    const separators = screen.getAllByText('/');
+    const separators = screen.getAllByText('·');
     expect(separators).toHaveLength(2);
   });
 

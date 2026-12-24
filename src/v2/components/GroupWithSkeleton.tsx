@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 
+import { LAYOUT_CONSTANTS } from '../constants/layoutConstants';
 import type { Photo } from '../types/photo';
 import { JustifiedLayoutCalculator } from '../utils/justifiedLayoutCalculator';
 
@@ -59,14 +60,15 @@ export function GroupWithSkeleton({
       {/* JustifiedLayout で計算された位置にスケルトンボックスを配置 */}
       {photos.length > 0 && (
         <div className="w-full">
-          <div className="space-y-1">
+          <div className="flex flex-col" style={{ gap: LAYOUT_CONSTANTS.GAP }}>
             {layout.rows.map((row, rowIndex) => {
               const rowKey = `skeleton-row-${rowIndex}-${row[0]?.id ?? rowIndex}`;
               return (
                 <div
                   key={rowKey}
-                  className="flex gap-1"
+                  className="flex"
                   style={{
+                    gap: LAYOUT_CONSTANTS.GAP,
                     height: row[0]?.displayHeight ?? 200,
                   }}
                 >

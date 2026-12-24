@@ -16,8 +16,8 @@ export const LAYOUT_CONSTANTS: LayoutConstants = {
   /** 写真グリッドの目標行高さ (px) */
   TARGET_ROW_HEIGHT: 212,
 
-  /** 写真間のギャップ (px) - gap-1 に対応 */
-  GAP: 4,
+  /** 写真間のギャップ (px) */
+  GAP: 2,
 
   /** LocationGroupHeader の高さ (px) - VisitHeading が参照 */
   HEADER_HEIGHT: 64,

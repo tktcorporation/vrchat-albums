@@ -4,6 +4,43 @@
 /* Load JS config for compatibility */
 @config "../tailwind.config.js";
 
+/* 操作部品の共通尺度。写真の配置は layoutConstants.ts が管理する。 */
+@theme static {
+  --spacing-control: 2.5rem;
+  --spacing-compact: 2.25rem;
+  --spacing-tool: 2rem;
+  --spacing-inset: 0.875rem;
+  --radius-control: 0.625rem;
+  --radius-panel: 0.875rem;
+  --radius-dialog: 1.125rem;
+  --shadow-lift: 0 1px 4px rgb(0 0 0 / 10%);
+}
+
+@layer components {
+  .ui-control {
+    @apply text-sm transition-colors duration-150 motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .ui-control:focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+  .ui-control > svg {
+    stroke-width: 1.6;
+  }
+  .ui-field {
+    @apply flex min-w-0 w-full rounded-control bg-muted px-inset py-2 placeholder:text-muted-foreground forced-colors:border;
+  }
+  .ui-field:enabled:not(:read-only, [aria-invalid='true']):hover {
+    @apply bg-accent;
+  }
+  .ui-field[aria-invalid='true'] {
+    @apply bg-destructive/10;
+  }
+  .ui-field[aria-invalid='true']:focus-visible {
+    outline-color: hsl(var(--destructive));
+  }
+}
+
 /* For AppBar */
 .draggable {
   -webkit-user-select: none;
@@ -16,6 +53,7 @@
 
 @layer base {
   :root {
+    --album-toolbar-height: 48px;
     --background: 0 0% 100%;
     --foreground: 220 10% 14%;
     --muted: 216 22% 96%;
@@ -93,7 +131,7 @@
     overflow: hidden;
   }
   body {
-    @apply text-foreground;
+    @apply text-foreground font-visit;
     font-feature-settings:
       'rlig' 1,
       'calt' 1;
@@ -116,7 +154,7 @@
   }
 
   ::-webkit-scrollbar-track {
-    @apply bg-gray-100 dark:bg-gray-900;
+    @apply bg-transparent;
   }
 
   ::-webkit-scrollbar-thumb {
@@ -126,11 +164,7 @@
   /* Firefox */
   * {
     scrollbar-width: thin;
-    scrollbar-color: var(--color-gray-300) var(--color-gray-100);
-  }
-
-  .dark * {
-    scrollbar-color: var(--color-gray-700) var(--color-gray-900);
+    scrollbar-color: hsl(var(--foreground) / 20%) transparent;
   }
 
   /* Hide scrollbar for Chrome, Safari and Opera when not hovering */
@@ -184,11 +218,43 @@
   .glass-panel {
     background: hsl(var(--card));
   }
-  .glass,
-  .glass-card {
-    border: 1px solid hsl(var(--border));
-  }
-  .minimal-header {
-    border-bottom: 1px solid hsl(var(--border));
+}
+
+/* スクロール面だけを操作バーの後ろまで伸ばす。先頭の写真とフォーカスはバーの下に置く。 */
+[data-under-toolbar] {
+  margin-top: calc(-1 * var(--album-toolbar-height));
+  padding-top: calc(var(--album-toolbar-height) + 12px);
+  scroll-padding-top: calc(var(--album-toolbar-height) + 12px);
+}
+
+.album-toolbar {
+  height: var(--album-toolbar-height);
+}
+
+/* fixed の検索画面の基準が変わらないよう、ぼかすのは背景の疑似要素だけ。 */
+.album-toolbar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: hsl(var(--background));
+}
+
+.album-glass {
+  background: hsl(var(--popover));
+  box-shadow: var(--glass-shadow);
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  @media not (prefers-reduced-transparency: reduce) {
+    .album-toolbar::before {
+      background: hsl(var(--background) / 78%);
+      backdrop-filter: blur(20px) saturate(135%);
+    }
+    .album-glass {
+      background: hsl(var(--popover) / 88%);
+      backdrop-filter: blur(28px) saturate(125%);
+    }
   }
 }

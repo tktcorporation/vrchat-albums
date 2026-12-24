@@ -1,19 +1,16 @@
-import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { FileText, Shield, X } from 'lucide-react';
+import { FileText, Shield } from 'lucide-react';
 import type React from 'react';
 import { useState } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
-import { cn } from '../../components/lib/utils';
 import { Button } from '../../components/ui/button';
 import {
   Dialog,
   DialogDescription,
   DialogFooter,
   DialogHeader,
-  DialogOverlay,
-  DialogPortal,
+  DialogContent,
   DialogTitle,
 } from '../../components/ui/dialog';
 import { ScrollArea } from '../../components/ui/scroll-area';
@@ -26,7 +23,7 @@ import { useI18n } from '../i18n/store';
  */
 const markdownComponents = {
   h2: ({ children }: { children?: React.ReactNode }) => (
-    <h2 className="text-base font-bold text-foreground mt-6 mb-3 pb-2 border-b border-border">
+    <h2 className="text-base font-semibold text-foreground mt-6 mb-2">
       {children}
     </h2>
   ),
@@ -41,7 +38,7 @@ const markdownComponents = {
     </p>
   ),
   ul: ({ children }: { children?: React.ReactNode }) => (
-    <ul className="list-disc list-inside text-sm text-muted-foreground mb-3 space-y-1 ml-2">
+    <ul className="list-disc list-outside text-sm text-muted-foreground mb-3 space-y-1 ml-5">
       {children}
     </ul>
   ),
@@ -52,38 +49,6 @@ const markdownComponents = {
     <strong className="font-semibold text-foreground">{children}</strong>
   ),
 };
-
-/**
- * 規約表示用ダイアログの本体コンポーネント。
- * 閉じるボタンの表示を制御できる。
- */
-const DialogContent = ({
-  className,
-  children,
-  showCloseButton = true,
-  ...props
-}: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
-  showCloseButton?: boolean;
-}) => (
-  <DialogPortal>
-    <DialogOverlay />
-    <DialogPrimitive.Content
-      className={cn(
-        'fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-6 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] sm:rounded-lg',
-        className,
-      )}
-      {...props}
-    >
-      {children}
-      {showCloseButton && (
-        <DialogPrimitive.Close className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
-          <X className="h-4 w-4" />
-          <span className="sr-only">Close</span>
-        </DialogPrimitive.Close>
-      )}
-    </DialogPrimitive.Content>
-  </DialogPortal>
-);
 
 interface TermsModalProps {
   open: boolean;
@@ -120,7 +85,8 @@ export const TermsModal = ({
   return (
     <Dialog open={open} onOpenChange={canClose ? () => {} : undefined}>
       <DialogContent
-        className="max-w-[800px] h-[80vh] bg-popover/95 backdrop-blur-md border border-border/50 shadow-2xl"
+        closeLabel={t('common.close')}
+        className="max-w-[800px] w-[calc(100svw-2rem)] gap-4 h-[80vh] grid-rows-[auto_minmax(0,1fr)_auto]"
         showCloseButton={canClose}
       >
         <DialogHeader>
@@ -139,7 +105,7 @@ export const TermsModal = ({
                 <FileText className="h-5 w-5" />
                 {terms.sections.termsOfService.title}
               </h3>
-              <div className="bg-muted/80 rounded-lg p-6 backdrop-blur-sm border border-border/50">
+              <div className="space-y-2">
                 <Markdown
                   remarkPlugins={[remarkGfm]}
                   components={markdownComponents}
@@ -154,7 +120,7 @@ export const TermsModal = ({
                 <Shield className="h-5 w-5" />
                 {terms.sections.privacyPolicy.title}
               </h3>
-              <div className="bg-muted/80 rounded-lg p-6 backdrop-blur-sm border border-border/50">
+              <div className="space-y-2">
                 <Markdown
                   remarkPlugins={[remarkGfm]}
                   components={markdownComponents}

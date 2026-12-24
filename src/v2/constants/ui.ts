@@ -292,35 +292,6 @@ export const STATUS_COLOR = {
 export type StatusColorKey = keyof typeof STATUS_COLOR;
 
 // =============================================================================
-// ボーダー
-// =============================================================================
-
-/**
- * ボーダースタイル
- * opacity値の統一とセマンティックな命名
- */
-export const BORDER = {
-  /** 標準ボーダー */
-  default: 'border border-border',
-  /** 控えめなボーダー（セパレーターなど） */
-  subtle: 'border border-border/30',
-  /** 中程度のボーダー */
-  muted: 'border border-border/50',
-  /** Glass morphism用ボーダー */
-  glass: 'border border-glass-border',
-  /** インタラクティブ要素用 */
-  interactive: 'border border-input hover:border-input/80',
-  /** 水平方向のディバイダー */
-  dividerX: 'border-t border-border/30',
-  /** 垂直方向のディバイダー */
-  dividerY: 'border-l border-border/30',
-  /** 縦積みリスト用の子要素間ディバイダー（`divide-y` + subtle border） */
-  listDivide: 'divide-y divide-border/30',
-} as const;
-
-export type BorderKey = keyof typeof BORDER;
-
-// =============================================================================
 // ステータスバッジ
 // =============================================================================
 
@@ -345,28 +316,3 @@ export const STATUS_BADGE = {
 } as const;
 
 export type StatusBadgeKey = keyof typeof STATUS_BADGE;
-
-// =============================================================================
-// インタラクティブ要素（タブ・選択ボタン等）
-// =============================================================================
-
-/**
- * 「余白で語る」設計におけるトーンベースの選択 UI スタイル。
- *
- * `bg-foreground/[0.0X]` 系の透過レイヤーで選択状態を表現するパターンを集約。
- * SettingsModal のサイドバータブや Theme/Language/期間プリセット等、
- * 設定画面全体で同じ選択スタイルを共有するために定義する。
- *
- * primary 色のアクセントは情報量過多になるため、foreground 色のトーン差で控えめに表現する。
- */
-export const OPTION_BUTTON = {
-  /** 選択中の状態 */
-  selected: 'bg-foreground/[0.06] text-foreground',
-  /** 選択中の状態（強め: サイドバータブ等で使用） */
-  selectedStrong: 'bg-foreground/[0.08] text-foreground font-medium',
-  /** 非選択の状態（hover で軽く反応） */
-  default:
-    'text-muted-foreground hover:text-foreground hover:bg-foreground/[0.03]',
-} as const;
-
-export type OptionButtonKey = keyof typeof OPTION_BUTTON;

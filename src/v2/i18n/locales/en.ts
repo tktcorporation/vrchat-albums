@@ -18,6 +18,10 @@ const en: Translations = {
       loading: 'Searching...',
       noSuggestions: 'No suggestions found',
       loadingFrequentItems: 'Loading frequent items...',
+      world: 'World',
+      player: 'Player',
+      clearInput: 'Clear input',
+      searchFor: 'Search for “{query}”',
       frequentItems: 'Frequent items',
     },
     errorBoundary: {

@@ -1,8 +1,7 @@
 import { memo } from 'react';
 
-import { cn } from '@/components/lib/utils';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 
-import { OPTION_BUTTON, TYPOGRAPHY } from '../../constants/ui';
 import { useTheme } from '../../hooks/useTheme';
 import { useI18n } from '../../i18n/store';
 import type { Theme } from '../../utils/theme';
@@ -26,22 +25,12 @@ const ThemeSelector = memo(() => {
 
   return (
     <SettingsSection title={t('settings.theme.title')}>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-        {themeOptions.map(({ value, label }) => (
-          <button
-            type="button"
-            key={value}
-            onClick={() => setTheme(value)}
-            aria-pressed={theme === value}
-            className={cn(
-              'flex items-center justify-center px-3 py-4 rounded-md transition-colors',
-              theme === value ? OPTION_BUTTON.selected : OPTION_BUTTON.default,
-            )}
-          >
-            <span className={TYPOGRAPHY.body.emphasis}>{label}</span>
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        label={t('settings.theme.title')}
+        value={theme}
+        options={themeOptions}
+        onValueChange={setTheme}
+      />
     </SettingsSection>
   );
 });
