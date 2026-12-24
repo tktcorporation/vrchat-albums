@@ -144,17 +144,36 @@ interface StoredLine {
 }
 
 /**
+ * まだ DB に読み込んでいない参加の、名前の行の位置を返す。
+ *
+ * DB は logStore の行を日時の順に読むので、DB の最後の出来事より後の参加は、失敗したのではなく、まだ読んでいない。
+ */
+const findUnreadNameIndexes = (
+  lines: readonly string[],
+  lastRecordedAt: number,
+): ReadonlySet<number> =>
+  new Set(
+    [...lines.entries()].flatMap(([index, line]) =>
+      isWorldIdLine(line) && timeOf(line) > lastRecordedAt
+        ? (findWorldNameIndex(lines, index) ?? [])
+        : [],
+    ),
+  );
+
+/**
  * DB にあるワールド参加ごとに、その名前の行がどれかを決める。
  *
  * 2 つ同時に動いた VRChat の行が混ざったり、行の一部を失ったりしていると、近くにある名前の行が自分のものとは限らない。
  * 確かなものから順に、1 つの行を 1 つの参加にだけ割り当てる。
  *
  * @param worldJoins DB にあるワールド参加。ID の行が保存済みなら、その位置を持つ
+ * @param lastRecordedAt DB にある最後の出来事の日時
  * @returns 名前の行の位置から、参加を引く
  */
 const assignNameLines = (
   lines: readonly string[],
   worldJoins: readonly WorldJoin[],
+  lastRecordedAt: number,
 ): Map<number, WorldJoin> => {
   const owners = new Map<number, WorldJoin>();
   const stored = worldJoins.filter(({ idIndex }) => idIndex !== null);
@@ -193,11 +212,13 @@ const assignNameLines = (
     worldJoins.filter(({ idIndex }) => idIndex === null),
     ({ name }) => name,
   );
+  const unreadNameIndexes = findUnreadNameIndexes(lines, lastRecordedAt);
   const nameLines = [...lines.entries()].flatMap(([index, line]) => {
     const name = extractWorldName(line);
     return name !== null &&
       lostByName.has(name) &&
       !owners.has(index) &&
+      !unreadNameIndexes.has(index) &&
       !Number.isNaN(timeOf(line))
       ? [{ index, name, at: timeOf(line) }]
       : [];
@@ -295,7 +316,11 @@ const mergeLines = (
           ];
     },
   );
-  const owners = assignNameLines(lines, worldJoins);
+  const lastRecordedAt = records.reduce(
+    (last, [line]) => Math.max(last, timeOf(line)),
+    Number.NEGATIVE_INFINITY,
+  );
+  const owners = assignNameLines(lines, worldJoins, lastRecordedAt);
   const joinsByIdIndex = new Map(
     worldJoins.map((join) => [join.idIndex, join]),
   );
