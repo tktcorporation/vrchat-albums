@@ -1,0 +1,8 @@
+reduced false
+{"2d_canvas":"enabled","direct_rendering_display_compositor":"disabled_off_ok","gpu_compositing":"enabled","multiple_raster_threads":"disabled_off","opengl":"enabled_on","rasterization":"enabled","raw_draw":"disabled_off_ok","skia_graphite":"enabled_on","trees_in_viz":"disabled_off","video_decode":"enabled","video_encode":"enabled","webgl":"enabled","webgpu":"enabled","webnn":"disabled_off"}
+before scroll 0.75 2.22
+before scroll 0.83 1.15
+before scroll 0.79 0.97
+before scroll 0.81 0.98
+before scroll 0.83 1.00
+before scroll 0.79 0.99
