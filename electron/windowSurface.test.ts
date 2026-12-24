@@ -1,15 +1,29 @@
+import { EventEmitter } from 'node:events';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { BrowserWindow } from 'electron';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const nativeTheme = vi.hoisted(() => ({
-  shouldUseDarkColors: false,
-  shouldUseHighContrastColors: false,
-}));
-vi.mock('electron', () => ({ nativeTheme, ipcMain: {} }));
+const { nativeTheme, ipcMain } = await vi.hoisted(async () => {
+  const { EventEmitter } = await import('node:events');
+  return {
+    nativeTheme: Object.assign(new EventEmitter(), {
+      shouldUseDarkColors: false,
+      shouldUseHighContrastColors: false,
+      themeSource: 'system',
+    }),
+    ipcMain: new EventEmitter(),
+  };
+});
+vi.mock('electron', () => ({ nativeTheme, ipcMain }));
 
-import { surfaceColor, surfaceEdge } from './windowSurface';
+import {
+  followTheme,
+  registerThemeSource,
+  surfaceColor,
+  surfaceEdge,
+} from './windowSurface';
 
 /** `src/index.css` の `--名前: 色相 彩度% 明度%` を、先頭から数えて `index` 番目の定義で読み、#rrggbb にする */
 const cssColor = (name: string, index: number): string => {
@@ -70,5 +84,72 @@ describe('ウィンドウの面と縁', () => {
     nativeTheme.shouldUseHighContrastColors = true;
     expect(surfaceEdge('page')).toBeNull();
     expect(surfaceEdge('stage')).toBeNull();
+  });
+});
+
+describe('テーマに合わせた塗り直し', () => {
+  registerThemeSource();
+  const chooseTheme = (theme: unknown) => ipcMain.emit('theme', {}, theme);
+  const openWindow = (surface: 'page' | 'stage') => {
+    const window = Object.assign(new EventEmitter(), {
+      setBackgroundColor: vi.fn(),
+      setAccentColor: vi.fn(),
+    });
+    followTheme(window as unknown as BrowserWindow, surface);
+    return window;
+  };
+
+  beforeEach(() => {
+    vi.stubGlobal('process', { ...process, platform: 'win32' });
+    nativeTheme.shouldUseDarkColors = false;
+    nativeTheme.shouldUseHighContrastColors = false;
+  });
+  afterEach(() => {
+    chooseTheme('system');
+    vi.unstubAllGlobals();
+  });
+
+  it('OS のテーマが変わると、開いているウィンドウを塗り直す', () => {
+    const window = openWindow('page');
+    expect(window.setBackgroundColor).toHaveBeenLastCalledWith('#ffffff');
+    expect(window.setAccentColor).toHaveBeenLastCalledWith(null);
+    nativeTheme.shouldUseDarkColors = true;
+    nativeTheme.emit('updated');
+    expect(window.setBackgroundColor).toHaveBeenLastCalledWith('#141415');
+    expect(window.setAccentColor).toHaveBeenLastCalledWith('#5a5a62');
+  });
+
+  it('設定で選んだテーマを、OS のテーマより優先する', () => {
+    nativeTheme.shouldUseDarkColors = true;
+    const window = openWindow('page');
+    chooseTheme('light');
+    expect(window.setBackgroundColor).toHaveBeenLastCalledWith('#ffffff');
+    expect(window.setAccentColor).toHaveBeenLastCalledWith(null);
+  });
+
+  it('明るいテーマでも、アプリ全体の外観は明るい側に固定しない', () => {
+    chooseTheme('dark');
+    expect(nativeTheme.themeSource).toBe('dark');
+    chooseTheme('light');
+    expect(nativeTheme.themeSource).toBe('system');
+  });
+
+  it('知らない値は無視する', () => {
+    chooseTheme('dark');
+    chooseTheme('sepia');
+    expect(nativeTheme.themeSource).toBe('dark');
+  });
+
+  it('縁の色を選べない OS では、縁に触らない', () => {
+    vi.stubGlobal('process', { ...process, platform: 'darwin' });
+    expect(openWindow('stage').setAccentColor).not.toHaveBeenCalled();
+  });
+
+  it('閉じたウィンドウは塗らない', () => {
+    const window = openWindow('page');
+    window.emit('closed');
+    window.setBackgroundColor.mockClear();
+    nativeTheme.emit('updated');
+    expect(window.setBackgroundColor).not.toHaveBeenCalled();
   });
 });

@@ -52,6 +52,15 @@
 - 選択肢の違いが見た目にあるときは、文ではなく小さな図で選ばせる（[LayoutSelector](src/v2/components/settings/LayoutSelector.tsx)）。
 - 空・エラーの画面は [CenteredMessage](src/v2/components/CenteredMessage.tsx) を使い、次にできる操作を 1 つ置く。
 
+## ウィンドウの縁
+
+縁・影・角丸は OS に描かせる（[windowSurface](electron/windowSurface.ts)）。最大化や画面の端への吸着のときの形が、ほかのアプリと揃う。
+
+- ウィンドウを透過にしない。Windows では縁・影・角丸が無くなる。
+- Windows 11 では、暗い面の縁を、黒い背景に対して 3:1 を満たす明るさにする。縁の色を選べない Windows 10 と macOS では、OS の既定の細い縁を使う。
+- ガラスの質感は、上端の光（`window-rim`）で出す。窓の後ろを透かす OS の素材は、描画の負荷が増えるので使わない。
+- 縁を CSS で一周描かない。角の丸みは OS と版で違い、吸着すると四角になる。
+
 ## トークン
 
 [共通スタイル](src/index.css)が色・角丸・影・寸法を持つ。`bg-gray-100`・`rounded-lg`・`shadow-md` のような直接指定は `pnpm lint:ast-grep` がエラーにする。写真の上に載せる文字と操作だけは白と黒を直接使う。

@@ -3,7 +3,7 @@ import { BrowserWindow, ipcMain, type Rectangle, screen } from 'electron';
 import { createAppWindow, revealWindow } from './appWindow';
 import { logger } from './lib/logger';
 import type { WindowState } from './lib/settingsFile';
-import { fitToWorkArea } from './lib/windowPlacement';
+import { fitToDisplay, rememberPlacement } from './lib/windowPlacementMemory';
 
 /**
  * 写真を大きく見るウィンドウ。1 つだけ開き、別の写真を選ぶと同じウィンドウの中身を替える。
@@ -26,8 +26,8 @@ const INITIAL_RATIO = 0.8;
 let deps: ViewerWindowDeps | null = null;
 let viewerWindow: BrowserWindow | null = null;
 let session: string | null = null;
-/** 最後に最大化したままか。全画面や最小化の間に閉じたとき、その前の状態を保存するのに使う */
-let isMaximized = false;
+/** 次に開くときのために保存する状態を読む */
+let readState: (() => WindowState) | null = null;
 /** 閉じ始めてから閉じ終わるまでの間か。`reopen` は、その間に別の写真を頼まれたか */
 let closing: { reopen: boolean } | null = null;
 /** 起動してからゴミ箱へ移した写真。画面を読み込み直しても、`session` の中の消した写真を出さない */
@@ -53,20 +53,19 @@ const createViewerWindow = ({
 }: ViewerWindowDeps): BrowserWindow => {
   const saved = loadState();
   const bounds = saved ?? initialBounds(getMainWindow());
-  isMaximized = saved?.maximized ?? false;
   const window = createAppWindow(
     {
-      ...fitToWorkArea(
-        bounds,
-        screen.getDisplayMatching(bounds).workArea,
-        MIN_SIZE,
-      ),
+      ...fitToDisplay(bounds, MIN_SIZE),
       minWidth: MIN_SIZE.width,
       minHeight: MIN_SIZE.height,
     },
     'stage',
     'viewer',
   );
+  readState = rememberPlacement(window, {
+    maximized: saved?.maximized ?? false,
+    min: MIN_SIZE,
+  });
   // 閉じる・最小化・最大化のボタンは画面が描く。macOS の信号ボタンが題名に重ならないように隠す
   if (process.platform === 'darwin') {
     window.setWindowButtonVisibility(false);
@@ -74,42 +73,11 @@ const createViewerWindow = ({
     // 既定のメニューの Ctrl+R（再読み込み）や Ctrl+0（ページの拡大率）が、写真の操作と重ならないようにする
     window.removeMenu();
   }
-  if (isMaximized) {
-    window.once('show', () => {
-      window.maximize();
-    });
-  }
   const sendFullScreen = () => {
     window.webContents.send('viewer:fullscreen', window.isFullScreen());
   };
   window.on('enter-full-screen', sendFullScreen);
   window.on('leave-full-screen', sendFullScreen);
-  window.on('maximize', () => {
-    isMaximized = true;
-  });
-  window.on('unmaximize', () => {
-    isMaximized = false;
-  });
-  // モニターを外したり解像度を変えたりしたら、見える範囲へ寄せる
-  const keepVisible = () => {
-    if (
-      !window.isDestroyed() &&
-      !window.isFullScreen() &&
-      !window.isMinimized() &&
-      !window.isMaximized()
-    ) {
-      const current = window.getBounds();
-      window.setBounds(
-        fitToWorkArea(
-          current,
-          screen.getDisplayMatching(current).workArea,
-          MIN_SIZE,
-        ),
-      );
-    }
-  };
-  screen.on('display-metrics-changed', keepVisible);
-  screen.on('display-removed', keepVisible);
   window.on('close', () => {
     closing = { reopen: false };
     saveViewerWindowState();
@@ -122,8 +90,6 @@ const createViewerWindow = ({
     }
   });
   window.once('closed', () => {
-    screen.off('display-metrics-changed', keepVisible);
-    screen.off('display-removed', keepVisible);
     viewerWindow = null;
     const shouldReopen = closing?.reopen ?? false;
     closing = null;
@@ -160,14 +126,9 @@ export const announcePhotoRemoved = (photoId: string): void => {
 
 /** 写真のウィンドウの位置と大きさを保存する。開いていなければ何もしない */
 export const saveViewerWindowState = (): void => {
-  if (!viewerWindow || viewerWindow.isDestroyed()) {
-    return;
+  if (viewerWindow && !viewerWindow.isDestroyed() && readState) {
+    deps?.saveState(readState());
   }
-  const isCovered = viewerWindow.isFullScreen() || viewerWindow.isMinimized();
-  deps?.saveState({
-    ...viewerWindow.getNormalBounds(),
-    maximized: isCovered ? isMaximized : viewerWindow.isMaximized(),
-  });
 };
 
 export const closeViewerWindow = (): void => {

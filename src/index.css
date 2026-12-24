@@ -265,10 +265,8 @@
 /*
  * 窓の上端の光。ガラスの板の縁に光が当たったように見せ、窓の上端を背景から浮かせる。
  * 周りの縁と影と角丸は OS が描く（electron/windowSurface.ts）。角の丸みは OS ごとに違うので、光は角の手前で消す。
+ * 位置の基準（relative など）は、使う側の要素に付ける。
  */
-.window-rim {
-  position: relative;
-}
 .window-rim::after {
   content: '';
   position: absolute;
