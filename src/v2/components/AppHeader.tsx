@@ -17,7 +17,7 @@ import {
 } from './ToolbarButton';
 
 interface AppHeaderProps {
-  /** 一覧の上端にある月（帯の並べ方では日まで） */
+  /** 一覧の上端にある月 */
   title?: string;
   searchQuery?: string;
   setSearchQuery?: (query: string, type?: 'world' | 'player') => void;
@@ -126,7 +126,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           <Button
             variant="secondary"
             size="sm"
-            className="ml-2 h-8"
+            className="ml-2 h-tool"
             onClick={onCopySelected}
             disabled={!onCopySelected || selectedPhotoCount === 0}
           >

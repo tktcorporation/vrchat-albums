@@ -19,9 +19,12 @@ import { useThumbnailState } from '../hooks/useThumbnailCache';
 import { useI18n } from '../i18n/store';
 import { usePhotoOpenMode } from '../stores/photoOpenMode';
 import { isPhotoLoaded, type Photo } from '../types/photo';
+import { showVisitCard } from './Visit/VisitCard';
 
 interface PhotoTileProps {
   photo: Photo;
+  /** 撮ったワールドの訪問。分からない写真は null。 */
+  visitKey: string | null;
   width: number;
   height: number;
   /** 選択した順番（1 から）。未選択は 0。 */
@@ -40,6 +43,7 @@ interface PhotoTileProps {
 export const PhotoTile = memo(
   ({
     photo,
+    visitKey,
     width,
     height,
     selectionOrder,
@@ -53,6 +57,8 @@ export const PhotoTile = memo(
   }: PhotoTileProps) => {
     const { t } = useI18n();
     const tileRef = useRef<HTMLDivElement>(null);
+    const photoRef = useRef<HTMLButtonElement>(null);
+    const wantsVisitCard = useRef(false);
     const isNear = useIntersectionObserver(tileRef, {
       threshold: 0,
       rootMargin: '200px',
@@ -98,10 +104,12 @@ export const PhotoTile = memo(
             style={{ width, height }}
           >
             <button
+              ref={photoRef}
               type="button"
               aria-label={name}
               aria-pressed={isMultiSelectMode ? isSelected : undefined}
-              className="absolute inset-0 focus-visible:z-10 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring"
+              // 切り抜いた写真は button の outline より手前に描かれるので、輪は ::after で写真に重ねる。
+              className="absolute inset-0 outline-hidden after:pointer-events-none after:absolute after:inset-0 focus-visible:after:outline-3 focus-visible:after:-outline-offset-3 focus-visible:after:outline-ring"
               onClick={() => {
                 if (isMultiSelectMode) {
                   onToggleSelect(photo);
@@ -121,9 +129,11 @@ export const PhotoTile = memo(
                   decoding="async"
                   onLoad={() => setLoaded(true)}
                   className={cn(
-                    'size-full object-cover transition-[opacity,scale,border-radius] duration-200 motion-reduce:transition-none',
+                    'size-full object-cover transition-[opacity,clip-path] duration-200 motion-reduce:transition-none',
                     loaded ? 'opacity-100' : 'opacity-0',
-                    isSelected && 'scale-90 rounded-item',
+                    isSelected
+                      ? '[clip-path:inset(10px_round_var(--radius-item))]'
+                      : '[clip-path:inset(0_round_var(--radius-media))]',
                   )}
                 />
               )}
@@ -152,7 +162,16 @@ export const PhotoTile = memo(
             {children}
           </div>
         </ContextMenuTrigger>
-        <ContextMenuContent>
+        <ContextMenuContent
+          onCloseAutoFocus={(event) => {
+            // メニューが閉じ終わってから開く。先に開くと、メニューがフォーカスを取り返す。
+            if (wantsVisitCard.current && visitKey && photoRef.current) {
+              event.preventDefault();
+              showVisitCard(visitKey, photoRef.current);
+            }
+            wantsVisitCard.current = false;
+          }}
+        >
           <ContextMenuItem
             disabled={!path}
             onClick={() => onOpenInViewer(photo)}
@@ -161,6 +180,15 @@ export const PhotoTile = memo(
           </ContextMenuItem>
           <ContextMenuItem disabled={!path} onClick={actions.openInPhotoApp}>
             {t('common.contextMenu.openInPhotoApp')}
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem
+            disabled={visitKey === null}
+            onClick={() => {
+              wantsVisitCard.current = true;
+            }}
+          >
+            {t('common.contextMenu.worldInfo')}
           </ContextMenuItem>
           <ContextMenuSeparator />
           <ContextMenuItem

@@ -57,7 +57,6 @@ const labels = {
     tokens: '色と文字',
     note: '操作見本です。外部サイトへの移動や共有は行いません。',
     world: 'ワールドを開く',
-    empty: '海辺の図書館',
     pending: '読み込み中',
   },
   en: {
@@ -78,7 +77,6 @@ const labels = {
     tokens: 'Color and type',
     note: 'This preview does not open links or share anything.',
     world: 'Open world',
-    empty: 'Seaside Library',
     pending: 'Loading',
   },
 };
@@ -86,6 +84,8 @@ const labels = {
 const initialName = '夕暮れの駅 / Sunset Station';
 /** 小さい面から大きい面へ、角丸と影を一緒に上げる。 */
 const surfaces = [
+  { name: 'media', className: 'rounded-media' },
+  { name: 'item', className: 'rounded-item' },
   { name: 'lift / control', className: 'rounded-control shadow-lift' },
   { name: 'float / panel', className: 'rounded-panel shadow-float' },
   { name: 'dialog / dialog', className: 'rounded-dialog shadow-dialog' },
@@ -133,15 +133,9 @@ function Sheet() {
             {/* 四角は写真、斜めの切れ目とぼけた面はワールドの絵 */}
             <div className="mt-5 space-y-[3px]">
               <div className="slanted-group flex h-23 overflow-hidden rounded-media">
-                {[samples[0], library].map((src, index) => (
-                  <div
-                    key={src}
-                    className="slanted relative min-w-0 flex-1 text-sm"
-                  >
+                {[samples[0], library].map((src) => (
+                  <div key={src} className="slanted min-w-0 flex-1">
                     <img alt="" className="size-full object-cover" src={src} />
-                    <span className="photo-caption absolute inset-0 flex items-end pb-2.5 pl-4 font-semibold">
-                      {index === 0 ? name.trim() || initialName : copy.empty}
-                    </span>
                   </div>
                 ))}
               </div>

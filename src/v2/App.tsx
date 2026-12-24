@@ -15,6 +15,7 @@ import PathSettings from './components/settings/PathSettings';
 import { StartupTimelineScreen } from './components/startup/StartupTimelineScreen';
 import { TermsModal } from './components/TermsModal';
 import { ThemeProvider } from './contexts/ThemeContext';
+import { type EntryState, isShownByEntryScreen } from './entryFlow/entryFlow';
 import { useEntryFlow } from './entryFlow/useEntryFlow';
 import { useToast } from './hooks/use-toast';
 import { useInitProgress } from './hooks/useInitProgress';
@@ -38,7 +39,6 @@ function App() {
       <TrpcWrapper>
         <ThemeProvider>
           <div className="h-screen flex flex-col overflow-hidden">
-            <ToasterWrapper />
             <AppEntry />
           </div>
         </ThemeProvider>
@@ -47,11 +47,25 @@ function App() {
   );
 }
 
+/** 起動の流れの段階を、画面と通知の両方へ渡す。 */
+const AppEntry = () => {
+  const flow = useEntryFlow();
+  return (
+    <>
+      <ToasterWrapper phase={flow.state.phase} />
+      <EntryScreen {...flow} />
+    </>
+  );
+};
+
 /**
  * 起動の流れの段階（`useEntryFlow`）に応じて画面を出し分ける。どの画面を出すかはここだけで決まる。
  */
-const AppEntry = () => {
-  const { state, acceptTerms, retry } = useEntryFlow();
+const EntryScreen = ({
+  state,
+  acceptTerms,
+  retry,
+}: ReturnType<typeof useEntryFlow>) => {
   return (
     match(state)
       .with({ phase: 'checkingTerms' }, () => <HeaderOnlyScreen />)
@@ -171,7 +185,7 @@ function getToastVariant(
  * トーストイベントを購読して `Toaster` コンポーネントを表示するラッパー。
  * 構造化エラー情報に基づいて適切なトーストvariantを選択する。
  */
-const ToasterWrapper = () => {
+const ToasterWrapper = ({ phase }: { phase: EntryState['phase'] }) => {
   const { t } = useI18n();
   const { toast } = useToast();
   trpcReact.subscribeToast.useSubscription(undefined, {
@@ -182,6 +196,11 @@ const ToasterWrapper = () => {
           (c): c is StructuredToastMessage =>
             typeof c === 'object' && c !== null && 'message' in c,
           (structuredMessage) => {
+            if (
+              isShownByEntryScreen(phase, structuredMessage.errorInfo?.category)
+            ) {
+              return;
+            }
             const variant = getToastVariant(
               structuredMessage.errorInfo?.category,
             );

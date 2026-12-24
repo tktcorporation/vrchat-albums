@@ -29,14 +29,17 @@ const SearchCombobox = memo(
       <Dialog.Root open={isOverlayOpen} onOpenChange={setIsOverlayOpen}>
         <div
           className={cn(
-            'flex items-center rounded-control bg-foreground/5 transition-colors duration-150 hover:bg-foreground/8',
+            'relative flex items-center rounded-control bg-foreground/5 transition-colors duration-150 hover:bg-foreground/8',
             className,
           )}
         >
           <Dialog.Trigger asChild>
             <button
               type="button"
-              className="ui-control flex min-w-0 flex-1 items-center gap-2 h-tool px-3 rounded-control"
+              className={cn(
+                'ui-control flex h-tool min-w-0 flex-1 items-center gap-2 rounded-control pl-3',
+                searchQuery ? 'pr-9' : 'pr-3',
+              )}
               aria-label={t('common.search.open')}
             >
               <Search
@@ -59,7 +62,7 @@ const SearchCombobox = memo(
               onClick={() => onSearch('')}
               aria-label={t('common.search.clear')}
               title={t('common.search.clear')}
-              className="ui-control grid size-tool shrink-0 place-items-center rounded-full text-muted-foreground hover:text-foreground"
+              className="ui-control absolute top-1 right-1 grid size-6 place-items-center rounded-item hover:bg-foreground/8 text-muted-foreground hover:text-foreground"
             >
               <X aria-hidden className="size-4" />
             </button>

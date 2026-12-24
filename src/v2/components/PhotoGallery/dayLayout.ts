@@ -1,4 +1,3 @@
-import type { GalleryLayout } from '../../stores/galleryLayout';
 import type { Photo } from '../../types/photo';
 import type { GalleryDay, Visit } from './dayGroups';
 
@@ -10,14 +9,8 @@ export const DAY_GAP = 36;
 export const DAY_HEADING_HEIGHT = 48;
 /** 左の一覧の 1 行の高さ */
 export const VISIT_ROW_HEIGHT = 32;
-/** 帯の 1 段の高さ */
-export const BAND_ROW_HEIGHT = 92;
-/** 帯の 1 段に並べる訪問の上限 */
-const BAND_MAX_PER_ROW = 7;
-/** 帯の 1 区画の最小の幅。これより狭いと名前が読めない。 */
-const BAND_MIN_PANEL_WIDTH = 132;
 /** 写真の行の高さの目安 */
-const TARGET_ROW_HEIGHT = { split: 176, band: 208 } as const;
+const TARGET_ROW_HEIGHT = 176;
 /** 1 行に収める写真の上限。計算量を写真の枚数に比例させる。 */
 const MAX_PHOTOS_PER_ROW = 26;
 /** 余りを埋めるワールドの絵の上限と、1 枚の最小の幅 */
@@ -27,8 +20,6 @@ const FILLER_MIN_WIDTH = 84;
 const WORLD_ROW_HEIGHT = { min: 132, target: 176 } as const;
 /** これより低い余りは、日と日の間の余白に見えるため埋めない。 */
 const TAIL_MIN_HEIGHT = 64;
-/** 左右に分ける並べ方が成り立つ最小の幅。狭い窓では帯の並べ方で見せる。 */
-const SPLIT_MIN_WIDTH = 620;
 
 export interface PhotoBox {
   photo: Photo;
@@ -54,13 +45,11 @@ export interface PhotoRow {
 }
 
 export interface DayLayout {
-  mode: GalleryLayout;
   /** 日の区画全体の高さ（下の余白を含む） */
   height: number;
   listWidth: number;
   /** 左の一覧の高さ（日付の見出しを含む） */
   listHeight: number;
-  bandRows: number[][];
   rows: PhotoRow[];
 }
 
@@ -208,13 +197,11 @@ const worldRows = (
 const layoutPhotos = ({
   visits,
   width,
-  target,
   listHeight,
   fillerWorlds,
 }: {
   visits: Visit[];
   width: number;
-  target: number;
   /** 左の一覧の高さ。写真がこれより低くならないように行を高くする。 */
   listHeight: number;
   /** 写真で埋まらない場所に絵を出すワールド（訪問の添字） */
@@ -238,16 +225,19 @@ const layoutPhotos = ({
       natural: justifiedHeight(row, width),
       height: justifiedHeight(row, width),
     }));
-  let packed = pack(target);
+  let packed = pack(TARGET_ROW_HEIGHT);
   for (
-    let taller = target * 1.1;
-    rowsHeight(packed) < listHeight * 0.92 && taller < target * 1.7;
+    let taller = TARGET_ROW_HEIGHT * 1.1;
+    rowsHeight(packed) < listHeight * 0.92 && taller < TARGET_ROW_HEIGHT * 1.7;
     taller *= 1.1
   ) {
     packed = pack(taller);
   }
 
-  const maxHeight = Math.max(target * 1.6, Math.min(listHeight, target * 2));
+  const maxHeight = Math.max(
+    TARGET_ROW_HEIGHT * 1.6,
+    Math.min(listHeight, TARGET_ROW_HEIGHT * 2),
+  );
   return packed.map(({ row, natural }) => {
     const height = Math.min(natural, maxHeight);
     const photos = row.map((item) => ({
@@ -271,8 +261,8 @@ const layoutPhotos = ({
   });
 };
 
-/** 左右に分けたときの右側。写真を並べ、一覧より低ければ撮らなかったワールドの絵で埋める。 */
-const layoutSplitRows = (
+/** 一覧の右側。写真を並べ、一覧より低ければ撮らなかったワールドの絵で埋める。 */
+const layoutRows = (
   visits: Visit[],
   width: number,
   listHeight: number,
@@ -281,7 +271,6 @@ const layoutSplitRows = (
   const rows = layoutPhotos({
     visits,
     width,
-    target: TARGET_ROW_HEIGHT.split,
     listHeight,
     fillerWorlds: worlds,
   });
@@ -316,58 +305,25 @@ const layoutSplitRows = (
   ];
 };
 
-const splitBand = (count: number, width: number): number[][] => {
-  const perRow = Math.min(
-    BAND_MAX_PER_ROW,
-    Math.max(1, Math.floor(width / BAND_MIN_PANEL_WIDTH)),
-  );
-  // 最後の段だけ少なくならないように、各段へ均等に分ける。
-  return splitEvenly(
-    Array.from({ length: count }, (_, index) => index),
-    Math.ceil(count / perRow),
-  );
+/** 左の一覧の幅。拡大して幅が狭くなっても、写真の場所を一覧より広く残す。 */
+const listWidthOf = (width: number): number => {
+  if (width < 620) {
+    return Math.round(width / 3);
+  }
+  return width < 860 ? 208 : 240;
 };
 
 /**
  * 1 日分の配置を決める。
  * 画面外の日の高さの見積もりと実際の描画に同じ結果を使い、スクロール位置のずれを防ぐ。
  */
-export const layoutDay = (
-  day: GalleryDay,
-  width: number,
-  preferred: GalleryLayout,
-): DayLayout => {
-  const mode = width < SPLIT_MIN_WIDTH ? 'band' : preferred;
-  if (mode === 'band') {
-    const bandRows = splitBand(day.visits.length, width);
-    const rows = layoutPhotos({
-      visits: day.visits,
-      width,
-      target: TARGET_ROW_HEIGHT.band,
-      listHeight: 0,
-      // 訪れたワールドの絵は帯に出ているため、ここでは繰り返さない。
-      fillerWorlds: [],
-    });
-    const bandHeight = bandRows.length * (BAND_ROW_HEIGHT + PHOTO_GAP);
-    return {
-      mode,
-      listWidth: 0,
-      listHeight: 0,
-      bandRows,
-      rows,
-      height: DAY_HEADING_HEIGHT + bandHeight + rowsHeight(rows) + DAY_GAP,
-    };
-  }
-
-  const listWidth = width < 860 ? 208 : 240;
+export const layoutDay = (day: GalleryDay, width: number): DayLayout => {
+  const listWidth = listWidthOf(width);
   const listHeight = DAY_HEADING_HEIGHT + day.visits.length * VISIT_ROW_HEIGHT;
-  const photoWidth = width - listWidth;
-  const rows = layoutSplitRows(day.visits, photoWidth, listHeight);
+  const rows = layoutRows(day.visits, width - listWidth, listHeight);
   return {
-    mode,
     listWidth,
     listHeight,
-    bandRows: [],
     rows,
     height: Math.max(listHeight, rowsHeight(rows)) + DAY_GAP,
   };
@@ -375,13 +331,10 @@ export const layoutDay = (
 
 /** その日の上端から `offset` px 進んだ位置で、もう上へ流れた行にある写真の枚数 */
 export const countPhotosAbove = (
-  { mode, bandRows, rows }: DayLayout,
+  { rows }: DayLayout,
   offset: number,
 ): number => {
-  let rowEnd =
-    mode === 'band'
-      ? DAY_HEADING_HEIGHT + bandRows.length * (BAND_ROW_HEIGHT + PHOTO_GAP)
-      : 0;
+  let rowEnd = 0;
   let count = 0;
   for (const { height, photos } of rows) {
     rowEnd += height;

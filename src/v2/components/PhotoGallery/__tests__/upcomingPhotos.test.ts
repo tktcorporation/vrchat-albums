@@ -29,14 +29,14 @@ const upcomingIds = (
 ) =>
   upcomingPhotos({
     days,
-    layouts: days.map((day) => layoutDay(day, 1280, 'split')),
+    layouts: days.map((day) => layoutDay(day, 1280)),
     ...position,
   }).map(({ id }) => id);
 
 describe('upcomingPhotos', () => {
   it('写真の多い日の途中では、見えている行から 120 枚を選ぶ', () => {
     const day = dayOf('a', 500);
-    const { rows } = layoutDay(day, 1280, 'split');
+    const { rows } = layoutDay(day, 1280);
     const passedRows = rows.slice(0, 50);
     const ids = upcomingIds([day], {
       topIndex: 0,

@@ -42,7 +42,7 @@ export const TrashDialog = ({
           <img
             src={src}
             alt={photo.name}
-            className="max-h-40 max-w-full rounded-item object-contain"
+            className="max-h-40 max-w-full rounded-media object-contain"
           />
         ) : (
           <p className="text-center text-xs break-all text-muted-foreground">
