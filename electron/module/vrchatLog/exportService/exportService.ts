@@ -26,7 +26,6 @@ import {
   findWorldNameIndex,
   isWorldIdLine,
   toWorldNameLine,
-  WORLD_NAME_SEARCH_LIMIT,
 } from '../parsers/worldJoinParser';
 import {
   ExportFileWriteFailed,
@@ -159,11 +158,11 @@ const assignNameLines = (
   worldJoins: readonly WorldJoin[],
 ): Map<number, WorldJoin> => {
   const owners = new Map<number, WorldJoin>();
-  const stored = worldJoins.filter(({ idIndex }) => idIndex !== null);
 
   // 1. ID の行の次にある、同じ名前の行
-  const unassigned = stored.filter((join) => {
-    const nameIndex = findWorldNameIndex(lines, join.idIndex ?? 0);
+  const unassigned = worldJoins.filter((join) => {
+    const nameIndex =
+      join.idIndex === null ? null : findWorldNameIndex(lines, join.idIndex);
     if (
       nameIndex === null ||
       extractWorldName(lines[nameIndex]) !== join.name
@@ -174,38 +173,19 @@ const assignNameLines = (
     return false;
   });
 
-  // 2. 別の VRChat の行を挟んだ先にある、同じ名前の行
-  for (const join of unassigned) {
-    const start = (join.idIndex ?? 0) + 1;
-    const nameIndex = lines
-      .slice(start, start + WORLD_NAME_SEARCH_LIMIT)
-      .findIndex(
-        (line, offset) =>
-          !owners.has(start + offset) &&
-          extractWorldName(line) === join.name &&
-          isNameDelay(timeOf(line) - join.at),
-      );
-    if (nameIndex !== -1) {
-      owners.set(start + nameIndex, join);
-    }
-  }
-
-  // 3. ID の行を失った参加と、残っている名前の行。日時の順に見て、直前の参加と組にする
-  const lostByName = groupBy(
-    worldJoins.filter(({ idIndex }) => idIndex === null),
-    ({ name }) => name,
-  );
+  // 2. 残った参加と、残っている名前の行。間に別の VRChat の行が何行あるかは分からないので、日時の順に見て、直前の参加と組にする
+  const waitingByName = groupBy(unassigned, ({ name }) => name);
   const nameLines = [...lines.entries()].flatMap(([index, line]) => {
     const name = extractWorldName(line);
     return name !== null &&
-      lostByName.has(name) &&
+      waitingByName.has(name) &&
       !owners.has(index) &&
       !Number.isNaN(timeOf(line))
       ? [{ index, name, at: timeOf(line) }]
       : [];
   });
   const nameLinesByName = groupBy(nameLines, ({ name }) => name);
-  for (const [name, joins] of lostByName) {
+  for (const [name, joins] of waitingByName) {
     const waiting = joins.toSorted((x, y) => x.at - y.at);
     const passed: WorldJoin[] = [];
     let next = 0;
@@ -229,8 +209,8 @@ const assignNameLines = (
 /**
  * 保存済みの行と DB の出来事を合わせて、書き出す行を月ごとに返す。
  *
- * ワールド参加は「ID の行」と「名前の行」の 2 行で 1 つの出来事で、取り込む側は、月ごとに分けた行の中で、
- * ID の行の次にある名前の行と組にする。そこで、DB にある参加は、ID の行の直後に、その名前の行を並べて書く。
+ * ワールド参加は「ID の行」と「名前の行」の 2 行で 1 つの出来事で、取り込む側は、ID の行の次にある名前の行と
+ * 組にする。取り込んだ行は、それぞれの日時の月に保存する。そこで、DB にある参加は、ID の行の直後に、その名前の行を並べて書く。
  * 同じ月と期間に名前の行が無ければ、DB の名前の行を足す。名前の行だけが残っていれば、その直前に ID の行を戻す。
  *
  * @param storedLines 保存済みのすべての行。月の順に並べる
@@ -256,7 +236,7 @@ const mergeLines = (
     linesByMonth.set(yearMonth, monthLines);
   };
   /**
-   * ID の行が前の月か期間の外にある名前の行。月の先頭に書く。取り込む側は月をまたいで続けて読むので、
+   * ID の行が前の月にある名前の行。月の先頭に書く。取り込む側は月をまたいで続けて読むので、
    * 失敗した参加の組にならないよう、その参加の 2 行は、前の月の最後に書く
    */
   const detachedLines = new Map<string, string[]>();
@@ -326,6 +306,9 @@ const mergeLines = (
       } else {
         addLines(yearMonth, [line, toWorldNameLine(line, join.name)]);
       }
+    } else if (owner && isWithin(owner.idLine) !== true) {
+      // 期間の外の参加なので、名前の行も書かない
+      continue;
     } else if (owner && !nameIndexes.has(owner)) {
       detachedLines.set(yearMonth, [
         ...(detachedLines.get(yearMonth) ?? []),

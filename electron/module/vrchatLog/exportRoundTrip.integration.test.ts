@@ -552,6 +552,45 @@ describe('書き出しと、書き出したものの取り込み', () => {
     expect(readRecords()).toEqual(expected);
   });
 
+  it('月をまたぐ参加の 2 行の間に、もう 1 つの VRChat の行がいくつ入っていても、失敗した参加に名前を付けない', async () => {
+    const [idLine] = logLine.worldJoin('2025.04.30 23:59:57', 1);
+    const [, nameLine] = logLine.worldJoin('2025.05.01 00:00:03', 1);
+    const [failedJoin] = logLine.worldJoin('2025.04.30 23:59:59', 9);
+    env.writeRawLog([idLine, nameLine], {
+      fileName: 'output_log_2025-04-30_09-00-00.txt',
+    });
+    await record([
+      ...Array.from({ length: 25 }, (_, i) =>
+        logLine.playerJoin('2025.04.30 23:50:00', 100 + i),
+      ),
+      failedJoin,
+    ]);
+    const expected = readRecords();
+    expect(expected.worlds).toHaveLength(1);
+
+    const { exportedFiles } = await exportLogs();
+    env.reset();
+    await caller.importLogStoreFiles({ filePaths: exportedFiles });
+
+    expect(readRecords()).toEqual(expected);
+  });
+
+  it('期間の始まりが参加の 2 行の間でも、期間の中の失敗した参加に名前を付けない', async () => {
+    const [idLine] = logLine.worldJoin('2025.04.30 23:59:57', 1);
+    const [, nameLine] = logLine.worldJoin('2025.05.01 00:00:03', 1);
+    const [failedJoin] = logLine.worldJoin('2025.04.30 23:59:59', 9);
+    env.writeRawLog([idLine, nameLine], {
+      fileName: 'output_log_2025-04-30_09-00-00.txt',
+    });
+    await record([failedJoin]);
+
+    const { exportedFiles } = await exportLogs({
+      startDate: new Date(2025, 3, 30, 23, 59, 58),
+    });
+
+    expect(readExported(exportedFiles)).toEqual([failedJoin]);
+  });
+
   it('DB に無い参加の名前の行を、名前の行だけを失った古い参加のものにしない', async () => {
     const damaged = logLine.worldJoin('2025.05.10 10:00:00', 1, 'Home');
     const stored = logLine.worldJoin('2025.05.12 10:00:00', 2, 'Home');
@@ -651,6 +690,7 @@ describe('書き出しと、書き出したものの取り込み', () => {
         const isDamaged = seed % 2 === 0;
         const lines = createLines(random);
         const isInterleaved = seed % 3 === 0;
+        const isReadLater = seed % 4 < 2;
         if (isInterleaved) {
           // 2 つ同時に動いた VRChat のログ。保存済みの行は、書かれた時刻の順に混ざる
           const others = createLines(random, 50);
@@ -666,9 +706,12 @@ describe('書き出しと、書き出したものの取り込み', () => {
             if (mixed.length > 0) {
               overwriteMonth(
                 yearMonth,
-                mixed.toSorted((a, b) =>
-                  atOf(a) < atOf(b) ? -1 : atOf(a) > atOf(b) ? 1 : 0,
-                ),
+                // まとめて読んだログは、ファイルごとに続けて並ぶ
+                isReadLater
+                  ? mixed
+                  : mixed.toSorted((a, b) =>
+                      atOf(a) < atOf(b) ? -1 : atOf(a) > atOf(b) ? 1 : 0,
+                    ),
               );
             }
           }
