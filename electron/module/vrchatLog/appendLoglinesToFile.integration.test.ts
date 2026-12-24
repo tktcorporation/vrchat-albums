@@ -168,29 +168,6 @@ describe('logStore のファイルの読み書き', () => {
     );
   });
 
-  it('大量の追記と小さな追記が同時に走っても、互いの行を壊さない', async () => {
-    const bulk = Array.from(
-      { length: 40_000 },
-      (_, i) => `2024.05.15 12:00:00 Imported player with a long name ${i}`,
-    );
-    const small = Array.from(
-      { length: 20 },
-      (_, i) => `2024.05.16 12:00:00 Synced${i}`,
-    );
-    await Promise.all([append(bulk), ...small.map((line) => append([line]))]);
-    expect(read(monthFile('2024-05')).split('\n').toSorted()).toEqual(
-      ['', ...bulk, ...small].toSorted(),
-    );
-  });
-
-  it('同じ行の追記が同時に走っても、1 行だけ保存する', async () => {
-    await Promise.all([
-      append(['2024.05.15 12:00:00 A']),
-      append(['2024.05.15 12:00:00 A']),
-    ]);
-    expect(read(monthFile('2024-05'))).toBe('2024.05.15 12:00:00 A\n');
-  });
-
   it('1 か月に 20 万行あるファイルを読める', async () => {
     const lineCount = 200_000;
     seed(

@@ -452,7 +452,7 @@ export const vrchatLogRouter = () => {
 
         const result = await runEffect(
           importService
-            .importLogStoreFiles(input.filePaths, getDBLogsFromDatabase)
+            .importLogStoreFiles(input.filePaths)
             .pipe(Effect.mapError(mapImportError)),
         );
 

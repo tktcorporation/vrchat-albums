@@ -4,6 +4,7 @@ import type React from 'react';
 import { memo, useState } from 'react';
 
 import { cn } from '@/components/lib/utils';
+import { invalidatePhotoGalleryQueries } from '@/queryClient';
 import { trpcClient, trpcReact } from '@/trpc';
 
 import { Button } from '../../../components/ui/button';
@@ -34,6 +35,7 @@ const getFilenameFromPath = (filePath: string): string => {
 const DataImport = memo(() => {
   const { t } = useI18n();
   const { toast } = useToast();
+  const utils = trpcReact.useUtils();
   const [selectedPaths, setSelectedPaths] = useState<string[]>([]);
   const [isDragOver, setIsDragOver] = useState(false);
   // インポート履歴を取得
@@ -119,6 +121,7 @@ const DataImport = memo(() => {
         });
         setSelectedPaths([]);
         void refetchHistory();
+        void invalidatePhotoGalleryQueries(utils);
       },
       onError: (error) => {
         toast({
@@ -135,10 +138,9 @@ const DataImport = memo(() => {
       onSuccess: () => {
         toast({
           title: t('settings.import.rollbackDone'),
-          description: t('settings.import.rollbackDoneDetail'),
-          duration: 8000,
         });
         void refetchHistory();
+        void invalidatePhotoGalleryQueries(utils);
       },
       onError: (error) => {
         toast({

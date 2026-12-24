@@ -209,7 +209,6 @@ export interface Translations {
       rollback: string;
       rolledBack: string;
       rollbackDone: string;
-      rollbackDoneDetail: string;
       rollbackFailed: string;
     };
     info: {

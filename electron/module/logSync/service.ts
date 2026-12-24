@@ -74,7 +74,7 @@ export const toInitSyncMode = (mode: LogSyncMode): InitLaunch['syncMode'] =>
 const syncMutex = Effect.runSync(Semaphore.make(1));
 
 /**
- * syncMutex の permit を持っていることを示す値。runWithLogSyncLock だけが作れるので、
+ * syncMutex の permit を持っていることを示す値。withLogSyncLock だけが作れるので、
  * これを要求する関数は permit を持たない呼び出し元から呼べない。
  * permit は再入できないため、permit を持ったまま syncLogs を呼ぶと待ち続けてしまう。
  * その場合は syncLogsHoldingLock を使う。
@@ -111,22 +111,33 @@ export function syncLogs(
 }
 
 /**
- * permit を既に持っている呼び出し元（起動時の初期化）からログ同期を行う。
- * 進捗は呼び出し元の実行へ送る。実行は呼び出し元が持っているので、開始も終了もしない。
+ * permit を既に持っている呼び出し元（起動時の初期化、ログの取り込み）からログ同期を行う。
  *
- * @param _lock runWithLogSyncLock から受け取った値。permit を持っていることの証明にだけ使う
- * @param progress 進捗の送り先（起動時の初期化の実行のハンドル）
+ * @param _lock permit を持っていることの証明にだけ使う値
+ * @param progress 進捗の送り先。呼び出し元の実行を渡すと、開始も終了もしない。省くと、単独の同期と同じく
+ *   自分の実行を開始・終了する
  */
 export function syncLogsHoldingLock(
   _lock: LogSyncLock,
   mode: LogSyncMode,
-  progress: InitProgressRun,
+  progress?: InitProgressRun,
 ): Effect.Effect<LogSyncResults, SyncLogsError> {
-  return runSync(mode, progress);
+  return progress === undefined
+    ? withOwnSyncRun(mode)
+    : runSync(mode, progress);
 }
 
 /**
- * syncMutex の permit を取ってから task を実行し、完了（成功・失敗とも）で permit を返す。
+ * syncMutex の permit を持っている間だけ task を実行する。
+ * logStore のファイルや、ログから作った DB の行を書き換える処理を、ログ同期と重ならないようにするために使う。
+ */
+export const withLogSyncLock = <A, E>(
+  task: (lock: LogSyncLock) => Effect.Effect<A, E>,
+): Effect.Effect<A, E> =>
+  syncMutex.withPermits(1)(Effect.suspend(() => task(new LogSyncLockToken())));
+
+/**
+ * `withLogSyncLock` の Promise 版。
  * 起動時の初期化が、進捗ストリームの実行の開始から終了までを単独の同期と重ならないようにするために使う。
  * task の reject はそのまま呼び出し元へ伝える。
  */
@@ -134,9 +145,7 @@ export const runWithLogSyncLock = async <T>(
   task: (lock: LogSyncLock) => Promise<T>,
 ): Promise<T> => {
   const exit = await Effect.runPromiseExit(
-    syncMutex.withPermits(1)(
-      Effect.promise(() => task(new LogSyncLockToken())),
-    ),
+    withLogSyncLock((lock) => Effect.promise(() => task(lock))),
   );
   return Exit.match(exit, {
     onSuccess: (value) => value,

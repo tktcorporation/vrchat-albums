@@ -166,7 +166,6 @@ describe('migration service integration', () => {
             exportedFiles: [],
           },
           importedData: {
-            logLines: [],
             totalLines: 1,
             processedFiles: [path.join(logStorePath, 'logStore-2024-01.txt')],
           },
@@ -188,10 +187,9 @@ describe('migration service integration', () => {
       });
 
       // Verify importService was called
-      expect(importService['importLogStoreFiles']).toHaveBeenCalledWith(
-        [logStorePath],
-        expect.any(Function),
-      );
+      expect(importService['importLogStoreFiles']).toHaveBeenCalledWith([
+        logStorePath,
+      ]);
 
       // Verify settings were copied
       expect(
@@ -294,17 +292,17 @@ describe('migration service integration', () => {
       );
 
       // Mock import failure with specific ImportError type
-      const { ImportDbSyncFailed } =
+      const { ImportBackupFailed } =
         await import('../vrchatLog/importService/errors');
       vi.mocked(importService['importLogStoreFiles']).mockReturnValue(
-        Effect.fail(new ImportDbSyncFailed({ message: 'Import failed' })),
+        Effect.fail(new ImportBackupFailed({ message: 'Import failed' })),
       );
 
       const migrationResult = await Effect.runPromise(
         migrationService.performMigration(),
       );
       expect(migrationResult.errors).toContain(
-        'LogStore import failed: ImportDbSyncFailed',
+        'LogStore import failed: ImportBackupFailed',
       );
       expect(migrationResult.details.logStore).toBe(false);
     });
@@ -334,7 +332,6 @@ describe('migration service integration', () => {
             exportedFiles: [],
           },
           importedData: {
-            logLines: [],
             totalLines: 1,
             processedFiles: [path.join(nestedPath, 'logStore-2024-01.txt')],
           },
@@ -348,10 +345,9 @@ describe('migration service integration', () => {
       expect(value.details.logStore).toBe(true);
 
       // Verify importService was called with the logStore directory
-      expect(importService['importLogStoreFiles']).toHaveBeenCalledWith(
-        [logStorePath],
-        expect.any(Function),
-      );
+      expect(importService['importLogStoreFiles']).toHaveBeenCalledWith([
+        logStorePath,
+      ]);
     });
   });
 
@@ -378,7 +374,6 @@ describe('migration service integration', () => {
             exportedFiles: [],
           },
           importedData: {
-            logLines: [],
             totalLines: 0,
             processedFiles: [],
           },
@@ -409,10 +404,10 @@ describe('migration service integration', () => {
       await nodeFsPromises.mkdir(logStorePath, { recursive: true });
 
       // Mock import failure with specific ImportError type
-      const { ImportDbSyncFailed } =
+      const { ImportBackupFailed } =
         await import('../vrchatLog/importService/errors');
       vi.mocked(importService['importLogStoreFiles']).mockReturnValue(
-        Effect.fail(new ImportDbSyncFailed({ message: 'Critical failure' })),
+        Effect.fail(new ImportBackupFailed({ message: 'Critical failure' })),
       );
 
       // Should succeed (Result type with void value)

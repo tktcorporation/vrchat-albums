@@ -1,0 +1,144 @@
+import { and, between, eq } from 'drizzle-orm';
+import type { Effect } from 'effect';
+import { match } from 'ts-pattern';
+import { z } from 'zod';
+
+import { type DBExecutor, getDB } from '../../lib/db/client';
+import {
+  vrchatPlayerJoinLogs,
+  vrchatPlayerLeaveLogs,
+  vrchatWorldJoinLogs,
+} from '../../lib/db/schema';
+import { type DBQueueError, getDBQueue } from '../../lib/dbQueue';
+import type {
+  VRChatPlayerJoinLog,
+  VRChatPlayerLeaveLog,
+  VRChatWorldJoinLog,
+} from '../vrchatLog/service';
+import { insertVRChatPlayerJoinLogs } from '../VRChatPlayerJoinLogModel/playerJoinInfoLog.model';
+import { insertVRChatPlayerLeaveLogs } from '../VRChatPlayerLeaveLogModel/playerLeaveLog.model';
+import { insertVRChatWorldJoinLogs } from '../vrchatWorldJoinLog/VRChatWorldJoinLogModel/s_model';
+
+/** ログ行から読み取った出来事。DB の 1 行になる */
+export type LogInfo =
+  | VRChatWorldJoinLog
+  | VRChatPlayerJoinLog
+  | VRChatPlayerLeaveLog;
+
+/** 出来事を種類ごとのテーブルに登録し、新しく登録した行を返す。登録済みの出来事は飛ばす */
+export const insertLogInfos = (
+  executor: DBExecutor,
+  logInfos: readonly LogInfo[],
+) => ({
+  worldJoins: insertVRChatWorldJoinLogs(
+    executor,
+    logInfos.filter((log) => log.logType === 'worldJoin'),
+  ),
+  playerJoins: insertVRChatPlayerJoinLogs(
+    executor,
+    logInfos.filter((log) => log.logType === 'playerJoin'),
+  ),
+  playerLeaves: insertVRChatPlayerLeaveLogs(
+    executor,
+    logInfos
+      .filter((log) => log.logType === 'playerLeave')
+      .map((log) => ({
+        leaveDateTime: log.leaveDate,
+        playerName: log.playerName,
+        playerId: log.playerId,
+      })),
+  ),
+});
+
+const LOG_TYPES = ['worldJoin', 'playerJoin', 'playerLeave'] as const;
+
+/** 出来事を DB の中で 1 つに決める値。テーブルの一意インデックスと同じ組み合わせ */
+export const LogRecordKeySchema = z.object({
+  type: z.enum(LOG_TYPES),
+  /** ワールド参加ではインスタンス ID、プレイヤーの参加・退出ではプレイヤー名 */
+  name: z.string(),
+  at: z.coerce.date(),
+});
+export type LogRecordKey = z.infer<typeof LogRecordKeySchema>;
+
+export const toLogRecordKey = (logInfo: LogInfo): LogRecordKey =>
+  match(logInfo)
+    .with({ logType: 'worldJoin' }, (log) => ({
+      type: log.logType,
+      name: log.worldInstanceId.value,
+      at: log.joinDate,
+    }))
+    .with({ logType: 'playerJoin' }, (log) => ({
+      type: log.logType,
+      name: log.playerName,
+      at: log.joinDate,
+    }))
+    .with({ logType: 'playerLeave' }, (log) => ({
+      type: log.logType,
+      name: log.playerName,
+      at: log.leaveDate,
+    }))
+    .exhaustive();
+
+const LOG_TABLES = {
+  worldJoin: {
+    table: vrchatWorldJoinLogs,
+    name: vrchatWorldJoinLogs.worldInstanceId,
+    at: vrchatWorldJoinLogs.joinDateTime,
+  },
+  playerJoin: {
+    table: vrchatPlayerJoinLogs,
+    name: vrchatPlayerJoinLogs.playerName,
+    at: vrchatPlayerJoinLogs.joinDateTime,
+  },
+  playerLeave: {
+    table: vrchatPlayerLeaveLogs,
+    name: vrchatPlayerLeaveLogs.playerName,
+    at: vrchatPlayerLeaveLogs.leaveDateTime,
+  },
+} as const;
+
+const identify = (name: string, at: Date) => `${at.getTime()} ${name}`;
+
+/** まだ DB に無い出来事だけを返す */
+export const findUnregistered = (
+  keys: readonly LogRecordKey[],
+): LogRecordKey[] =>
+  LOG_TYPES.flatMap((type) => {
+    const keysOfType = keys.filter((key) => key.type === type);
+    if (keysOfType.length === 0) {
+      return [];
+    }
+    const { table, name, at } = LOG_TABLES[type];
+    const range = keysOfType.reduce(
+      ({ from, to }, key) => ({
+        from: key.at < from ? key.at : from,
+        to: key.at > to ? key.at : to,
+      }),
+      { from: keysOfType[0].at, to: keysOfType[0].at },
+    );
+    const registered = new Set(
+      getDB()
+        .select({ name, at })
+        .from(table)
+        .where(between(at, range.from, range.to))
+        .all()
+        .map((row) => identify(row.name, row.at)),
+    );
+    return keysOfType.filter(
+      (key) => !registered.has(identify(key.name, key.at)),
+    );
+  });
+
+/** 出来事を 1 つのトランザクションで DB から消す。既に無いものは飛ばす */
+export const deleteLogRecords = (
+  keys: readonly LogRecordKey[],
+): Effect.Effect<void, DBQueueError> =>
+  getDBQueue().transaction((tx) => {
+    for (const key of keys) {
+      const { table, name, at } = LOG_TABLES[key.type];
+      tx.delete(table)
+        .where(and(eq(name, key.name), eq(at, key.at)))
+        .run();
+    }
+  }, 'logRecords.delete');

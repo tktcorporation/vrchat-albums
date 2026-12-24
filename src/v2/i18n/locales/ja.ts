@@ -172,7 +172,6 @@ const ja: Translations = {
       rollback: '元に戻す',
       rolledBack: '元に戻しました',
       rollbackDone: '取り込む前に戻しました',
-      rollbackDoneDetail: 'アプリを再起動すると表示に反映されます',
       rollbackFailed: '元に戻せませんでした',
     },
     info: {

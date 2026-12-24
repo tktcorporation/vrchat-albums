@@ -16,12 +16,7 @@ export class ImportBackupFailed extends Data.TaggedError('ImportBackupFailed')<{
   message: string;
 }> {}
 
-/** インポート対象ファイルが存在しない */
-export class ImportFileNotFound extends Data.TaggedError('ImportFileNotFound')<{
-  path: string;
-}> {}
-
-/** インポート対象パスの存在確認に失敗（権限不足・I/O エラーなど） */
+/** インポート対象の存在確認か読み込みに失敗（権限不足・I/O エラーなど） */
 export class ImportFileAccessFailed extends Data.TaggedError(
   'ImportFileAccessFailed',
 )<{
@@ -30,23 +25,8 @@ export class ImportFileAccessFailed extends Data.TaggedError(
   cause: unknown;
 }> {}
 
-/** インポート後のDB同期に失敗 */
-export class ImportDbSyncFailed extends Data.TaggedError('ImportDbSyncFailed')<{
-  message: string;
-}> {}
-
-/** logStore統合に失敗 */
-export class ImportLogstoreIntegrationFailed extends Data.TaggedError(
-  'ImportLogstoreIntegrationFailed',
-)<{
-  message: string;
-}> {}
-
 /** インポートエラーの Union 型 */
 export type ImportServiceError =
   | ImportNoFilesFound
   | ImportBackupFailed
-  | ImportFileNotFound
-  | ImportFileAccessFailed
-  | ImportDbSyncFailed
-  | ImportLogstoreIntegrationFailed;
+  | ImportFileAccessFailed;

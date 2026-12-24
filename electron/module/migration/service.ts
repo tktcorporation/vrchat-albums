@@ -246,10 +246,7 @@ export const performMigration = (): Effect.Effect<MigrationResult> => {
         const { importService } =
           await import('../vrchatLog/importService/importService');
         const importExit = await Effect.runPromiseExit(
-          importService.importLogStoreFiles([oldLogStorePath], async () => {
-            // DBLogProvider is not needed for migration
-            return [];
-          }),
+          importService.importLogStoreFiles([oldLogStorePath]),
         );
         if (Exit.isSuccess(importExit)) {
           result.details.logStore = true;

@@ -2,7 +2,7 @@ import * as nodeFs from 'node:fs';
 import path from 'node:path';
 
 import * as datefns from 'date-fns';
-import { Effect, Semaphore } from 'effect';
+import { Effect } from 'effect';
 import { match } from 'ts-pattern';
 
 import { appendLines } from '../../../lib/appendLines';
@@ -10,8 +10,10 @@ import { toError } from '../../../lib/errorMapping';
 import { getHost } from '../../../lib/host';
 import { logger } from '../../../lib/logger';
 import { pushAll } from '../../../lib/pushAll';
+import { type FileReplaceFailed, replaceFile } from '../../../lib/replaceFile';
 import type { VRChatLogLine, VRChatLogStoreFilePath } from '../model';
 import {
+  castToVRChatLogLine,
   VRChatLogStoreFilePathRegex,
   VRChatLogStoreFilePathSchema,
 } from '../model';
@@ -29,20 +31,11 @@ export const getLogStoreDir = (): string => {
   return path.join(getHost().info.paths.userData, 'logStore');
 };
 
-/**
- * logStoreディレクトリを初期化
- * ディレクトリが存在しない場合は作成する
- */
-export const initLogStoreDir = (): void => {
-  const logStoreDir = getLogStoreDir();
-  if (!nodeFs.existsSync(logStoreDir)) {
-    nodeFs.mkdirSync(logStoreDir, { recursive: true });
-  }
-};
-
 /** その月の行を足すファイルのパス */
-const monthLogStoreFilePath = (yearMonth: string): string =>
-  path.join(getLogStoreDir(), yearMonth, `logStore-${yearMonth}.txt`);
+const monthLogStoreFilePath = (
+  yearMonth: string,
+  baseDir = getLogStoreDir(),
+): string => path.join(baseDir, yearMonth, `logStore-${yearMonth}.txt`);
 
 /**
  * 旧形式のログファイルパスを取得
@@ -64,8 +57,11 @@ export const getLegacyLogStoreFilePath =
  * 書き込み先は標準の名前の 1 つだけ。タイムスタンプ付き（`logStore-YYYY-MM-<日時>.txt`）は、
  * 10MB を超えた月を分けて書く版のアプリが残したもので、同じ月の一部として読む。
  */
-const listMonthLogStoreFiles = async (yearMonth: string): Promise<string[]> => {
-  const standardFilePath = monthLogStoreFilePath(yearMonth);
+const listMonthLogStoreFiles = async (
+  yearMonth: string,
+  baseDir = getLogStoreDir(),
+): Promise<string[]> => {
+  const standardFilePath = monthLogStoreFilePath(yearMonth, baseDir);
   const monthDir = path.dirname(standardFilePath);
   const fileNames = await nodeFs.promises
     .readdir(monthDir)
@@ -164,10 +160,63 @@ const readStoredLines = async (yearMonth: string): Promise<Set<string>> => {
 };
 
 /**
- * 追記を 1 つずつ行うためのセマフォ。取り込みはログ同期の排他（`logSync/service.ts`）の外で追記するので、
- * 裏の同期と同じ月のファイルへ同時に書きうる。重なると、互いの行の途中へ書き込んで両方が壊れる。
+ * `baseDir`（logStore か、同じ配置のバックアップ）から 1 か月分の行を、書かれた順に読む。
+ * 1 つでも読めないファイルがあれば失敗する。行を取り除く判断に使うので、一部だけを読んで進めない
  */
-const appendMutex = Effect.runSync(Semaphore.make(1));
+export const readMonthLogLines = async (
+  baseDir: string,
+  yearMonth: string,
+): Promise<VRChatLogLine[]> => {
+  const logLines: VRChatLogLine[] = [];
+  for (const filePath of await listMonthLogStoreFiles(yearMonth, baseDir)) {
+    const content = await nodeFs.promises.readFile(filePath, 'utf8');
+    pushAll(
+      logLines,
+      content
+        .split('\n')
+        .filter((line) => line !== '')
+        .map(castToVRChatLogLine),
+    );
+  }
+  return logLines;
+};
+
+/** ログ行を月（`YYYY-MM`）ごとに分けたもの */
+export type LogLinesByMonth = ReadonlyMap<string, readonly VRChatLogLine[]>;
+
+const groupByMonth = (logLines: readonly VRChatLogLine[]): LogLinesByMonth => {
+  const linesByMonth = new Map<string, VRChatLogLine[]>();
+  for (const logLine of logLines) {
+    const yearMonth = yearMonthOf(logLine);
+    const monthLines = linesByMonth.get(yearMonth) ?? [];
+    monthLines.push(logLine);
+    linesByMonth.set(yearMonth, monthLines);
+  }
+  return linesByMonth;
+};
+
+/** 渡した行のうち、まだ保存していない行を月ごとに返す。渡した行どうしの重複も 1 つにする */
+export const findUnstoredLines = (
+  logLines: readonly VRChatLogLine[],
+  dedupCache: DedupCache = createDedupCache(),
+): Effect.Effect<LogLinesByMonth> =>
+  Effect.gen(function* () {
+    const unstored = new Map<string, readonly VRChatLogLine[]>();
+    for (const [yearMonth, lines] of groupByMonth(logLines)) {
+      const storedLines =
+        dedupCache.get(yearMonth) ??
+        (yield* Effect.promise(() => readStoredLines(yearMonth)));
+      dedupCache.set(yearMonth, storedLines);
+
+      const newLines = [
+        ...new Set(lines.filter((line) => !storedLines.has(line))),
+      ];
+      if (newLines.length > 0) {
+        unstored.set(yearMonth, newLines);
+      }
+    }
+    return unstored;
+  });
 
 /**
  * まだ保存していないログ行を、その月のファイルに足す。
@@ -176,44 +225,52 @@ const appendMutex = Effect.runSync(Semaphore.make(1));
  * 追記だけを行い、書き換えも分割もしない。書き込みの失敗は defect として投げる。ログ同期はそこで止まって
  * DB の登録へ進まず、DB の最新の日時が変わらないので、次の同期が同じ行をもう一度足しに来る。
  *
+ * 同じ月への追記が重なると互いの行を壊すので、ログ同期の排他（`logSync/service.ts` の syncMutex）の中で呼ぶ。
+ *
  * @param props.dedupCache 重複判定キャッシュ（省略時は毎回ファイルを読み込む）
  */
 export const appendLoglinesToFile = (props: {
-  logLines: VRChatLogLine[];
+  logLines: readonly VRChatLogLine[];
   dedupCache?: DedupCache;
 }): Effect.Effect<void> =>
-  appendMutex.withPermits(1)(
-    Effect.gen(function* () {
-      const linesByMonth = new Map<string, VRChatLogLine[]>();
-      for (const logLine of props.logLines) {
-        const yearMonth = yearMonthOf(logLine);
-        const monthLines = linesByMonth.get(yearMonth) ?? [];
-        monthLines.push(logLine);
-        linesByMonth.set(yearMonth, monthLines);
+  Effect.gen(function* () {
+    const dedupCache = props.dedupCache ?? createDedupCache();
+    const unstored = yield* findUnstoredLines(props.logLines, dedupCache);
+    for (const [yearMonth, newLines] of unstored) {
+      const filePath = monthLogStoreFilePath(yearMonth);
+      yield* Effect.promise(() =>
+        nodeFs.promises.mkdir(path.dirname(filePath), { recursive: true }),
+      );
+      yield* appendLines(filePath, newLines);
+      const storedLines = dedupCache.get(yearMonth);
+      for (const line of newLines) {
+        storedLines?.add(line);
       }
+    }
+  });
 
-      const dedupCache = props.dedupCache ?? createDedupCache();
-      for (const [yearMonth, lines] of linesByMonth) {
-        const storedLines =
-          dedupCache.get(yearMonth) ??
-          (yield* Effect.promise(() => readStoredLines(yearMonth)));
-        dedupCache.set(yearMonth, storedLines);
-
-        const newLines = [
-          ...new Set(lines.filter((line) => !storedLines.has(line))),
-        ];
-        if (newLines.length === 0) {
-          continue;
-        }
-
-        const filePath = monthLogStoreFilePath(yearMonth);
-        yield* Effect.promise(() =>
-          nodeFs.promises.mkdir(path.dirname(filePath), { recursive: true }),
-        );
-        yield* appendLines(filePath, newLines);
-        for (const line of newLines) {
-          storedLines.add(line);
+/**
+ * 保存済みのログから、渡した行だけを取り除く。残りの行は、順番も内容も変えない。
+ *
+ * 月のファイルを 1 つずつ置き換える。途中で落ちても残す行は必ずどちらかの内容に入っていて、
+ * もう一度呼べば続きから取り除ける。ログ同期の排他の中で呼ぶ。
+ */
+export const removeLogLines = (
+  linesByMonth: LogLinesByMonth,
+): Effect.Effect<void, FileReplaceFailed> =>
+  Effect.gen(function* () {
+    for (const [yearMonth, lines] of linesByMonth) {
+      const removing: ReadonlySet<string> = new Set(lines);
+      for (const filePath of yield* Effect.promise(() =>
+        listMonthLogStoreFiles(yearMonth),
+      )) {
+        const stored = (yield* Effect.promise(() =>
+          nodeFs.promises.readFile(filePath, 'utf8'),
+        )).split('\n');
+        const remaining = stored.filter((line) => !removing.has(line));
+        if (remaining.length !== stored.length) {
+          yield* replaceFile(filePath, remaining.join('\n'));
         }
       }
-    }),
-  );
+    }
+  });
