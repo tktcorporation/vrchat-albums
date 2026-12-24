@@ -65,4 +65,16 @@ describe('appendLines', () => {
     await expect(append(['BBBBBB'])).rejects.toThrow('no space left');
     expect(await fs.readFile(filePath, 'utf8')).toBe('A\n');
   });
+
+  it('ディスクへの同期に失敗したら、元の中身に戻して失敗を返す', async () => {
+    await fs.writeFile(filePath, 'A\n');
+    const handle = await fs.open(filePath, 'a+');
+    vi.spyOn(handle, 'sync').mockRejectedValueOnce(
+      Object.assign(new Error('i/o error'), { code: 'EIO' }),
+    );
+    vi.spyOn(fs, 'open').mockResolvedValue(handle);
+
+    await expect(append(['B'])).rejects.toThrow('i/o error');
+    expect(await fs.readFile(filePath, 'utf8')).toBe('A\n');
+  });
 });

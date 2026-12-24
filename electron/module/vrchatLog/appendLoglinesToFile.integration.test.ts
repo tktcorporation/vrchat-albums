@@ -183,6 +183,14 @@ describe('logStore のファイルの読み書き', () => {
     );
   });
 
+  it('同じ行の追記が同時に走っても、1 行だけ保存する', async () => {
+    await Promise.all([
+      append(['2024.05.15 12:00:00 A']),
+      append(['2024.05.15 12:00:00 A']),
+    ]);
+    expect(read(monthFile('2024-05'))).toBe('2024.05.15 12:00:00 A\n');
+  });
+
   it('1 か月に 20 万行あるファイルを読める', async () => {
     const lineCount = 200_000;
     seed(

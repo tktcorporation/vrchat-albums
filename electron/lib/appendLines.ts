@@ -17,8 +17,8 @@ const endsInMiddleOfLine = async (
   return lastByte[0] !== LF;
 };
 
-/** 渡したものをすべて書く。1 回の write は、途中までしか書かずに成功で戻ることがある */
-const writeFully = async (
+/** 渡したものをすべて書き、ディスクへ同期する。1 回の write は、途中までしか書かずに成功で戻ることがある */
+const writeFullyAndSync = async (
   handle: fs.FileHandle,
   data: Buffer,
 ): Promise<void> => {
@@ -31,6 +31,7 @@ const writeFully = async (
     );
     written += bytesWritten;
   }
+  await handle.sync();
 };
 
 /**
@@ -43,8 +44,9 @@ const writeFully = async (
  * - 末尾が改行で終わっていなければ、先に改行を足す。書き込みの途中で落ちた後や、末尾に改行の無い
  *   ファイルを写してきた後に足すと、前の行と新しい行が 1 行につながり、両方とも読めなくなる。
  *   末尾の行が途中で切れたものか、改行だけが無い完全な行かは区別できないので、切り捨てずに残す
- * - ディスクの空きが足りないなどで書き込みに失敗したら、元の長さに戻す。途中で切れた行が残ると、
- *   名前の一部だけの人として読まれる。戻せなくても、次の追記が改行を足すので後の行は壊れない
+ * - ディスクの空きが足りないなどで書き込みか同期に失敗したら、元の長さに戻す。途中で切れた行が残ると、
+ *   名前の一部だけの人として読まれる。同期していない行が残ると、次の呼び出し元が保存済みと見なして
+ *   同期しないまま進む。戻せなくても、次の追記が改行を足すので後の行は壊れない
  * - ディスクへ同期してから戻る。呼び出し元は、この行を保存済みとして DB の登録へ進む
  *
  * 失敗は、ディスクの空きや権限など呼び出し元が直せないものなので defect にする。
@@ -64,12 +66,13 @@ export const appendLines = (
               ? '\n'
               : '';
             const data = Buffer.from(`${separator}${lines.join('\n')}\n`);
-            await writeFully(handle, data).catch(async (error: unknown) => {
-              // Windows では追記モードのハンドルで切り詰められないので、パスで開き直して切り詰める
-              await fs.truncate(filePath, size).catch(() => undefined);
-              throw error;
-            });
-            await handle.sync();
+            await writeFullyAndSync(handle, data).catch(
+              async (error: unknown) => {
+                // Windows では追記モードのハンドルで切り詰められないので、パスで開き直して切り詰める
+                await fs.truncate(filePath, size).catch(() => undefined);
+                throw error;
+              },
+            );
           }),
         (handle) => Effect.promise(() => handle.close()),
       );
