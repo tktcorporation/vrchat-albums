@@ -112,6 +112,13 @@ const server = http
   })
   .listen(3000);
 
+const log = [];
+const print = console.log;
+console.log = (...a) => {
+  log.push(a.join(' '));
+  fs.writeFileSync(path.join(out, `${tag}-log.txt`), log.join('\n'));
+  print(...a);
+};
 const shot = (name) => {
   const f = path.join(out, `${tag}-${name}.png`);
   if (process.platform === 'darwin') execFileSync('screencapture', ['-x', f]);
@@ -289,6 +296,19 @@ if (process.env.MEASURE) {
     shot(`viewer-${name}`);
   }
   await front(0);
+  // 明るいテーマでも、写真のウィンドウは暗いまま
+  await inMain(() => 0);
+  await page.evaluate(() => {
+    localStorage.setItem('theme', 'light');
+  });
+  await page.reload();
+  await wait(2500);
+  await backdrop('#000');
+  await front(1);
+  await wait(1500);
+  shot('viewer-lighttheme-black');
+  await setTheme('dark');
+  await front(0);
   const state = () =>
     inMain(({ BrowserWindow }) => {
       const w = BrowserWindow.getAllWindows()
@@ -296,6 +316,19 @@ if (process.env.MEASURE) {
         .sort((p, q) => p.id - q.id)[0];
       return { max: w.isMaximized(), bounds: w.getBounds() };
     });
+  if (process.platform === 'win32') {
+    execFileSync('powershell', [
+      '-NoProfile',
+      '-Command',
+      `Add-Type -Namespace K -Name B -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte a, byte b, uint c, UIntPtr d);'; [K.B]::keybd_event(0x5B,0,1,0); [K.B]::keybd_event(0x25,0,1,0); Start-Sleep -Milliseconds 80; [K.B]::keybd_event(0x25,0,3,0); [K.B]::keybd_event(0x5B,0,3,0)`,
+    ]);
+    await wait(2000);
+    shot('snapped');
+    console.log(tag, 'snap', JSON.stringify(await state()));
+    await page.keyboard.press('Escape');
+    await front(0);
+    await wait(500);
+  }
   await page.evaluate(() => window.Main.Maximize());
   await wait(1500);
   shot('maximized');
