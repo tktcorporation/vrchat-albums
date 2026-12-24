@@ -38,7 +38,7 @@ vi.mock('@napi-rs/image', () => {
   const MockTransformer = vi.fn().mockImplementation(function () {
     return {
       metadata: mockMetadata,
-      resize: mockResize,
+      fastResize: mockResize,
       png: mockPng,
       webp: mockWebp,
     };
@@ -80,7 +80,7 @@ describe('vrchatPhoto.service', () => {
     vi.mocked(Transformer).mockImplementation(function () {
       return {
         metadata: mockMetadata,
-        resize: mockResize,
+        fastResize: mockResize,
         png: mockPng,
         webp: mockWebp,
       } as unknown as Transformer;
@@ -119,7 +119,7 @@ describe('vrchatPhoto.service', () => {
       // Transformerが呼び出されたことを確認
       expect(Transformer).toHaveBeenCalled();
       // resizeメソッドが正しい引数で呼び出されたことを確認
-      expect(mockResize).toHaveBeenCalledWith(mockResizeWidth);
+      expect(mockResize).toHaveBeenCalledWith({ width: mockResizeWidth });
       // webpメソッドが呼び出されたことを確認
       expect(mockWebp).toHaveBeenCalledWith(80);
     });
@@ -527,7 +527,7 @@ describe('vrchatPhoto.service', () => {
       vi.mocked(Transformer).mockImplementation(function () {
         return {
           metadata: mockMetadata,
-          resize: mockResize,
+          fastResize: mockResize,
           png: mockPng,
           webp: mockWebp,
         } as unknown as Transformer;
@@ -618,7 +618,7 @@ describe('vrchatPhoto.service', () => {
       vi.mocked(Transformer).mockImplementation(function () {
         return {
           metadata: mockMetadata,
-          resize: mockResize,
+          fastResize: mockResize,
           png: mockPng,
           webp: mockWebp,
         } as unknown as Transformer;
