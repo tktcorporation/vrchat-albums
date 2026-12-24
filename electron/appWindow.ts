@@ -15,6 +15,7 @@ import {
   decideNavigation,
 } from './lib/externalUrl';
 import { logger } from './lib/logger';
+import { followTheme, surfaceColor, type WindowSurface } from './windowSurface';
 
 /**
  * アプリの画面を読み込むウィンドウの共通部分。
@@ -133,10 +134,12 @@ const hardenWebContents = (
 /**
  * アプリの画面を読み込むウィンドウを作る。描画が済むまで表示しない。
  *
+ * @param surface 面の色と縁の色の決め方
  * @param hash 読み込む画面の種類。`src/main.tsx` が見て、一覧と写真を出し分ける
  */
 export const createAppWindow = (
   options: BrowserWindowConstructorOptions,
+  surface: WindowSurface,
   hash?: string,
 ): BrowserWindow => {
   const window = new BrowserWindow({
@@ -144,6 +147,7 @@ export const createAppWindow = (
     titleBarStyle: 'hidden',
     fullscreenable: true,
     ...options,
+    backgroundColor: surfaceColor(surface),
     show: false,
     // いずれも Electron の既定値と同じだが、既定値の変更や設定の書き換えで
     // 気づかないうちに緩まないよう明示する。preload は sandbox 内で動くよう
@@ -156,6 +160,8 @@ export const createAppWindow = (
       webSecurity: true,
     },
   });
+
+  followTheme(window, surface);
 
   const devServerUrl = `http://localhost:${process.env.PORT ?? 3000}`;
   const indexHtmlPath = join(__dirname, '../src/out/index.html');
@@ -197,7 +203,7 @@ export const createAppWindow = (
 
 /**
  * ユーザー操作（トレイ・Dock・二重起動・一覧で押した写真）に応えてウィンドウを前面に出す。
- * 最初の表示を済ませていないウィンドウは描画前で中身が透けて見えるため、何もしない
+ * 最初の表示を済ませていないウィンドウは描画前で中身が無いため、何もしない
  * （描画が済めば createAppWindow の ready-to-show で表示される）。
  */
 export const revealWindow = (window: BrowserWindow): void => {

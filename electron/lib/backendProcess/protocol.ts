@@ -12,7 +12,7 @@
 import { z } from 'zod';
 
 import type { HostInfo } from '../host/types';
-import { ViewerWindowStateSchema } from '../settingsFile';
+import { WindowStateSchema } from '../settingsFile';
 
 const HostInfoSchema = z.object({
   paths: z.object({
@@ -62,17 +62,12 @@ export const MainToBackendSchema = z.discriminatedUnion('kind', [
   z.object({
     /** 閉じたウィンドウの位置と大きさを、次の起動のために設定へ保存する */
     kind: z.literal('setWindowBounds'),
-    bounds: z.object({
-      x: z.number(),
-      y: z.number(),
-      width: z.number(),
-      height: z.number(),
-    }),
+    bounds: WindowStateSchema,
   }),
   z.object({
     /** 写真のウィンドウの位置と大きさを、次に開くときのために設定へ保存する */
     kind: z.literal('setViewerWindow'),
-    state: ViewerWindowStateSchema,
+    state: WindowStateSchema,
   }),
   z.object({
     /** アプリの終了。実行中の DB の処理を待ち、DB を閉じてからプロセスを終える */

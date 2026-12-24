@@ -2,7 +2,7 @@ import { BrowserWindow, ipcMain, type Rectangle, screen } from 'electron';
 
 import { createAppWindow, revealWindow } from './appWindow';
 import { logger } from './lib/logger';
-import type { ViewerWindowState } from './lib/settingsFile';
+import type { WindowState } from './lib/settingsFile';
 import { fitToWorkArea } from './lib/windowPlacement';
 
 /**
@@ -12,8 +12,8 @@ import { fitToWorkArea } from './lib/windowPlacement';
  * 写真のウィンドウの読み込みが済んだとき（再読み込みの後も含む）に渡す。
  */
 interface ViewerWindowDeps {
-  readonly loadState: () => ViewerWindowState | undefined;
-  readonly saveState: (state: ViewerWindowState) => void;
+  readonly loadState: () => WindowState | undefined;
+  readonly saveState: (state: WindowState) => void;
   readonly getMainWindow: () => BrowserWindow | null;
   /** アプリの終了の手順が始まっていなければ実行する */
   readonly whenRunning: (fn: () => void) => void;
@@ -22,9 +22,6 @@ interface ViewerWindowDeps {
 const MIN_SIZE = { width: 560, height: 420 } as const;
 /** 初めて開くときの、画面の作業領域に対する大きさ */
 const INITIAL_RATIO = 0.8;
-
-/** 描画前の面の色。`src/index.css` の `--stage` に合わせ、開いた瞬間に白く光らないようにする */
-const STAGE_COLOR = '#0e0e10';
 
 let deps: ViewerWindowDeps | null = null;
 let viewerWindow: BrowserWindow | null = null;
@@ -66,8 +63,8 @@ const createViewerWindow = ({
       ),
       minWidth: MIN_SIZE.width,
       minHeight: MIN_SIZE.height,
-      backgroundColor: STAGE_COLOR,
     },
+    'stage',
     'viewer',
   );
   // 閉じる・最小化・最大化のボタンは画面が描く。macOS の信号ボタンが題名に重ならないように隠す

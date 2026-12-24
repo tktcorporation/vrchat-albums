@@ -23,7 +23,8 @@ const listen =
 /**
  * ウィンドウの操作と、ドロップされたファイルの場所を調べるための API。
  * レンダラに任意の IPC 送受信を許さないよう、送信先チャンネルを固定した関数だけを公開する。
- * 受け手は electron/appWindow.ts（ウィンドウのボタン）と electron/viewerWindow.ts（写真のウィンドウ）。
+ * 受け手は electron/appWindow.ts（ウィンドウのボタン）、
+ * electron/viewerWindow.ts（写真のウィンドウ）、electron/windowSurface.ts（テーマ）。
  */
 const mainBridge = {
   Minimize: () => {
@@ -34,6 +35,10 @@ const mainBridge = {
   },
   Close: () => {
     ipcRenderer.send('close');
+  },
+  /** 選んだテーマ（system / light / dark）を、OS が描くウィンドウの縁にも使う */
+  setTheme: (theme: string) => {
+    ipcRenderer.send('theme', theme);
   },
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
   /** 写真のウィンドウを開く。開いていれば中身を替える。形は `src/v2/viewer/session.ts` が決める */

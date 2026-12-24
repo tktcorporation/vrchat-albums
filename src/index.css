@@ -92,6 +92,8 @@
     --secondary-foreground: var(--foreground);
     --accent-foreground: var(--foreground);
     --edge: 240 6% 10% / 7%;
+    --rim: 0 0% 100% / 80%;
+    --sheen: 0 0% 100% / 0%;
     --scrim: 240 6% 10% / 32%;
 
     /*
@@ -124,6 +126,8 @@
     --surface-sunken: 240 4% 6%;
     --surface-elevated: 240 4% 13%;
     --edge: 0 0% 100% / 9%;
+    --rim: 0 0% 100% / 34%;
+    --sheen: 0 0% 100% / 7%;
     --scrim: 240 6% 3% / 62%;
     --primary: 32 95% 56%;
     --primary-foreground: 240 6% 8%;
@@ -255,6 +259,36 @@
       background: hsl(var(--popover) / 84%);
       backdrop-filter: blur(32px) saturate(160%);
     }
+  }
+}
+
+/*
+ * 窓の上端の光。ガラスの板の縁に光が当たったように見せ、窓の上端を背景から浮かせる。
+ * 周りの縁と影と角丸は OS が描く（electron/windowSurface.ts）。角の丸みは OS ごとに違うので、光は角の手前で消す。
+ */
+.window-rim {
+  position: relative;
+}
+.window-rim::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    linear-gradient(
+        to right,
+        transparent 12px,
+        hsl(var(--rim)) 22%,
+        hsl(var(--rim)) 45%,
+        transparent calc(100% - 12px)
+      )
+      top / 100% 1px no-repeat,
+    linear-gradient(hsl(var(--sheen)), transparent);
+}
+@media (forced-colors: active) {
+  .window-rim::after {
+    display: none;
   }
 }
 

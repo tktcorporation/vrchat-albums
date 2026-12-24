@@ -3,20 +3,13 @@ import { join } from 'node:path';
 
 import { Effect, Result } from 'effect';
 // Packages
-import {
-  app,
-  type BrowserWindow,
-  Menu,
-  type Rectangle,
-  screen,
-  shell,
-  Tray,
-} from 'electron';
+import { app, type BrowserWindow, Menu, screen, shell, Tray } from 'electron';
 import { match } from 'ts-pattern';
 
 import { createAppWindow } from './appWindow';
 import { logger } from './lib/logger';
 import { pathExistsAsync } from './lib/pathExists';
+import type { WindowState } from './lib/settingsFile';
 import { fitToWorkArea } from './lib/windowPlacement';
 import { closeViewerWindow, saveViewerWindowState } from './viewerWindow';
 
@@ -27,8 +20,8 @@ import { closeViewerWindow, saveViewerWindowState } from './viewerWindow';
  * 組み立ては `electron/index.ts` が行う。
  */
 interface WindowBoundsStore {
-  readonly load: () => Rectangle | undefined;
-  readonly save: (bounds: Rectangle) => void;
+  readonly load: () => WindowState | undefined;
+  readonly save: (bounds: WindowState) => void;
 }
 
 let windowBoundsStore: WindowBoundsStore | null = null;
@@ -64,16 +57,19 @@ function createWindow(): BrowserWindow {
         height: WINDOW_CONFIG.DEFAULT_HEIGHT,
       };
 
-  const mainWindow = createAppWindow({
-    ...placement,
-    minWidth: WINDOW_CONFIG.MIN_WIDTH,
-    minHeight: WINDOW_CONFIG.MIN_HEIGHT,
-    // 透過ウィンドウ（vibrancy とガラス調の背景のため）は、ページが描画されるまで中身が無く
-    // デスクトップが透けて見える。最初の描画が済むまで createAppWindow が表示を待つ。
-    transparent: true,
-    vibrancy: 'under-window',
-    visualEffectState: 'active',
-  });
+  const mainWindow = createAppWindow(
+    {
+      ...placement,
+      minWidth: WINDOW_CONFIG.MIN_WIDTH,
+      minHeight: WINDOW_CONFIG.MIN_HEIGHT,
+    },
+    'page',
+  );
+  if (savedBounds?.maximized) {
+    mainWindow.once('show', () => {
+      mainWindow.maximize();
+    });
+  }
 
   // ウィンドウの状態を保存
   mainWindow.on('close', () => {
@@ -95,6 +91,14 @@ function createWindow(): BrowserWindow {
 
     return Effect.try({
       try: () => {
+        // 最大化や全画面のウィンドウは OS が画面に合わせる。位置を決め直すと、その状態が解けてしまう
+        if (
+          mainWindow.isMaximized() ||
+          mainWindow.isFullScreen() ||
+          mainWindow.isMinimized()
+        ) {
+          return;
+        }
         const currentBounds = mainWindow.getBounds();
         const currentDisplay = screen.getDisplayNearestPoint({
           x: currentBounds.x,
@@ -187,7 +191,11 @@ const saveWindowBounds = (window: BrowserWindow): void => {
   if (window.isDestroyed()) {
     return;
   }
-  windowBoundsStore.save(window.getBounds());
+  // 最大化したウィンドウの getBounds は、Windows では画面の外へ 8px はみ出した値になる
+  windowBoundsStore.save({
+    ...window.getNormalBounds(),
+    maximized: window.isMaximized(),
+  });
 };
 
 let mainWindow: BrowserWindow | null = null;

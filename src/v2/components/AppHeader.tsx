@@ -109,7 +109,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
   return (
     <div
-      className="album-toolbar window-drag relative z-20 flex shrink-0 items-center gap-3 pr-2 pl-6 font-visit select-none"
+      className="album-toolbar window-rim window-drag z-20 flex shrink-0 items-center gap-3 pr-2 pl-6 font-visit select-none"
       onDoubleClick={maximizeOnDoubleClick}
     >
       {showGalleryControls && isMultiSelectMode ? (

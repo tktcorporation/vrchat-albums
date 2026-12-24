@@ -353,7 +353,11 @@ export const Viewer = ({
     >
       <header
         data-viewer-bar=""
-        className={cn(bar, 'window-drag top-0 h-13 pr-2 pl-3.5')}
+        className={cn(
+          bar,
+          'window-drag top-0 h-13 pr-2 pl-3.5',
+          !isFullScreen && 'window-rim',
+        )}
         onMouseDown={keepFocus}
         onDoubleClick={isFullScreen ? undefined : maximizeOnDoubleClick}
       >
