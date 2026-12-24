@@ -1,0 +1,59 @@
+name: tmp window probe
+on:
+  push:
+    branches: ['claude/window-edge-glass-rpwmo3']
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --no-save --prefix "$RUNNER_TEMP/e" electron@45.8.2
+        shell: bash
+      # 仮想環境でも、OS の透ける素材と角丸を描かせる
+      - name: Desktop effects
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          New-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\Dwm' -Name ForceEffectMode -Value 2 -PropertyType DWord -Force
+          New-ItemProperty -Path 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name EnableTransparency -Value 1 -PropertyType DWord -Force
+          Stop-Process -Name dwm -Force
+          Start-Sleep 5
+      - run: |
+          cd "$RUNNER_TEMP/e"
+          npx install-electron || true
+          npx electron "$GITHUB_WORKSPACE/.probe/glass.cjs" "$GITHUB_WORKSPACE/out"
+        shell: bash
+        timeout-minutes: 6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: glass-${{ matrix.os }}
+          path: out
+  # 画像をこのブランチに置く（PR の前に消す）
+  collect:
+    needs: probe
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: docs/pr-shots
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f docs/pr-shots
+          git commit -m "chore: 検証で撮った画面を置く（PR の前に消す）"
+          git push
