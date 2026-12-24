@@ -1,5 +1,0 @@
-[failed] http://localhost:3000/assets/index-Ch9q3lHe.js
-before snap {"max":false,"bounds":{"x":50,"y":30,"width":900,"height":640}}
-before {"max":true,"bounds":{"x":0,"y":0,"width":1280,"height":760}}
-before {"max":false,"bounds":{"x":50,"y":30,"width":900,"height":640}}
-before saved {"x":0,"y":0,"width":1280,"height":760}

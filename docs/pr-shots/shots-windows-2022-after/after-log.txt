@@ -1,5 +1,0 @@
-[failed] http://localhost:3000/assets/index-2hqeyKm4.js
-after snap {"max":false,"bounds":{"x":1,"y":0,"width":814,"height":759}}
-after {"max":true,"bounds":{"x":-8,"y":-8,"width":1296,"height":776}}
-after {"max":false,"bounds":{"x":50,"y":30,"width":900,"height":640}}
-after saved {"x":50,"y":30,"width":900,"height":640,"maximized":true}
