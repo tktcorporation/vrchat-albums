@@ -162,7 +162,7 @@ const inMain = (fn, arg) => app.evaluate(fn, arg);
 const shot = (name) => {
   execFileSync('screencapture', ['-x', path.join(out, `${name}.png`)]);
 };
-const js = (theme, css, panel) =>
+export const js = (theme, css, panel) =>
   page.evaluate(
     ([c, p]) => {
       document.querySelector('#probe')?.remove();
@@ -267,139 +267,53 @@ export const click = async (sel) => {
   await page.locator(sel).first().click();
   await wait(1500);
 };
-const loaded = () =>
-  page
-    .waitForFunction(
-      () =>
-        [...document.querySelectorAll('[data-testid="gallery-scroll"] img')]
-          .slice(0, 8)
-          .every((m) => m.complete && m.naturalWidth > 0),
-      null,
-      { timeout: 15000 },
-    )
-    .catch((e) => console.log(e.message));
-for (const t of ['dark', 'light']) {
-  await theme(t);
-  for (const bn of ['photo', 'black', 'white']) {
-    await back(backs[bn]);
-    if (tag === 'after') await js(t, '', false);
-    await loaded();
-    await wait(3000);
-    shot(`${tag}-${t}-${bn}-b`);
-    if (tag === 'after') {
-      await js(t, '', 'A');
-      await wait(1500);
-      shot(`${tag}-${t}-${bn}-a`);
-    }
-  }
-}
-{
-  await theme('dark');
-  await back(backs.photo);
-  await page
-    .locator('[data-testid="gallery-scroll"] img')
-    .nth(1)
-    .click({ timeout: 3000 })
-    .catch((e) => console.log(e.message));
-  await wait(3500);
-  shot(`${tag}-viewer`);
-  await inMain(({ BrowserWindow }) => {
-    for (const w of BrowserWindow.getAllWindows())
-      if (w.webContents.getURL().includes('#viewer')) w.close();
-  });
-}
 
-if (tag === 'after') {
-  const list = (fn, arg) =>
-    app.evaluate(
-      ({ BrowserWindow }, [f, a]) =>
-        // eslint-disable-next-line no-eval
-        eval(f)(
-          BrowserWindow.getAllWindows()
-            .filter(
-              (w) =>
-                w.webContents.getURL().includes('index.html') ||
-                w.webContents.getURL().includes('localhost'),
-            )
-            .toSorted((p, q) => p.id - q.id)[0],
-          a,
-        ),
-      [String(fn), arg],
-    );
-  const pad = () =>
-    page.evaluate(() =>
-      [
-        getComputedStyle(document.querySelector('.album-toolbar')).paddingLeft,
-        getComputedStyle(document.body, '::after').backgroundSize,
-        devicePixelRatio,
-      ].join(' | '),
-    );
-  await theme('dark');
-  await back(backs.black);
-  await wait(2000);
-  console.log('normal', await pad());
-  await list((w) => w.webContents.setZoomFactor(0.8));
-  await wait(1500);
-  console.log('zoom 0.8', await pad());
-  shot('after-zoom80');
-  await list((w) => w.webContents.setZoomFactor(1.25));
-  await wait(1500);
-  console.log('zoom 1.25', await pad());
-  shot('after-zoom125');
-  await list((w) => w.webContents.setZoomFactor(1));
-  await list((w) => w.setFullScreen(true));
-  await wait(4000);
-  console.log('fullscreen', await pad());
-  shot('after-fullscreen');
-  await list((w) => w.setFullScreen(false));
-  await wait(4000);
-  console.log('back', await pad());
-  shot('after-fullscreen-back');
-  await inMain(({ nativeTheme }) => {
-    nativeTheme.themeSource = 'system';
-  });
-  await page
-    .locator('[data-testid="gallery-scroll"] img')
-    .nth(1)
-    .click({ timeout: 3000 })
-    .catch((e) => console.log(e.message));
-  await wait(3500);
-  shot('after-viewer-light-os');
-  await list((w) => {
-    w.focus();
-  });
-  await wait(1500);
-  shot('after-viewer-light-os-inactive');
-  await inMain(({ BrowserWindow }) => {
-    for (const w of BrowserWindow.getAllWindows())
-      if (w.webContents.getURL().includes('#viewer')) w.close();
-  });
-  execFileSync('osascript', [
-    '-e',
-    'tell application "System Events" to tell appearance preferences to set dark mode to true',
-  ]);
-  await page.evaluate(() => localStorage.setItem('theme', 'light'));
-  await page.reload();
-  await wait(4000);
-  shot('after-light-on-dark-os');
-  execFileSync('open', ['-a', 'Finder', '/']);
-  await wait(2500);
-  shot('after-light-on-dark-os-inactive');
-}
 await theme('dark');
 await back(backs.photo);
-await wait(1500);
-for (let round = 0; round < 6; round++) {
-  const p = cpu();
-  await scroll();
-  const q = cpu();
-  console.log(
-    tag,
-    'scroll',
-    (q.ws - p.ws).toFixed(2),
-    (q.app - p.app).toFixed(2),
+await wait(8000);
+const measure = async (name) => {
+  for (let round = 0; round < 5; round++) {
+    const p = cpu();
+    await scroll();
+    const q = cpu();
+    if (round > 0)
+      console.log(name, (q.ws - p.ws).toFixed(2), (q.app - p.app).toFixed(2));
+    await wait(300);
+  }
+};
+await measure(tag);
+if (tag === 'after') {
+  const style = (css) =>
+    page.evaluate((c) => {
+      document.querySelector('#probe-style')?.remove();
+      const e = document.createElement('style');
+      e.id = 'probe-style';
+      e.textContent = c;
+      document.head.append(e);
+    }, css);
+  await style('body::after { display: none !important }');
+  await measure('after-noline');
+  await style('[data-under-toolbar] { mask-image: none !important }');
+  await measure('after-nomask');
+  await style(
+    'html[data-glass], html[data-glass].dark { --glass-tint: 100% !important }',
   );
-  await wait(500);
+  await measure('after-opaque');
+  await style('');
+  await measure('after-again');
+  await inMain(({ nativeTheme }) => {
+    nativeTheme.themeSource = 'light';
+  });
+  await back('#000');
+  await page
+    .locator('[data-testid="gallery-scroll"] img')
+    .nth(1)
+    .click({ timeout: 3000 })
+    .catch((e) => console.log(e.message));
+  await wait(3500);
+  execFileSync('open', ['-a', 'Finder', '/']);
+  await wait(2500);
+  shot('after-viewer-light-inactive');
 }
 await app.close().catch(() => {});
 server.close();
