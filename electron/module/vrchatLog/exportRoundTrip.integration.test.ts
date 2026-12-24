@@ -590,9 +590,11 @@ describe('書き出しと、書き出したものの取り込み', () => {
       return file;
     });
 
-    await caller.importLogStoreFiles({ filePaths: files.toReversed() });
-
-    expect(readRecords().worlds).toHaveLength(2);
+    for (const filePaths of [files, files.toReversed()]) {
+      env.reset();
+      await caller.importLogStoreFiles({ filePaths });
+      expect(readRecords().worlds).toHaveLength(2);
+    }
   });
 
   it('月をまたぐ参加の 2 行の間に、もう 1 つの VRChat の行がいくつ入っていても、失敗した参加に名前を付けない', async () => {

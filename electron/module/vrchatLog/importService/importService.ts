@@ -108,10 +108,10 @@ export interface ImportResult {
   };
 }
 
-/** 並べ替えに使う、ファイルの場所。フォルダの区切りをどの文字よりも前にして、同じフォルダの中を続けて並べる */
+/** 並べ替えに使う、拡張子を除いた場所。拡張子があると、分けて書いた月の続き（`logStore-YYYY-MM-<日時>.txt`）が先に並ぶ */
 const readingOrder = (filePath: string): string => {
   const { dir, name } = path.parse(filePath);
-  return [...dir.split(path.sep), name].join('\0');
+  return path.join(dir, name);
 };
 
 /**
