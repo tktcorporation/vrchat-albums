@@ -120,12 +120,9 @@ console.log = (...a) => {
   print(...a);
 };
 const app = await _electron.launch({
+  colorScheme: 'no-override',
   executablePath: require('electron'),
-  args: [
-    ...(tag === 'gpu' ? ['--ignore-gpu-blocklist'] : []),
-    `--user-data-dir=${data}`,
-    repo,
-  ],
+  args: ['--ignore-gpu-blocklist', `--user-data-dir=${data}`, repo],
   env: {
     ...process.env,
     NODE_OPTIONS: '',
@@ -266,75 +263,86 @@ const scroll = () =>
       }),
   );
 
-const panel = 'A';
-const css = {
-  0: ':root,.dark{--glass-tint:0% !important}',
-  15: ':root,.dark{--glass-tint:15% !important}',
-  30: ':root,.dark{--glass-tint:30% !important}',
-  45: ':root,.dark{--glass-tint:45% !important}',
-  60: ':root,.dark{--glass-tint:60% !important}',
-  100: ':root,.dark{--glass-tint:100% !important}',
+const click = async (sel) => {
+  await page.locator(sel).first().click();
+  await wait(1500);
 };
-for (const t of ['dark', 'light']) {
-  await theme(t);
-  for (const bn of ['white', 'black', 'photo', 'color']) {
-    await back(backs[bn]);
-    for (const n of bn === 'photo' ? [15, 30, 45, 60] : [0, 30, 45]) {
-      await js(t, css[n], false);
+if (tag === 'after') {
+  for (const t of ['dark', 'light']) {
+    await theme(t);
+    for (const bn of ['photo', 'color', 'black', 'white']) {
+      await back(backs[bn]);
+      await js(t, '', false);
       await wait(700);
-      shot(`${t}-${bn}-b${n}`);
+      shot(`${t}-${bn}-b`);
+      await js(t, '', 'A');
+      await wait(700);
+      shot(`${t}-${bn}-a`);
     }
-    await js(t, css[30], panel);
-    await wait(700);
-    shot(`${t}-${bn}-a30`);
+    await back(backs.photo);
+    await js(t, '', false);
+    await page.evaluate(() => {
+      document.querySelector('[data-testid="gallery-scroll"]').scrollTop = 330;
+    });
+    await wait(1200);
+    shot(`${t}-scrolled`);
+    await click('[aria-label="設定"], [aria-label="Settings"]');
+    shot(`${t}-settings`);
+    await page.keyboard.press('Escape');
+    await wait(500);
+    await page
+      .locator('[data-testid="gallery-scroll"] button')
+      .nth(1)
+      .click({ timeout: 3000 })
+      .catch((e) => console.log(e.message));
+    await wait(1200);
+    shot(`${t}-visit`);
+    await page.keyboard.press('Escape');
   }
+  await page.evaluate(() => localStorage.setItem('theme', 'light'));
+  await inMain(({ nativeTheme }) => {
+    nativeTheme.themeSource = 'system';
+  });
+  execFileSync('osascript', [
+    '-e',
+    'tell application "System Events" to tell appearance preferences to set dark mode to true',
+  ]);
+  await page.reload();
+  await wait(5000);
+  shot('light-on-dark-os');
+  console.log(
+    await page.evaluate(() =>
+      [
+        document.documentElement.className,
+        matchMedia('(prefers-color-scheme: dark)').matches,
+        getComputedStyle(document.body).backgroundColor,
+      ].join(' '),
+    ),
+  );
+  await theme('dark');
   await back(backs.photo);
-  await js(t, css[30], false);
-  await page.evaluate(() => {
-    document.querySelector('[data-testid="gallery-scroll"]').scrollTop = 330;
-  });
-  await wait(1200);
-  shot(`${t}-scrolled`);
-  await page.setViewportSize?.({ width: 860, height: 600 }).catch(() => {});
+  await page
+    .locator('[data-testid="gallery-scroll"] img')
+    .nth(1)
+    .click({ timeout: 3000 })
+    .catch((e) => console.log(e.message));
+  await wait(3500);
+  shot('viewer');
   await inMain(({ BrowserWindow }) => {
-    const w = BrowserWindow.getAllWindows().toSorted((p, q) => p.id - q.id)[0];
-    w.setSize(820, 560);
-    globalThis.backdrop.focus();
-    w.moveTop();
+    for (const w of BrowserWindow.getAllWindows())
+      if (w.webContents.getURL().includes('#viewer')) w.close();
   });
-  await wait(1200);
-  shot(`${t}-inactive`);
 }
-// 動かしているときに、テーマを切り替えた跡が残らないか
-await page.evaluate(() => localStorage.setItem('theme', 'light'));
-await page.reload();
-await wait(4000);
-await inMain(({ nativeTheme }) => {
-  nativeTheme.themeSource = 'dark';
-});
-await wait(1500);
-shot('light-on-dark-os');
 await theme('dark');
 await back(backs.photo);
-await page.evaluate(() => {
-  document
-    .querySelector(
-      '[data-testid="gallery-scroll"] button img, [data-testid="gallery-scroll"] img',
-    )
-    ?.closest('button')
-    ?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-});
-await wait(3000);
-shot('viewer');
-for (let round = 0; round < 4; round++) {
-  for (const n of [100, 30]) {
-    await js('dark', css[n], false);
-    await wait(700);
-    const p = cpu();
-    await scroll();
-    const q = cpu();
-    console.log(n, (q.ws - p.ws).toFixed(2), (q.app - p.app).toFixed(2));
-  }
+await wait(1500);
+shot('measured');
+for (let round = 0; round < 7; round++) {
+  const p = cpu();
+  await scroll();
+  const q = cpu();
+  console.log(tag, (q.ws - p.ws).toFixed(2), (q.app - p.app).toFixed(2));
+  await wait(500);
 }
 await app.close().catch(() => {});
 server.close();

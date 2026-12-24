@@ -9,12 +9,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, macos-15]
-        tag: [gpu]
+        os: [macos-26]
+        tag: [before, after]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.tag == 'before' && 'c902ed85d2f3bc9746cb2c0b4453dd0f5ae2e396' || github.sha }}
+      - uses: actions/checkout@v4
+        with:
+          path: tool
       - uses: ./.github/actions/setup-node-and-install
       - name: Build
         env:
@@ -30,11 +35,11 @@ jobs:
           sleep 3
       - name: Shoot
         timeout-minutes: 8
-        run: node .probe/app.mjs . out ${{ matrix.tag }}
+        run: node tool/.probe/app.mjs . out ${{ matrix.tag }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: app-${{ matrix.os }}
+          name: app-${{ matrix.tag }}
           path: out
   # 画像をこのブランチに置く（PR の前に消す）
   collect:

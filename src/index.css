@@ -76,7 +76,7 @@
     --background: 0 0% 100%;
     --foreground: 240 6% 10%;
     --muted: 240 5% 96%;
-    --muted-foreground: 240 4% 42%;
+    --muted-foreground: 240 4% 34%;
     --border: 240 6% 90%;
     --stage: 240 7% 6%;
     --input: 240 5% 80%;
@@ -93,7 +93,7 @@
     --secondary-foreground: var(--foreground);
     --accent-foreground: var(--foreground);
     --edge: 240 6% 10% / 7%;
-    --glass-tint: 15%;
+    --glass-tint: 60%;
     --rim: 0 0% 100% / 80%;
     --sheen: 0 0% 100% / 0%;
     --scrim: 240 6% 10% / 32%;
@@ -119,7 +119,7 @@
     --background: 240 4% 8%;
     --foreground: 240 5% 95%;
     --muted: 240 4% 16%;
-    --muted-foreground: 240 4% 66%;
+    --muted-foreground: 240 4% 74%;
     --border: 240 4% 20%;
     --stage: 240 7% 6%;
     --input: 240 4% 32%;
@@ -129,6 +129,7 @@
     --surface-elevated: 240 4% 13%;
     --surface-raised: 240 4% 27%;
     --edge: 0 0% 100% / 9%;
+    --glass-tint: 50%;
     --rim: 0 0% 100% / 34%;
     --sheen: 0 0% 100% / 7%;
     --scrim: 240 6% 3% / 62%;
@@ -250,7 +251,7 @@
   );
   /* 操作バーは地をそのまま見せるので、下に入る写真のほうを薄くして文字と重ねない。 */
   mask-image: linear-gradient(
-    transparent calc(var(--album-toolbar-height) * 0.6),
+    transparent calc(var(--album-toolbar-height) - 10px),
     black calc(var(--album-toolbar-height) + var(--gallery-top-gap))
   );
 }
