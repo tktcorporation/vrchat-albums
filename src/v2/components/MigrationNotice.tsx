@@ -4,10 +4,8 @@ import { trpcReact } from '@/trpc';
 
 import { MigrationDialog } from './MigrationDialog';
 
-/**
- * Migration notice hook that manages migration dialog and notifications
- */
-export const useMigrationNotice = () => {
+/** 旧アプリのデータが残っていれば、移行を案内する */
+export const MigrationNotice = () => {
   const [showMigrationDialog, setShowMigrationDialog] = useState(false);
   const hasFailedRef = useRef(false);
   const [isInitializing, setIsInitializing] = useState(true);
@@ -79,19 +77,14 @@ export const useMigrationNotice = () => {
     setShowMigrationDialog(false);
   };
 
-  return {
-    showMigrationDialog,
-    handleMigrationComplete,
-    handleMigrationCancel,
-    MigrationDialog: () => (
-      <MigrationDialog
-        open={showMigrationDialog}
-        onClose={handleMigrationCancel}
-        onMigrationComplete={() => void handleMigrationComplete()}
-        onMigrationFailed={() => {
-          hasFailedRef.current = true;
-        }}
-      />
-    ),
-  };
+  return (
+    <MigrationDialog
+      open={showMigrationDialog}
+      onClose={handleMigrationCancel}
+      onMigrationComplete={() => void handleMigrationComplete()}
+      onMigrationFailed={() => {
+        hasFailedRef.current = true;
+      }}
+    />
+  );
 };

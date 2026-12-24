@@ -25,18 +25,13 @@ vi.mock('@/trpc', () => ({
   },
 }));
 
-import { useMigrationNotice } from './MigrationNotice';
-
-const App = () => {
-  const { MigrationDialog } = useMigrationNotice();
-  return <MigrationDialog />;
-};
+import { MigrationNotice } from './MigrationNotice';
 
 describe('旧アプリからの移行の案内', () => {
   beforeEach(async () => {
     markShown.mockClear();
     vi.useFakeTimers();
-    render(<App />);
+    render(<MigrationNotice />);
     await act(() => vi.advanceTimersByTimeAsync(2000));
     vi.useRealTimers();
   });

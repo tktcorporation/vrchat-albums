@@ -606,6 +606,28 @@ describe('書き出しと、書き出したものの取り込み', () => {
     expect(env.readLogStoreLines()).toEqual([]);
   });
 
+  it('Windows のドライブごと選んでも、読めないシステムのフォルダで止まらない', async () => {
+    await record(LINES);
+    const { exportedFiles } = await exportLogs();
+    const systemDir = path.join(outputPath, 'System Volume Information');
+    nodeFs.mkdirSync(systemDir);
+    const readdir = nodeFs.promises.readdir;
+    vi.spyOn(nodeFs.promises, 'readdir').mockImplementation((async (
+      ...args: Parameters<typeof readdir>
+    ) => {
+      if (args[0] === systemDir) {
+        throw new Error('EPERM');
+      }
+      return readdir(...args);
+    }) as typeof readdir);
+
+    const { importedData } = await caller.importLogStoreFiles({
+      filePaths: [outputPath],
+    });
+
+    expect(importedData.processedFiles).toHaveLength(exportedFiles.length);
+  });
+
   it('途中で落ちた書き出しは、フォルダごと取り込んでも混ざらない', async () => {
     await record(LINES);
     const { exportedFiles } = await exportLogs();

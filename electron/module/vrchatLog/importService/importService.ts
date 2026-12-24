@@ -72,6 +72,9 @@ export const getImportErrorMessage = (error: ImportServiceError): string =>
     )
     .exhaustive();
 
+/** ドライブの直下に Windows が作る、中を読めないフォルダ。ドライブごと選んだときに取り込みを止めないよう飛ばす */
+const WINDOWS_SYSTEM_DIRS = ['System Volume Information', '$RECYCLE.BIN'];
+
 /** 読めないパスがあれば取り込みを止める */
 const failAccess =
   (targetPath: string) =>
@@ -329,6 +332,7 @@ export class ImportService {
         }
       } else if (
         entry.isDirectory() &&
+        !WINDOWS_SYSTEM_DIRS.includes(entry.name) &&
         // 途中で落ちた書き出し。欠けているので、並んでいる完成した書き出しに混ぜない
         !isInPartialExport(fullPath)
       ) {

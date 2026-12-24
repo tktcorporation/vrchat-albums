@@ -111,7 +111,7 @@ const result = await syncLogsInBackground();
 1. 取り込み元のファイルをすべて読む。選んだものの中に、読めないものやログの無いものが 1 つでもあれば、残りだけを
    取り込まずに失敗する
 2. ログ同期の排他（`withLogSyncLock`）を取り、差分同期で VRChat のログを先に読む
-3. 増えるもの（logStore に無い行、DB に無い出来事）を `backups/<取り込みごとのフォルダ>/import-journal.json` に保存する
+3. 増えるもの（logStore に無い行と、その行から読める、DB に無い出来事）を `backups/<取り込みごとのフォルダ>/import-journal.json` に保存する
 4. logStore に追記し、DB に登録する
 
 3 までに失敗すれば、取り込み元の行は 1 行も足さずに終わる（2 で読んだ VRChat のログは残る）。4 の途中で落ちても、一覧があるので足した分だけを取り除ける。
