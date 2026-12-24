@@ -1,6 +1,13 @@
 import { format, isSameYear } from 'date-fns';
 import { ja } from 'date-fns/locale';
-import { memo, type ReactNode, useMemo, useRef, useState } from 'react';
+import {
+  memo,
+  type ReactNode,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { match } from 'ts-pattern';
 
 import { cn } from '@/components/lib/utils';
@@ -21,13 +28,12 @@ import {
   DAY_HEADING_HEIGHT,
   type DayLayout,
   type Filler,
-  headingColumns,
+  headingGroups,
   PHOTO_GAP,
   type PhotoRow,
   rowHeight,
   VISIT_ROW_HEIGHT,
   type VisitSpan,
-  visitSpans,
 } from './dayLayout';
 
 /** 写真の選択と表示の操作。一覧全体で共有する。 */
@@ -76,56 +82,62 @@ const DayHeading = ({ date }: { date: Date }) => {
   );
 };
 
+/** 訪問を指した、または指すのをやめたことを知らせる。 */
+type PointVisit = (visitKey: string, on: boolean) => void;
+
 /** 左の一覧の 1 行。写真を撮らなかった訪問も同じ形のまま、薄い文字で並べる。 */
-const VisitRow = ({
-  visit,
-  isPointed,
-  onHoverChange,
-  onOpenChange,
-}: {
-  visit: Visit;
-  /** この訪問の写真にマウスが載っている */
-  isPointed: boolean;
-  onHoverChange: (hovered: boolean) => void;
-  onOpenChange: (open: boolean) => void;
-}) => {
-  const details = useVisit(visit);
-  const hasPhotos = visit.photos.length > 0;
-  return (
-    <li>
-      <VisitCardTrigger
-        visit={visit}
-        details={details}
-        onHoverChange={onHoverChange}
-        onOpenChange={onOpenChange}
-        className={cn(
-          '-ml-2 flex w-[calc(100%+0.5rem)] items-center gap-2.5 rounded-item px-2 text-left transition-colors duration-100 hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-ring aria-expanded:bg-foreground/8',
-          isPointed && 'bg-foreground/8',
-        )}
-      >
-        <WorldImage
-          worldId={visit.worldInfo?.worldId ?? null}
-          size="small"
-          className="size-5.5 shrink-0 rounded-full"
-        />
-        <span
-          style={{ lineHeight: `${VISIT_ROW_HEIGHT}px` }}
+const VisitRow = memo(
+  ({
+    visit,
+    isPointed,
+    onHoverChange,
+    onOpenChange,
+  }: {
+    visit: Visit;
+    /** この訪問の写真か見出しにマウスが載っている */
+    isPointed: boolean;
+    onHoverChange: PointVisit;
+    onOpenChange: PointVisit;
+  }) => {
+    const details = useVisit(visit);
+    const hasPhotos = visit.photos.length > 0;
+    return (
+      <li>
+        <VisitCardTrigger
+          visit={visit}
+          details={details}
+          onHoverChange={(on) => onHoverChange(visit.key, on)}
+          onOpenChange={(on) => onOpenChange(visit.key, on)}
           className={cn(
-            'min-w-0 flex-1 truncate text-sm',
-            hasPhotos ? 'font-medium' : 'text-muted-foreground',
+            '-ml-2 flex w-[calc(100%+0.5rem)] items-center gap-2.5 rounded-item px-2 text-left transition-colors duration-100 hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-ring aria-expanded:bg-foreground/8',
+            isPointed && 'bg-foreground/8',
           )}
         >
-          {details.name}
-        </span>
-        <VisitMeta
-          worldInstanceId={visit.worldInfo?.worldInstanceId ?? null}
-          playerCount={details.playerCount}
-          className="shrink-0 text-muted-foreground"
-        />
-      </VisitCardTrigger>
-    </li>
-  );
-};
+          <WorldImage
+            worldId={visit.worldInfo?.worldId ?? null}
+            size="small"
+            className="size-5.5 shrink-0 rounded-full"
+          />
+          <span
+            style={{ lineHeight: `${VISIT_ROW_HEIGHT}px` }}
+            className={cn(
+              'min-w-0 flex-1 truncate text-sm',
+              hasPhotos ? 'font-medium' : 'text-muted-foreground',
+            )}
+          >
+            {details.name}
+          </span>
+          <VisitMeta
+            worldInstanceId={visit.worldInfo?.worldInstanceId ?? null}
+            playerCount={details.playerCount}
+            className="shrink-0 text-muted-foreground"
+          />
+        </VisitCardTrigger>
+      </li>
+    );
+  },
+);
+VisitRow.displayName = 'VisitRow';
 
 /** 写真で埋まらない場所の絵。写真と見分けられるように、斜めに切るか、ぼかして消えていく形にする。 */
 const FillerImages = ({
@@ -138,7 +150,10 @@ const FillerImages = ({
   const worldIdAt = (index: number) => visits[index].worldInfo?.worldId ?? null;
   return match(filler)
     .with({ kind: 'worlds' }, ({ visitIndexes }) => (
-      <div className="slanted-group flex min-w-0 flex-1 overflow-hidden rounded-media">
+      <div
+        data-photo-visit=""
+        className="slanted-group flex min-w-0 flex-1 overflow-hidden rounded-media"
+      >
         {visitIndexes.map((index) => (
           <div key={visits[index].key} className="slanted min-w-0 flex-1">
             <WorldImage
@@ -151,7 +166,10 @@ const FillerImages = ({
       </div>
     ))
     .with({ kind: 'fade' }, ({ visitIndex }) => (
-      <div className="world-fade relative min-w-0 flex-1 overflow-hidden rounded-media">
+      <div
+        data-photo-visit={visits[visitIndex].key}
+        className="world-fade relative min-w-0 flex-1 overflow-hidden rounded-media"
+      >
         <WorldImage
           worldId={worldIdAt(visitIndex)}
           size="large"
@@ -166,20 +184,22 @@ const FillerImages = ({
 const WorldHeading = ({
   visit,
   span,
-  maxLabelWidth,
+  maxWidth,
   isDimmed,
 }: {
   visit: Visit;
   span: VisitSpan;
-  maxLabelWidth: number;
+  maxWidth: number | null;
   isDimmed: boolean;
 }) => (
   <div
+    data-photo-visit={visit.key}
     className={cn(
-      'flex min-w-0 items-center gap-2 pr-2 transition-opacity duration-200 motion-reduce:transition-none',
+      'flex items-center gap-2 pr-2 transition-opacity duration-200 motion-reduce:transition-none',
+      maxWidth === null ? 'min-w-0 flex-1' : 'shrink-0',
       isDimmed && 'opacity-25',
     )}
-    style={span.width < maxLabelWidth ? { maxWidth: maxLabelWidth } : undefined}
+    style={maxWidth === null ? undefined : { minWidth: span.width, maxWidth }}
   >
     {span.isStart && <WorldLabel visit={visit} />}
     <span className="h-px flex-1 bg-foreground/12" />
@@ -210,34 +230,39 @@ const WorldHeadings = ({
   row: PhotoRow;
   rowWidth: number;
   highlightedVisit: number | null;
-}) => {
-  const spans = visitSpans(row);
-  const { template, maxLabelWidth } = headingColumns(spans, rowWidth);
-  return (
-    <div
-      aria-hidden
-      data-testid="world-headings"
-      className="grid"
-      style={{
-        height: row.headingHeight,
-        gridTemplateColumns: template,
-        columnGap: PHOTO_GAP,
-      }}
-    >
-      {spans.map((span) => (
-        <WorldHeading
-          key={visits[span.visitIndex].key}
-          visit={visits[span.visitIndex]}
-          span={span}
-          maxLabelWidth={maxLabelWidth}
-          isDimmed={
-            highlightedVisit !== null && highlightedVisit !== span.visitIndex
-          }
-        />
-      ))}
-    </div>
-  );
-};
+}) => (
+  <div
+    aria-hidden
+    data-testid="world-headings"
+    className="flex"
+    style={{ height: row.headingHeight, gap: PHOTO_GAP }}
+  >
+    {headingGroups(row, rowWidth).map(({ width, cells }, group) => (
+      <div
+        key={group}
+        className="flex shrink-0"
+        style={{ width, gap: PHOTO_GAP }}
+      >
+        {cells.map(({ span, maxWidth }) =>
+          span ? (
+            <WorldHeading
+              key={visits[span.visitIndex].key}
+              visit={visits[span.visitIndex]}
+              span={span}
+              maxWidth={maxWidth}
+              isDimmed={
+                highlightedVisit !== null &&
+                highlightedVisit !== span.visitIndex
+              }
+            />
+          ) : (
+            <span key="rest" className="min-w-0 flex-1" />
+          ),
+        )}
+      </div>
+    ))}
+  </div>
+);
 
 /** 写真 1 行の描画を、画面に近づくまで遅らせる単位 */
 const ROWS_PER_CHUNK = 6;
@@ -337,12 +362,6 @@ const PhotoRows = memo(
 );
 PhotoRows.displayName = 'PhotoRows';
 
-/** 指した場所にある写真の訪問。写真でなければ null */
-const visitKeyOf = (target: EventTarget): string | null =>
-  (target instanceof Element &&
-    target.closest<HTMLElement>('[data-photo-visit]')?.dataset.photoVisit) ||
-  null;
-
 /**
  * 一覧の中で今指している訪問。番号は絞り込みで変わるので、訪問の key で持つ。
  * オフの知らせは、その訪問をまだ指しているときだけ効かせる。別の訪問のオンが先に届くことがある。
@@ -354,13 +373,16 @@ const usePointedVisit = (visits: readonly Visit[]) => {
     // 一覧から消えた訪問にはオフの知らせが来ない。戻ってきたときに指したままにしない。
     setKey(null);
   }
-  const point = (target: string, on: boolean) =>
-    setKey((current) => {
-      if (on) {
-        return target;
-      }
-      return current === target ? null : current;
-    });
+  const point = useCallback<PointVisit>(
+    (target, on) =>
+      setKey((current) => {
+        if (on) {
+          return target;
+        }
+        return current === target ? null : current;
+      }),
+    [],
+  );
   return [index === -1 ? null : index, point] as const;
 };
 
@@ -395,8 +417,8 @@ const DayContent = ({ day, layout, interaction }: DaySectionProps) => {
                 key={visit.key}
                 visit={visit}
                 isPointed={visit.key === photoVisitKey}
-                onHoverChange={(on) => setHovered(visit.key, on)}
-                onOpenChange={(on) => setOpened(visit.key, on)}
+                onHoverChange={setHovered}
+                onOpenChange={setOpened}
               />
             ))}
           </ul>
@@ -404,15 +426,16 @@ const DayContent = ({ day, layout, interaction }: DaySectionProps) => {
       </div>
       <div
         className="min-w-0 flex-1"
-        onMouseOver={({ target }) => setPhotoVisitKey(visitKeyOf(target))}
-        onMouseLeave={() => setPhotoVisitKey(null)}
-        onFocus={({ target }) => {
-          // 押した後に残るフォーカスでは光らせず、キーボードで移ったときだけにする。
-          if (target.matches(':focus-visible')) {
-            setPhotoVisitKey(visitKeyOf(target));
+        onPointerOver={({ target }) => {
+          // 写真の間の隙間では、直前の訪問を指したままにする。
+          const pointed =
+            target instanceof Element &&
+            target.closest<HTMLElement>('[data-photo-visit]');
+          if (pointed) {
+            setPhotoVisitKey(pointed.dataset.photoVisit ?? null);
           }
         }}
-        onBlur={() => setPhotoVisitKey(null)}
+        onPointerLeave={() => setPhotoVisitKey(null)}
       >
         <PhotoRows
           visits={day.visits}

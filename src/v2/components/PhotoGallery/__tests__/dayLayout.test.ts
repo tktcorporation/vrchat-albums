@@ -5,7 +5,7 @@ import type { GalleryDay } from '../dayGroups';
 import {
   DAY_GAP,
   DAY_HEADING_HEIGHT,
-  headingColumns,
+  headingGroups,
   layoutDay,
   PHOTO_GAP,
   rowHeight,
@@ -167,28 +167,75 @@ describe('ワールドの見出し', () => {
     expect(starts.map(({ visitIndex }) => visitIndex)).toEqual([0, 1, 2]);
   });
 
-  it('細い写真の見出しは名前の長さまで広げ、続きの線は縮めてよい', () => {
-    const { template } = headingColumns(
+  /** 訪問ごとに 1 枚ずつ並んだ段を、写真の幅から作る。 */
+  const rowOf = (...widths: number[]) => ({
+    photos: widths.map((width, visitIndex) => ({
+      photo: dayOf([1]).visits[0].photos[0],
+      visitIndex,
+      isFirstOfVisit: true,
+      width,
+    })),
+  });
+  const fullWidth = (widths: number[]) =>
+    widths.reduce((sum, width) => sum + width + PHOTO_GAP, -PHOTO_GAP);
+  /** まとまりごとの、訪問の番号と広げてよい上限 */
+  const shape = (widths: number[], rowWidth = fullWidth(widths)) =>
+    headingGroups(rowOf(...widths), rowWidth).map(({ cells }) =>
+      cells.map(({ span, maxWidth }) => [span?.visitIndex ?? null, maxWidth]),
+    );
+
+  it('細い写真の見出しは、右が広ければ右へ、だめなら左へ広げる', () => {
+    expect(shape([80, 400, 80])).toEqual([
       [
-        { visitIndex: 0, width: 300, isStart: false },
-        { visitIndex: 1, width: 80, isStart: true },
-        { visitIndex: 2, width: 400, isStart: true },
+        [0, 168],
+        [1, null],
+        [2, 168],
       ],
-      786,
-    );
-    expect(template).toBe(
-      'minmax(0, 300px) minmax(min-content, 80px) minmax(168px, 400px)',
-    );
+    ]);
+    expect(shape([400, 80])).toEqual([
+      [
+        [0, null],
+        [1, 168],
+      ],
+    ]);
   });
 
-  it('細い写真ばかりの行でも、見出しは行からはみ出さない', () => {
-    const spans = Array.from({ length: 9 }, (_, visitIndex) => ({
-      visitIndex,
-      width: 99,
-      isStart: true,
-    }));
-    const width = 99 * 9 + PHOTO_GAP * 8;
-    const { maxLabelWidth } = headingColumns(spans, width);
-    expect(maxLabelWidth * 9 + PHOTO_GAP * 8).toBeLessThanOrEqual(width);
+  it('細い写真が続くところでは広げず、写真の幅のままにする', () => {
+    expect(shape([80, 80, 80, 400])).toEqual([
+      [[0, null]],
+      [[1, null]],
+      [
+        [2, 168],
+        [3, null],
+      ],
+    ]);
   });
+
+  it('行末に空きがあれば、最後の見出しを空きへ広げる', () => {
+    expect(shape([80], 600)).toEqual([
+      [
+        [0, 168],
+        [null, null],
+      ],
+    ]);
+  });
+
+  it.each([[[80, 180, 80]], [[100, 100, 170, 100]], [[80, 400, 80, 80, 300]]])(
+    'まとまりは写真の幅に揃い、広げても中に収まる: %j',
+    (widths) => {
+      const groups = headingGroups(rowOf(...widths), fullWidth(widths));
+      expect(
+        groups.reduce((sum, { width }) => sum + width + PHOTO_GAP, -PHOTO_GAP),
+      ).toBeCloseTo(fullWidth(widths));
+      for (const { width, cells } of groups) {
+        const borrowed = cells.reduce(
+          (sum, { maxWidth }) => sum + (maxWidth ?? 0),
+          0,
+        );
+        expect(borrowed + PHOTO_GAP * (cells.length - 1)).toBeLessThanOrEqual(
+          width,
+        );
+      }
+    },
+  );
 });

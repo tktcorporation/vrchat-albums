@@ -10,7 +10,7 @@ export const DAY_HEADING_HEIGHT = 48;
 /** 左の一覧の 1 行の高さ */
 export const VISIT_ROW_HEIGHT = 32;
 /** 写真の上に置く、ワールドの見出しの高さ */
-export const WORLD_HEADING_HEIGHT = 26;
+const WORLD_HEADING_HEIGHT = 26;
 /** 写真の行の高さの目安 */
 const TARGET_ROW_HEIGHT = 176;
 /** 1 行に収める写真の上限。計算量を写真の枚数に比例させる。 */
@@ -255,11 +255,11 @@ const layoutPhotos = ({
     packed = pack(taller);
   }
 
-  const maxHeight = Math.max(
-    TARGET_ROW_HEIGHT * 1.6,
-    Math.min(listHeight, TARGET_ROW_HEIGHT * 2),
-  );
   return packed.map(({ row, headingHeight, natural }) => {
+    const maxHeight = Math.max(
+      TARGET_ROW_HEIGHT * 1.6,
+      Math.min(listHeight - headingHeight, TARGET_ROW_HEIGHT * 2),
+    );
     const height = Math.min(natural, maxHeight);
     const photos = row.map((item) => ({
       photo: item.photo,
@@ -348,34 +348,86 @@ export const visitSpans = ({ photos }: Pick<PhotoRow, 'photos'>): VisitSpan[] =>
     return spans;
   }, []);
 
-/** 見出し 1 つに、写真の幅が足りなくても渡す幅の上限 */
-const HEADING_MIN_WIDTH = 168;
+/** 名前を読ませるのに足りる見出しの幅。これより広い分は、隣の細い写真の見出しに貸せる。 */
+const HEADING_LABEL_WIDTH = 168;
+
+export interface HeadingCell {
+  /** null は写真の無い行末の空き */
+  span: VisitSpan | null;
+  /** 名前が長いとき、写真の幅を超えて広げてよい上限。超えないなら null */
+  maxWidth: number | null;
+}
+
+/** 幅を貸し借りする、隣り合った見出し。まとまりの左端と幅は写真に揃う。 */
+export interface HeadingGroup {
+  width: number;
+  cells: HeadingCell[];
+}
+
+interface HeadingSlot {
+  span: VisitSpan | null;
+  width: number;
+}
+
+const lendableWidth = ({ span, width }: HeadingSlot): number =>
+  width - (span?.isStart ? HEADING_LABEL_WIDTH : 0);
 
 /**
- * 見出しを並べる grid の列。
- * 写真の幅に合わせ、名前が入りきらない細い写真の見出しにだけ、同じ行の広い見出しの余りを回す。
+ * 1 行の見出しの並べ方。
+ * 名前が入りきらない細い写真の見出しは、隣の広い見出しの余りまで広げる。右が広ければ右へ、だめなら左へ広げる。
+ * 隣も細ければ広げない。広げると、見出しが別のワールドの写真の上に出てしまう。
  */
-export const headingColumns = (
-  spans: readonly VisitSpan[],
+export const headingGroups = (
+  row: Pick<PhotoRow, 'photos'>,
   rowWidth: number,
-): { template: string; maxLabelWidth: number } => {
-  const share = Math.min(
-    HEADING_MIN_WIDTH,
-    Math.floor(rowWidth / spans.length) - PHOTO_GAP,
-  );
-  return {
-    template: spans
-      .map(({ width, isStart }) => {
-        if (!isStart) {
-          return `minmax(0, ${width}px)`;
-        }
-        return width < share
-          ? `minmax(min-content, ${width}px)`
-          : `minmax(${share}px, ${width}px)`;
-      })
-      .join(' '),
-    maxLabelWidth: share,
+): HeadingGroup[] => {
+  const spans = visitSpans(row);
+  const slots: HeadingSlot[] = spans.map((span) => ({
+    span,
+    width: span.width,
+  }));
+  const rest =
+    rowWidth -
+    slots.reduce((sum, { width }) => sum + width + PHOTO_GAP, -PHOTO_GAP);
+  if (rest > PHOTO_GAP) {
+    slots.push({ span: null, width: rest - PHOTO_GAP });
+  }
+  const canLend = (index: number) =>
+    index in slots && lendableWidth(slots[index]) > 0;
+  /** 幅を借りる相手。借りないなら自分 */
+  const lenderOf = (index: number) => {
+    if (canLend(index)) {
+      return index;
+    }
+    return [index + 1, index - 1].find(canLend) ?? index;
   };
+
+  return slots
+    .map((_, lender) =>
+      slots.flatMap((slot, index) =>
+        lenderOf(index) === lender
+          ? [{ ...slot, isLender: index === lender }]
+          : [],
+      ),
+    )
+    .filter((members) => members.length > 0)
+    .map((members) => {
+      const lender = members.find(({ isLender }) => isLender);
+      const share = lender
+        ? Math.floor(lendableWidth(lender) / (members.length - 1))
+        : 0;
+      return {
+        width:
+          members.reduce((sum, { width }) => sum + width, 0) +
+          PHOTO_GAP * (members.length - 1),
+        cells: members.map(({ span, width, isLender }) => ({
+          span,
+          maxWidth: isLender
+            ? null
+            : Math.min(HEADING_LABEL_WIDTH, width + share),
+        })),
+      };
+    });
 };
 
 /** 左の一覧の幅。拡大して幅が狭くなっても、写真の場所を一覧より広く残す。 */

@@ -21,13 +21,15 @@ export const useWorldInfo = (worldId: string | null) => {
 };
 
 /** 画面に出すワールドの名前。取得できるまでは、ログに残った名前を使う。 */
+export const worldNameOf = (
+  worldInfo: Visit['worldInfo'],
+  fetchedName: string | undefined,
+  unknownName: string,
+): string =>
+  fetchedName || worldInfo?.worldName || worldInfo?.worldId || unknownName;
+
 export const useWorldName = (worldInfo: Visit['worldInfo']): string => {
   const { t } = useI18n();
   const { data } = useWorldInfo(worldInfo?.worldId ?? null);
-  return (
-    data?.name ||
-    worldInfo?.worldName ||
-    worldInfo?.worldId ||
-    t('locationHeader.ungrouped')
-  );
+  return worldNameOf(worldInfo, data?.name, t('locationHeader.ungrouped'));
 };
