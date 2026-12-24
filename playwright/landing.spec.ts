@@ -4,9 +4,16 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { Transformer } from '@napi-rs/image';
-import { _electron, expect, type Page, test } from '@playwright/test';
+import {
+  _electron,
+  type ElectronApplication,
+  expect,
+  type Page,
+  test,
+} from '@playwright/test';
 
 import {
+  type Album,
   worldApiResponses,
   worldImagePath,
   worldImages,
@@ -14,11 +21,16 @@ import {
 } from './landing/album';
 
 /**
- * LP と README に載せる画面写真を、見本のアルバムを開いた実際のアプリから撮る。
+ * LP に載せる画面写真を、見本のアルバムを開いた実際のアプリから撮る。
  * 画面が変わったら `pnpm capture:landing` で撮り直す。
+ *
+ * ほかのテストと一緒に走るときは、撮れることだけを確かめて LP の画像は変えない。
  */
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const OUTPUT_DIR = path.join(HERE, '../pages/public/screenshots');
+const outputDir = () =>
+  process.env.LANDING_SAVE
+    ? path.join(HERE, '../pages/public/screenshots')
+    : test.info().outputPath('landing');
 const WINDOW = { width: 1280, height: 800 };
 /** 一覧の一部だけを大きく見せる画像の大きさ */
 const CLOSE_UP = { width: 900, height: 520 };
@@ -33,21 +45,20 @@ const shoot = async (
 ) => {
   const png = await page.screenshot({ clip: clip && { ...clip, ...CLOSE_UP } });
   fs.writeFileSync(
-    path.join(OUTPUT_DIR, `${name}.webp`),
+    path.join(outputDir(), `${name}.webp`),
     await new Transformer(png).webp(WEBP_QUALITY),
   );
 };
 
 /** LP の帯に使うワールドの絵と、リンクを貼ったときに出る画像を作る。 */
 const makeWorldImages = async (page: Page) => {
-  fs.mkdirSync(path.join(OUTPUT_DIR, 'worlds'), { recursive: true });
   await Promise.all(
     worldImages
       .filter(({ world }) => BAND_WORLDS.includes(world))
       .map(async ({ world, file }) => {
         const image = new Transformer(fs.readFileSync(file)).resize(960);
         fs.writeFileSync(
-          path.join(OUTPUT_DIR, 'worlds', `${world}.webp`),
+          path.join(outputDir(), 'worlds', `${world}.webp`),
           await image.webp(WEBP_QUALITY),
         );
       }),
@@ -73,7 +84,7 @@ const makeWorldImages = async (page: Page) => {
     <p>VRChatの写真を、日とワールドごとに。</p>`);
   await page.waitForTimeout(500);
   await page.screenshot({
-    path: path.join(OUTPUT_DIR, 'og.jpg'),
+    path: path.join(outputDir(), 'og.jpg'),
     quality: 85,
     scale: 'css',
   });
@@ -98,7 +109,7 @@ const settled = async (page: Page) => {
 };
 
 /** 撮る環境で字形が変わらないようにする。Ubuntu では fonts-inter と fonts-noto-cjk に入っている。 */
-const useLandingFont = (page: Page) =>
+const applyLandingFont = (page: Page) =>
   page.addStyleTag({
     content:
       '* { font-family: Inter, "Noto Sans CJK JP", sans-serif !important; }',
@@ -109,33 +120,21 @@ const fillPath = async (page: Page, label: string, value: string) => {
   await page.getByLabel(`送信-${label}`).click();
 };
 
-test('LP の画面写真', async () => {
-  test.setTimeout(120_000);
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'landing-'));
-  const album = await writeAlbum(root);
+/** 写真に載った指の位置で出る選択の印を消す。窓の大きさを変えると印が戻るので、変えたあとに呼ぶ。 */
+const moveAway = async (page: Page) => {
+  await page.mouse.move(600, 20);
+  await expect
+    .poll(() =>
+      page
+        .getByLabel('写真を選択')
+        .evaluateAll((marks) =>
+          marks.every((mark) => getComputedStyle(mark).opacity === '0'),
+        ),
+    )
+    .toBe(true);
+};
 
-  const app = await _electron.launch({
-    args: [
-      '--no-sandbox',
-      '--disable-gpu',
-      '--disable-dev-shm-usage',
-      '--force-device-scale-factor=2',
-      `--user-data-dir=${path.join(root, 'user-data')}`,
-      '--require',
-      path.join(HERE, 'landing/worldApi.cjs'),
-      path.join(HERE, '../main/index.cjs'),
-    ],
-    env: {
-      ...process.env,
-      PLAYWRIGHT_TEST: 'true',
-      PLAYWRIGHT_STORE_HASH: Date.now().toString(),
-      NODE_ENV: 'development',
-      PORT: '3000',
-      TZ: 'Asia/Tokyo',
-      LANG: 'ja_JP.UTF-8',
-      LANDING_WORLDS: JSON.stringify(worldApiResponses()),
-    },
-  });
+const capture = async (app: ElectronApplication, album: Album) => {
   await app.context().route('https://api.vrchat.cloud/**', (route) =>
     route.fulfill({
       path: worldImagePath(route.request().url()),
@@ -150,8 +149,10 @@ test('LP の画面写真', async () => {
   };
 
   const page = await app.firstWindow();
+  // 今年でない日付には年が付くので、見本の年に合わせる
+  await page.clock.setSystemTime('2026-12-20T12:00:00+09:00');
   await page.emulateMedia({ colorScheme: 'dark' });
-  await useLandingFont(page);
+  await applyLandingFont(page);
   await page.getByText('同意する').click();
   await resize(page, WINDOW);
   await fillPath(page, 'VRChatログファイルディレクトリ', album.logs);
@@ -160,14 +161,14 @@ test('LP の画面写真', async () => {
   await expect(page.getByTestId('gallery-day').first()).toBeVisible({
     timeout: 60_000,
   });
-  // 写真に載ったままだと選択の印が出る
-  await page.mouse.move(600, 20);
   // 保存の知らせが消えるまで待つ
   await expect(page.getByText('VRChatの写真の保存先を設定しました')).toBeHidden(
     { timeout: 20_000 },
   );
+  // 絵を読めなかったワールドは色の面になり、img が無くなる
   await expect(page.locator('.world-image img').first()).toBeVisible();
   await settled(page);
+  await moveAway(page);
   await shoot(page, 'library');
 
   // ワールドを押すと、いた人が出る
@@ -190,7 +191,7 @@ test('LP の画面写真', async () => {
     page.getByTestId('photo-tile').first().click(),
   ]);
   await viewer.emulateMedia({ colorScheme: 'dark' });
-  await useLandingFont(viewer);
+  await applyLandingFont(viewer);
   await expect(viewer.getByTestId('photo-viewer')).toBeVisible();
   await resize(viewer, WINDOW);
   await settled(viewer);
@@ -198,12 +199,48 @@ test('LP の画面写真', async () => {
 
   // スマホに載せる、幅の狭い窓
   await viewer.close();
-  await page.mouse.move(600, 20);
   await resize(page, { width: 800, height: 800 });
   await settled(page);
+  await moveAway(page);
   await shoot(page, 'library-narrow');
 
   await makeWorldImages(page);
-  await app.close();
-  fs.rmSync(root, { recursive: true, force: true });
+};
+
+test('LP の画面写真', async () => {
+  test.setTimeout(120_000);
+  fs.mkdirSync(path.join(outputDir(), 'worlds'), { recursive: true });
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'landing-'));
+  try {
+    const album = await writeAlbum(root);
+    const app = await _electron.launch({
+      args: [
+        '--no-sandbox',
+        '--disable-gpu',
+        '--disable-dev-shm-usage',
+        '--force-device-scale-factor=2',
+        `--user-data-dir=${path.join(root, 'user-data')}`,
+        '--require',
+        path.join(HERE, 'landing/worldApi.cjs'),
+        path.join(HERE, '../main/index.cjs'),
+      ],
+      env: {
+        ...process.env,
+        PLAYWRIGHT_TEST: 'true',
+        PLAYWRIGHT_STORE_HASH: Date.now().toString(),
+        NODE_ENV: 'development',
+        PORT: '3000',
+        TZ: 'Asia/Tokyo',
+        LANG: 'ja_JP.UTF-8',
+        LANDING_WORLDS: JSON.stringify(worldApiResponses()),
+      },
+    });
+    try {
+      await capture(app, album);
+    } finally {
+      await app.close();
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

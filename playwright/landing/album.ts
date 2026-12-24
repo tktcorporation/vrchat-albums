@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { Transformer } from '@napi-rs/image';
 
 /**
- * LP と README の画面写真に写す、見本のアルバム。
+ * LP の画面写真に写す、見本のアルバム。
  * ワールド・人の名前・写真はすべて架空で、写真は art/ のスクリプトで描いた。
  */
 const PHOTO_DIR = path.join(
@@ -261,14 +261,20 @@ const logLinesOf = ({ world, at, access, people }: SampleVisit) => {
     ...PEOPLE.slice(...people).map((name, index) =>
       line(
         5 + index * 3,
-        `[Behaviour] OnPlayerJoined ${name} (usr_00000000-0000-4000-8000-${pad(index + 1, 12)})`,
+        `[Behaviour] OnPlayerJoined ${name} (usr_00000000-0000-4000-8000-${pad(PEOPLE.indexOf(name) + 1, 12)})`,
       ),
     ),
   ];
 };
 
+/** 見本のログと写真を置いたフォルダ */
+export interface Album {
+  logs: string;
+  photos: string;
+}
+
 /** 見本のログと写真を、VRChat が書き出す形で `root` に置く。 */
-export const writeAlbum = async (root: string) => {
+export const writeAlbum = async (root: string): Promise<Album> => {
   const logs = path.join(root, 'logs');
   const photos = path.join(root, 'photos');
   fs.mkdirSync(logs, { recursive: true });

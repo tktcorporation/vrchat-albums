@@ -130,11 +130,14 @@ h2 {
 
 .button {
   display: inline-block;
+  border: 0;
   padding: 0.9rem 1.75rem;
   border-radius: 0.875rem;
   background: var(--text);
   color: var(--page);
+  font: inherit;
   font-weight: 600;
+  cursor: pointer;
   transition: background-color 120ms ease-out;
 }
 
@@ -220,7 +223,7 @@ h2 {
   margin-top: var(--section);
 }
 
-/* アプリの帯と同じ、斜めに切ったワールドの絵 */
+/* ワールドの絵を斜めに切って並べる */
 .worlds {
   --slant: clamp(24px, 4vw, 64px);
   display: flex;
@@ -319,8 +322,9 @@ h2 {
   font-size: 0.875rem;
 }
 
+/* display で消すと、文字が入ったことを読み上げられない */
 .toast:empty {
-  display: none;
+  visibility: hidden;
 }
 
 @media (max-width: 860px) {

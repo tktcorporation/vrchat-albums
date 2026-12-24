@@ -51,7 +51,7 @@
     "test:playwright:ci": "SENTRY_DSN='' run-s playwright:run",
     "playwright:setup-and-run": "playwright install --with-deps && playwright test --timeout=60000",
     "playwright:run": "playwright test --timeout=60000",
-    "capture:landing": "SENTRY_DSN='' run-s build:electron \"playwright:run landing.spec.ts\"",
+    "capture:landing": "LANDING_SAVE=1 SENTRY_DSN='' run-s build:electron \"playwright:run landing.spec.ts\"",
     "lint": "run-p lint:oxlint lint:fmt-check lint:type-check lint:actionlint lint:ast-grep lint:custom",
     "lint:custom": "tsx scripts/lint-custom.ts",
     "lint:contrast": "node scripts/run-lint-contrast.mjs",
