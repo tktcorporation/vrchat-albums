@@ -26,7 +26,11 @@ describe('写真から訪問のカードを開く', () => {
     for (const element of [row, photo]) {
       element.scrollIntoView = vi.fn();
     }
-    document.body.replaceChildren(row, card, photo);
+    const toolbar = document.createElement('div');
+    toolbar.className = 'album-toolbar';
+    toolbar.getBoundingClientRect = () =>
+      ({ bottom: 52 }) as unknown as DOMRect;
+    document.body.replaceChildren(toolbar, row, card, photo);
   });
   afterEach(() => {
     document.body.replaceChildren();
@@ -41,9 +45,9 @@ describe('写真から訪問のカードを開く', () => {
   });
 
   it.each([
-    ['上', -40],
-    ['下', window.innerHeight - 10],
-  ])('訪問の行が画面の%sに隠れていれば、写真の横に開く', (_, top) => {
+    ['操作バーの後ろ', 30],
+    ['画面の下', window.innerHeight - 10],
+  ])('訪問の行が%sに隠れていれば、写真の横に開く', (_, top) => {
     placeRow(top);
     showVisitCard('wrld_1/100', photo);
     expect(photo.scrollIntoView).toHaveBeenCalled();

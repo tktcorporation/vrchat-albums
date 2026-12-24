@@ -109,13 +109,19 @@ describe('一覧の写真を押したとき', () => {
     expect(onOpenInViewer).toHaveBeenCalledWith(photo);
   });
 
-  it('右クリックの「ワールド情報」で、撮った訪問のカードを開く', async () => {
+  it('右クリックの「ワールド情報」で訪問のカードを開き、移したフォーカスを保つ', async () => {
+    showVisitCard.mockImplementationOnce((_key: string, photo: HTMLElement) =>
+      photo.focus(),
+    );
     renderTile();
+    // メニューが戻そうとする先を、写真とは別の場所にする。
+    screen.getByRole('button', { name: '写真を選択' }).focus();
     fireEvent.contextMenu(tile());
     fireEvent.click(screen.getByRole('menuitem', { name: 'ワールド情報' }));
     await waitFor(() =>
       expect(showVisitCard).toHaveBeenCalledWith('visit', tile()),
     );
+    expect(document.activeElement).toBe(tile());
   });
 
   it('ほかの項目で閉じたときは、訪問のカードを開かない', async () => {
