@@ -66,10 +66,7 @@ const createViewerWindow = ({
     maximized: saved?.maximized ?? false,
     min: MIN_SIZE,
   });
-  // 閉じる・最小化・最大化のボタンは画面が描く。macOS の信号ボタンが題名に重ならないように隠す
-  if (process.platform === 'darwin') {
-    window.setWindowButtonVisibility(false);
-  } else {
+  if (process.platform !== 'darwin') {
     // 既定のメニューの Ctrl+R（再読み込み）や Ctrl+0（ページの拡大率）が、写真の操作と重ならないようにする
     window.removeMenu();
   }

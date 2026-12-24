@@ -2,6 +2,7 @@ import { Copy, Download, RefreshCw, Settings, X } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useState } from 'react';
 
+import { cn } from '@/components/lib/utils';
 import { Button } from '@/components/ui/button';
 
 import { trpcReact as trpc } from '../../trpc';
@@ -9,6 +10,7 @@ import { RELEASES_LATEST_URL } from '../constants/externalLinks';
 import type { UseLoadingStateResult } from '../hooks/useLoadingState';
 import { LOG_SYNC_MODE, useLogSync } from '../hooks/useLogSync';
 import { useI18n } from '../i18n/store';
+import { isMac } from '../lib/platform';
 import SearchCombobox from './SearchCombobox';
 import {
   maximizeOnDoubleClick,
@@ -109,7 +111,10 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
   return (
     <div
-      className="album-toolbar window-rim window-drag relative z-20 flex shrink-0 items-center gap-3 pr-2 pl-6 font-visit select-none"
+      className={cn(
+        'album-toolbar window-rim window-drag relative z-20 flex shrink-0 items-center gap-3 pr-2 font-visit select-none',
+        isMac ? 'pl-23' : 'pl-6',
+      )}
       onDoubleClick={maximizeOnDoubleClick}
     >
       {showGalleryControls && isMultiSelectMode ? (

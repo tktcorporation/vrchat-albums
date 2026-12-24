@@ -145,6 +145,8 @@ export const createAppWindow = (
   const window = new BrowserWindow({
     frame: false,
     titleBarStyle: 'hidden',
+    // macOS の信号ボタンを、高さ 52px の操作バーの縦の中央に置く。ボタンの高さは 14px
+    trafficLightPosition: { x: 19, y: 19 },
     fullscreenable: true,
     ...options,
     backgroundColor: surfaceColor(surface),

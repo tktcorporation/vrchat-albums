@@ -48,12 +48,12 @@ import { WorldImage } from '../components/Visit/WorldImage';
 import { useToast } from '../hooks/use-toast';
 import { usePhotoActions } from '../hooks/usePhotoActions';
 import { useI18n } from '../i18n/store';
+import { isMac, shortcutLabel } from '../lib/platform';
 import { useViewerPanels } from '../stores/viewerPanels';
 import { parseErrorFromTRPC } from '../types/errors';
 import { Filmstrip } from './Filmstrip';
 import { InfoPanel } from './InfoPanel';
 import { PhotoStage } from './PhotoStage';
-import { isMac, shortcutLabel } from './platform';
 import { rememberPhoto } from './rememberPhoto';
 import type { ViewerPhoto, ViewerVisit } from './session';
 import { TrashDialog } from './TrashDialog';
@@ -356,6 +356,7 @@ export const Viewer = ({
         className={cn(
           bar,
           'window-drag top-0 h-13 pr-2 pl-3.5',
+          isMac && !isFullScreen && 'pl-23',
           !isFullScreen && 'window-rim relative',
         )}
         onMouseDown={keepFocus}
