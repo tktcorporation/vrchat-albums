@@ -33,7 +33,10 @@ export const rememberPlacement = (
     window.isFullScreen() || window.isMinimized();
 
   let state: WindowState = { ...window.getNormalBounds(), maximized };
+  /** 動いている途中の位置と大きさ。止まるか最小化したら覚え、最大化したら捨てる */
+  let moving: Rectangle | undefined;
   const observe = (): void => {
+    moving = undefined;
     // 隠れている間や全画面の間は、最大化していたかを OS から読めない
     if (window.isDestroyed() || !window.isVisible() || isCovered()) {
       return;
@@ -52,13 +55,17 @@ export const rememberPlacement = (
   };
   let settle: ReturnType<typeof setTimeout> | undefined;
   const observeWhenSettled = (): void => {
+    if (window.isVisible() && !isCovered() && !window.isMaximized()) {
+      moving = window.getNormalBounds();
+    }
     clearTimeout(settle);
     settle = setTimeout(observe, SETTLE_MS);
   };
   window.on('move', observeWhenSettled);
   window.on('resize', observeWhenSettled);
-  // 動きが止まる前に最小化されることもあるので、最大化したかどうかは待たずに覚える
+  // 止まるのを待つ間に最小化されると、後からは読めない。最大化したかどうかと、動かした先は、待たずに覚える
   window.on('maximize', () => {
+    moving = undefined;
     state = { ...state, maximized: true };
   });
   window.on('unmaximize', () => {
@@ -66,10 +73,10 @@ export const rememberPlacement = (
       state = { ...state, maximized: false };
     }
   });
-  // 最大化していなければ、最小化した直後の getNormalBounds はどの OS でも最小化する前の位置を返す
+  // 最小化した後の getNormalBounds は、Windows で画面の端へ寄せたウィンドウでは、寄せる前の位置を返す
   window.on('minimize', () => {
-    if (!state.maximized && !window.isFullScreen()) {
-      state = { ...window.getNormalBounds(), maximized: false };
+    if (moving) {
+      state = { ...moving, maximized: false };
     }
   });
 

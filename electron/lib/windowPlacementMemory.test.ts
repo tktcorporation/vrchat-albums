@@ -141,6 +141,21 @@ describe('rememberPlacement', () => {
     expect(read()).toEqual({ ...moved, maximized: false });
   });
 
+  it('画面の端へ寄せたウィンドウを最小化して閉じても、寄せた位置を覚える', () => {
+    const { state, window, dragTo, asWindow } = createWindow();
+    const read = rememberPlacement(asWindow, { maximized: false, min });
+    window.show();
+    const snapped = { x: 0, y: 0, width: 960, height: 1040 };
+    dragTo(snapped);
+    // Windows は、最小化している間は寄せる前の位置を返す
+    state.minimized = true;
+    state.bounds = normal;
+    window.emit('move');
+    window.emit('minimize');
+    vi.advanceTimersByTime(1000);
+    expect(read()).toEqual({ ...snapped, maximized: false });
+  });
+
   it('最大化した直後に最小化しても、最大化した大きさを元の大きさとして覚えない', () => {
     const { state, window, asWindow } = createWindow();
     const read = rememberPlacement(asWindow, { maximized: false, min });
