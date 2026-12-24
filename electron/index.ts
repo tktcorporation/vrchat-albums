@@ -8,6 +8,7 @@ import { captureException, captureMessage } from '@sentry/electron/main';
 import { app, BrowserWindow, dialog } from 'electron';
 import { autoUpdater } from 'electron-updater';
 
+import { registerWindowControls, revealWindow } from './appWindow';
 import * as electronUtil from './electronUtil';
 import { createAppLifecycle } from './lib/appLifecycle';
 import { createBackendSupervisor } from './lib/backendProcess/supervisor';
@@ -27,6 +28,7 @@ import {
   settingStoreFilePath,
 } from './lib/settingsFile';
 import { startTrpcBroker } from './lib/trpcTransport';
+import { registerViewerWindow } from './viewerWindow';
 
 const hostInfo = createElectronHostInfo(app);
 
@@ -81,7 +83,7 @@ const lifecycle = createAppLifecycle({
   app,
   backend,
   getWindows: () => BrowserWindow.getAllWindows(),
-  saveWindowBounds: electronUtil.saveMainWindowBounds,
+  saveWindowBounds: electronUtil.saveOpenWindowBounds,
   isBackgroundEnabled: () => readSettings().backgroundFileCreateFlag,
   platform: process.platform,
 });
@@ -89,7 +91,7 @@ const lifecycle = createAppLifecycle({
 /** 利用者の操作（トレイ・Dock・二重起動）でウィンドウを出す。終了の手順の間は出さない */
 const showWindow = (): void => {
   lifecycle.whenRunning(() => {
-    electronUtil.revealWindow(electronUtil.createOrGetWindow());
+    revealWindow(electronUtil.createOrGetWindow());
   });
 };
 
@@ -100,6 +102,13 @@ startTrpcBroker({ backend });
 electronUtil.initializeWindowBoundsStore({
   load: () => readSettings().windowBounds,
   save: (bounds) => backend.send({ kind: 'setWindowBounds', bounds }),
+});
+
+registerWindowControls();
+registerViewerWindow({
+  loadState: () => readSettings().viewerWindow,
+  saveState: (state) => backend.send({ kind: 'setViewerWindow', state }),
+  getMainWindow: electronUtil.getWindow,
 });
 
 /**

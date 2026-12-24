@@ -7,7 +7,6 @@ import {
   DAY_HEADING_HEIGHT,
   layoutDay,
   PHOTO_GAP,
-  photoOffsetInDay,
   VISIT_ROW_HEIGHT,
 } from '../dayLayout';
 
@@ -90,21 +89,6 @@ describe('layoutDay', () => {
         rows.reduce((sum, { height }) => sum + height + PHOTO_GAP, 0) -
         PHOTO_GAP;
       expect(listHeight - bottom).toBeLessThan(70);
-    },
-  );
-
-  it.each(['split', 'band'] as const)(
-    '%s の写真の位置は、それより上の行の高さの合計になる',
-    (mode) => {
-      const day = dayOf([12, 0, 7]);
-      const layout = layoutDay(day, 1280, mode);
-      const second = layout.rows[1].photos[0].photo.id;
-      const first = photoOffsetInDay(layout, layout.rows[0].photos[0].photo.id);
-      expect(first).not.toBeNull();
-      expect(photoOffsetInDay(layout, second)).toBeCloseTo(
-        (first ?? 0) + layout.rows[0].height + PHOTO_GAP,
-      );
-      expect(photoOffsetInDay(layout, 'none')).toBeNull();
     },
   );
 

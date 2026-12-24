@@ -1,0 +1,58 @@
+import { Minus, Square, X } from 'lucide-react';
+
+import { cn } from '@/components/lib/utils';
+import { Button } from '@/components/ui/button';
+
+import { useI18n } from '../i18n/store';
+
+/** 操作バーのアイコンだけのボタン。名前は読み上げとツールチップで伝える。 */
+export const ToolbarButton = ({
+  label,
+  shortcut,
+  className,
+  children,
+  ...props
+}: {
+  label: string;
+  /** ツールチップに添えるキー */
+  shortcut?: string;
+} & React.ComponentProps<typeof Button>) => (
+  <Button
+    variant="ghost"
+    size="icon-sm"
+    aria-label={label}
+    title={shortcut ? `${label} (${shortcut})` : label}
+    className={cn('text-muted-foreground [&>svg]:size-4', className)}
+    {...props}
+  >
+    {children}
+  </Button>
+);
+
+/** 枠の無いウィンドウの、最小化・最大化・閉じるボタン */
+export const WindowButtons = ({ className }: { className?: string }) => {
+  const { t } = useI18n();
+  return (
+    <div className={cn('flex items-center gap-0.5', className)}>
+      <ToolbarButton
+        label={t('window.minimize')}
+        onClick={() => window.Main?.Minimize()}
+      >
+        <Minus />
+      </ToolbarButton>
+      <ToolbarButton
+        label={t('window.maximize')}
+        onClick={() => window.Main?.Maximize()}
+      >
+        <Square className="scale-85" />
+      </ToolbarButton>
+      <ToolbarButton
+        label={t('common.close')}
+        onClick={() => window.Main?.Close()}
+        className="hover:bg-destructive hover:text-destructive-foreground"
+      >
+        <X />
+      </ToolbarButton>
+    </div>
+  );
+};

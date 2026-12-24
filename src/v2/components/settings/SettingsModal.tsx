@@ -17,6 +17,7 @@ import LanguageSelector from './LanguageSelector';
 import LayoutSelector from './LayoutSelector';
 import LicenseInfo from './LicenseInfo';
 import PathSettings from './PathSettings';
+import PhotoOpenSelector from './PhotoOpenSelector';
 import SystemSettings from './SystemSettings';
 import ThemeSelector from './ThemeSelector';
 
@@ -26,6 +27,7 @@ const DisplayTab = () => (
   <>
     <LayoutSelector />
     <SettingsGroup>
+      <PhotoOpenSelector />
       <ThemeSelector />
       <LanguageSelector />
     </SettingsGroup>

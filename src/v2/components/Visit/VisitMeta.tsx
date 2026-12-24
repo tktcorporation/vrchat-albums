@@ -22,7 +22,8 @@ export const VisitMeta = ({
   className,
 }: VisitMetaProps) => {
   const type = getInstanceType(worldInstanceId);
-  if (type === null && !playerCount) {
+  // 人数が分かるまでは、人の形の印だけが残って「1 人」に見えないように何も出さない。
+  if (playerCount === null || (type === null && playerCount === 0)) {
     return null;
   }
   const Icon = type

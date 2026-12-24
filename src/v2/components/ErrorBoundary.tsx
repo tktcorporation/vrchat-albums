@@ -11,6 +11,8 @@ import { CenteredMessage } from './CenteredMessage';
 
 interface Props {
   children: React.ReactNode;
+  /** 画面を読み直す処理。省くと、処理本体に一覧のウィンドウの読み直しを頼む */
+  onReload?: () => void;
 }
 
 const getErrorMessage = (error: unknown): string | undefined =>
@@ -24,11 +26,16 @@ const getErrorMessage = (error: unknown): string | undefined =>
 const ErrorFallback: React.FC<{
   error: unknown;
   resetErrorBoundary: () => void;
-}> = ({ error, resetErrorBoundary }) => {
+  onReload?: () => void;
+}> = ({ error, resetErrorBoundary, onReload }) => {
   const { t } = useI18n();
   const reloadMutation = trpcReact.electronUtil.reloadWindow.useMutation();
   /** エラー発生時にウィンドウをリロードして再試行する */
   const handleRetry = () => {
+    if (onReload) {
+      onReload();
+      return;
+    }
     reloadMutation.mutate();
     resetErrorBoundary();
   };
@@ -56,10 +63,12 @@ const onBoundaryError = (error: unknown, info: React.ErrorInfo) => {
  * ReactErrorBoundary を用いて子要素のレンダリングエラーを捕捉するコンポーネント。
  * 捕捉したエラーはログに出力されリロードボタンを提供する。
  */
-export const ErrorBoundary: React.FC<Props> = ({ children }) => {
+export const ErrorBoundary: React.FC<Props> = ({ children, onReload }) => {
   return (
     <ReactErrorBoundary
-      FallbackComponent={ErrorFallback}
+      fallbackRender={(props) => (
+        <ErrorFallback {...props} onReload={onReload} />
+      )}
       onError={onBoundaryError}
     >
       {children}

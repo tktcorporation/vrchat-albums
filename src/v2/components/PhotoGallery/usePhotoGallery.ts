@@ -1,5 +1,5 @@
 import { atom, useAtom } from 'jotai';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 
 import { trpcReact } from '@/trpc';
 
@@ -23,6 +23,8 @@ interface GalleryDebugInfo {
   /** useGroupPhotos フックから返されたグループの総数 */
   totalGroupsFromHook: number;
 }
+
+const PHOTO_LIST_QUERY = { orderByPhotoTakenAt: 'desc' } as const;
 
 /** 表示中の写真（モーダル表示用） */
 const selectedPhotoAtom = atom<Photo | null>(null);
@@ -82,14 +84,28 @@ export function usePhotoGallery(
 
   const { data: photoListRaw, isLoading: isLoadingPhotos } =
     trpcReact.vrchatPhoto.getVrchatPhotoPathModelList.useQuery(
-      {
-        orderByPhotoTakenAt: 'desc',
-      },
+      PHOTO_LIST_QUERY,
       {
         staleTime: 1000 * 60 * 5,
         refetchOnWindowFocus: false,
       },
     );
+
+  // 写真のウィンドウでゴミ箱へ移した写真を、読み直さずに一覧からも外す。
+  const utils = trpcReact.useUtils();
+  useEffect(
+    () =>
+      window.Main?.onPhotoRemoved((photoId) => {
+        utils.vrchatPhoto.getVrchatPhotoPathModelList.setData(
+          PHOTO_LIST_QUERY,
+          (list) => list?.filter(({ id }) => id !== photoId),
+        );
+        setSelectedPhotos((selected) =>
+          selected.filter((id) => id !== photoId),
+        );
+      }),
+    [utils, setSelectedPhotos],
+  );
 
   const photoList: Photo[] = useMemo(() => {
     if (!photoListRaw) {

@@ -5,7 +5,7 @@ import { performance } from 'node:perf_hooks';
 
 import { Transformer } from '@napi-rs/image';
 import * as dateFns from 'date-fns';
-import { Cause, Effect, Exit, Option, Result } from 'effect';
+import { Cause, Data, Effect, Exit, Option, Result } from 'effect';
 import { xxhash128 } from 'hash-wasm';
 import * as path from 'pathe';
 import { match, P } from 'ts-pattern';
@@ -1594,6 +1594,52 @@ export const validateVRChatPhotoPathModel = async ({
   }
   return 'VALID';
 };
+
+/** 取り込んだ写真の一覧に無いパスを、削除の対象として渡された */
+export class PhotoNotIndexed extends Data.TaggedError('PhotoNotIndexed')<{
+  message: string;
+}> {}
+
+/** OS がファイルをゴミ箱へ移せなかった */
+export class PhotoTrashFailed extends Data.TaggedError('PhotoTrashFailed')<{
+  message: string;
+}> {}
+
+/**
+ * 写真をゴミ箱へ移し、一覧から外す。
+ * 任意のファイルを消せないよう、アプリが取り込んだ写真だけを受け付ける。
+ */
+export const trashVRChatPhoto = (
+  photoPath: string,
+): Effect.Effect<void, PhotoNotIndexed | PhotoTrashFailed> =>
+  Effect.gen(function* () {
+    const pathModel = yield* Effect.promise(() =>
+      model.getVRChatPhotoPathByPhotoPath(photoPath),
+    );
+    if (!pathModel) {
+      return yield* new PhotoNotIndexed({
+        message: `Photo is not indexed: ${photoPath}`,
+      });
+    }
+    yield* Effect.tryPromise({
+      try: () => getHost().shell.trashItem(pathModel.photoPath),
+      catch: (error) =>
+        new PhotoTrashFailed({
+          message: error instanceof Error ? error.message : String(error),
+        }),
+    });
+    yield* Effect.promise(() => model.deleteVRChatPhotoPathModel(pathModel));
+  });
+
+/** 写真ファイルの大きさ（バイト）。ファイルが読めなければ null */
+export const getVRChatPhotoFileSize = (
+  photoPath: string,
+): Promise<number | null> =>
+  Effect.runPromise(
+    Effect.tryPromise(() => fsPromises.stat(photoPath)).pipe(
+      Effect.match({ onSuccess: ({ size }) => size, onFailure: () => null }),
+    ),
+  );
 
 /**
  * 画像ファイルを読み込み Base64 文字列で返す

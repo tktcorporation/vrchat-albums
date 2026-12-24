@@ -27,10 +27,10 @@ import {
 } from '../../stores/galleryLayout';
 import { isPhotoLoaded, type Photo } from '../../types/photo';
 import type { ValidWidth } from '../../types/validWidth';
+import { buildViewerSession } from '../../viewer/session';
 import { AppHeader } from '../AppHeader';
 import { CenteredMessage } from '../CenteredMessage';
 import type { PhotoGalleryData } from '../PhotoGallery';
-import { PhotoViewer, type ViewerItem } from '../PhotoViewer';
 import {
   type SharedVisit,
   ShareVisitProvider,
@@ -38,12 +38,7 @@ import {
 } from '../Visit/VisitShareDialog';
 import { DateJumpSidebar } from './DateJumpSidebar';
 import { type GalleryDay, groupVisitsByDay } from './dayGroups';
-import {
-  DAY_HEADING_HEIGHT,
-  type DayLayout,
-  layoutDay,
-  photoOffsetInDay,
-} from './dayLayout';
+import { DAY_HEADING_HEIGHT, type DayLayout, layoutDay } from './dayLayout';
 import { DaySection, type PhotoInteraction } from './DaySection';
 import { GalleryErrorBoundary } from './GalleryErrorBoundary';
 import { GallerySkeleton } from './GallerySkeleton';
@@ -77,8 +72,6 @@ interface GalleryContentProps extends Pick<
 }
 
 interface DayListHandle {
-  /** その写真が見える位置まで動かし、フォーカスを移す。 */
-  focusPhoto: (photoId: string) => void;
   /** その訪問の行へフォーカスを移す。画面に無ければ一覧へ移す。 */
   focusVisit: (visitKey: string) => void;
 }
@@ -100,20 +93,6 @@ interface TopDay {
   date: Date;
   isHeadingHidden: boolean;
 }
-
-/** 移動した先の写真は次の描画まで無いため、現れるまで数フレーム待つ。 */
-const focusTile = (container: HTMLElement, photoId: string, tries = 20) => {
-  const tile = container.querySelector<HTMLElement>(
-    `[data-photo-id="${CSS.escape(photoId)}"] button`,
-  );
-  if (tile) {
-    tile.focus({ preventScroll: true });
-    return;
-  }
-  if (tries > 0) {
-    requestAnimationFrame(() => focusTile(container, photoId, tries - 1));
-  }
-};
 
 interface ScrollAnchor {
   date: Date;
@@ -156,9 +135,6 @@ const offsetOfAnchor = (
   }
   return start;
 };
-
-/** フォーカスを移すとき、写真の上に残す余白 */
-const FOCUS_MARGIN = 72;
 
 /** 日ごとの一覧。画面の近くの日だけを描く。 */
 const DayList = memo(
@@ -235,30 +211,6 @@ const DayList = memo(
     useImperativeHandle(
       ref,
       () => ({
-        focusPhoto: (photoId) => {
-          const element = scrollRef.current;
-          if (!element) {
-            return;
-          }
-          let start = 0;
-          for (const dayLayout of layouts) {
-            const offset = photoOffsetInDay(dayLayout, photoId);
-            if (offset !== null) {
-              const top = start + offset;
-              const isVisible =
-                top >= element.scrollTop &&
-                top < element.scrollTop + element.clientHeight - FOCUS_MARGIN;
-              if (!isVisible) {
-                element.scrollTop = top - FOCUS_MARGIN;
-              }
-              focusTile(element, photoId);
-              return;
-            }
-            start += dayLayout.height;
-          }
-          // 写真が消えていても、キーボードの操作を一覧から続けられるようにする。
-          element.focus({ preventScroll: true });
-        },
         focusVisit: (visitKey) => {
           const element = scrollRef.current;
           const row = element?.querySelector<HTMLElement>(
@@ -267,7 +219,7 @@ const DayList = memo(
           (row ?? element)?.focus({ preventScroll: true });
         },
       }),
-      [layouts],
+      [],
     );
 
     const virtualDays = virtualizer.getVirtualItems();
@@ -361,7 +313,7 @@ DayList.displayName = 'DayList';
 
 /**
  * 写真の一覧。
- * 訪問を日ごとにまとめ、設定で選んだ並べ方で見せる。写真を押すとアプリ内のビューアを開く。
+ * 訪問を日ごとにまとめ、設定で選んだ並べ方で見せる。
  */
 const GalleryContent = memo(
   ({
@@ -380,7 +332,6 @@ const GalleryContent = memo(
     const { containerRef, widthState } = useContainerWidth(GALLERY_PADDING * 2);
     const [topDay, setTopDay] = useState<TopDay | null>(null);
     const dayListRef = useRef<DayListHandle>(null);
-    const [viewerPhotoId, setViewerPhotoId] = useState<string | null>(null);
     const days = useMemo(
       () => groupVisitsByDay(groupedPhotos),
       [groupedPhotos],
@@ -399,25 +350,8 @@ const GalleryContent = memo(
         },
       [days, sharedVisit],
     );
-    const viewerItems = useMemo<ViewerItem[]>(
-      () =>
-        days.flatMap(({ visits }) =>
-          visits.flatMap((visit) =>
-            visit.photos.map((photo) => ({ photo, visit })),
-          ),
-        ),
-      [days],
-    );
-    const viewerIndex =
-      viewerPhotoId === null
-        ? -1
-        : viewerItems.findIndex(({ photo }) => photo.id === viewerPhotoId);
-    // 絞り込みなどで写真が一覧から消えたら閉じたことにし、写真が戻っても勝手に開かない。
-    useEffect(() => {
-      if (viewerPhotoId !== null && viewerIndex === -1) {
-        setViewerPhotoId(null);
-      }
-    }, [viewerPhotoId, viewerIndex]);
+    const daysRef = useRef(days);
+    daysRef.current = days;
     const handleTopDayChange = useCallback((next: TopDay | null) => {
       setTopDay((previous) =>
         previous?.date.getTime() === next?.date.getTime() &&
@@ -450,7 +384,15 @@ const GalleryContent = memo(
           selectedPhotos.map((id, index) => [id, index + 1]),
         ),
         isMultiSelectMode,
-        onOpen: (photo) => setViewerPhotoId(photo.id),
+        onOpenInViewer: (photo) =>
+          window.Main?.openViewer(
+            JSON.stringify(
+              buildViewerSession(
+                daysRef.current.flatMap(({ visits }) => visits),
+                photo,
+              ),
+            ),
+          ),
         onToggleSelect: handleToggleSelect,
         onCopySelected: () => copySelectedRef.current?.(),
       }),
@@ -543,19 +485,6 @@ const GalleryContent = memo(
               .exhaustive()
           )}
         </div>
-        {viewerIndex !== -1 && (
-          <PhotoViewer
-            items={viewerItems}
-            index={viewerIndex}
-            onIndexChange={(index) =>
-              setViewerPhotoId(viewerItems[index].photo.id)
-            }
-            onClose={() => setViewerPhotoId(null)}
-            onRestoreFocus={() =>
-              dayListRef.current?.focusPhoto(viewerItems[viewerIndex].photo.id)
-            }
-          />
-        )}
         {sharing?.visit.worldInfo && (
           <VisitShareDialog
             visit={sharing.visit}

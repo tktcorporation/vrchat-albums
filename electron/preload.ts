@@ -10,10 +10,20 @@ import { exposeTrpcBridge } from './lib/trpcTransport/preload';
 exposeTrpcBridge();
 
 /**
- * ウィンドウ操作ボタン（AppHeader）と、ドロップされたファイルの場所を調べるための API。
+ * ウィンドウの操作と、ドロップされたファイルの場所を調べるための API。
  * レンダラに任意の IPC 送受信を許さないよう、送信先チャンネルを固定した関数だけを公開する。
- * 受け手は electron/electronUtil.ts の ipcMain.on('minimize' | 'maximize' | 'close')。
+ * 受け手は electron/appWindow.ts（ウィンドウのボタン）と electron/viewerWindow.ts（写真のウィンドウ）。
  */
+const listen =
+  <T>(channel: string) =>
+  (listener: (value: T) => void): (() => void) => {
+    const handler = (_event: unknown, value: T) => listener(value);
+    ipcRenderer.on(channel, handler);
+    return () => {
+      ipcRenderer.off(channel, handler);
+    };
+  };
+
 const mainBridge = {
   Minimize: () => {
     ipcRenderer.send('minimize');
@@ -25,6 +35,23 @@ const mainBridge = {
     ipcRenderer.send('close');
   },
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
+  /** 写真のウィンドウを開く。開いていれば中身を替える。形は `src/v2/viewer/session.ts` が決める */
+  openViewer: (session: string) => {
+    ipcRenderer.send('viewer:open', session);
+  },
+  /** 写真のウィンドウの準備ができたことを知らせる。続けて onViewerSession に見る写真が届く */
+  viewerReady: () => {
+    ipcRenderer.send('viewer:ready');
+  },
+  onViewerSession: listen<string>('viewer:session'),
+  setViewerFullScreen: (enabled: boolean) => {
+    ipcRenderer.send('viewer:set-fullscreen', enabled);
+  },
+  onViewerFullScreen: listen<boolean>('viewer:fullscreen'),
+  notifyPhotoRemoved: (photoId: string) => {
+    ipcRenderer.send('viewer:photo-removed', photoId);
+  },
+  onPhotoRemoved: listen<string>('viewer:photo-removed'),
 };
 contextBridge.exposeInMainWorld('Main', mainBridge);
 

@@ -20,6 +20,7 @@ const createRuntime = () => ({
   closeConnection: vi.fn<BackendRuntime['closeConnection']>(),
   setBackgroundSync: vi.fn<BackendRuntime['setBackgroundSync']>(),
   setWindowBounds: vi.fn<BackendRuntime['setWindowBounds']>(),
+  setViewerWindow: vi.fn<BackendRuntime['setViewerWindow']>(),
   shutdown: vi.fn<BackendRuntime['shutdown']>(() => Promise.resolve()),
 });
 

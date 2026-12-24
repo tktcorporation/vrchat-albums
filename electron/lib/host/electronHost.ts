@@ -115,6 +115,8 @@ export interface ElectronHostDeps {
 
 export const createElectronHostShell = (deps: ElectronHostDeps): HostShell => ({
   openPath: (targetPath) => getShell().openPath(targetPath),
+  // Windows のゴミ箱の API は `/` 区切りのパスを受け付けない
+  trashItem: (targetPath) => getShell().trashItem(path.normalize(targetPath)),
   openExternal: (url) => getShell().openExternal(url),
   showOpenDialog: async (properties) => {
     const result = await getDialog().showOpenDialog({

@@ -6,6 +6,7 @@ import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
+  ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
 import { trpcReact } from '@/trpc';
@@ -15,6 +16,7 @@ import { usePhotoActions } from '../hooks/usePhotoActions';
 import { useStalled } from '../hooks/useStalled';
 import { useThumbnail } from '../hooks/useThumbnailCache';
 import { useI18n } from '../i18n/store';
+import { usePhotoOpenMode } from '../stores/photoOpenMode';
 import { isPhotoLoaded, type Photo } from '../types/photo';
 
 interface PhotoTileProps {
@@ -25,14 +27,15 @@ interface PhotoTileProps {
   selectionOrder: number;
   selectedCount: number;
   isMultiSelectMode: boolean;
-  onOpen: (photo: Photo) => void;
+  /** 写真のウィンドウで開く */
+  onOpenInViewer: (photo: Photo) => void;
   onToggleSelect: (photo: Photo) => void;
   onCopySelected?: () => void;
   dimmed?: boolean;
   children?: ReactNode;
 }
 
-/** 一覧の写真 1 枚。押すとビューアを開き、左上の丸で複数選択に入る。 */
+/** 一覧の写真 1 枚。押すと設定で選んだ方法で開き、左上の丸で複数選択に入る。 */
 export const PhotoTile = memo(
   ({
     photo,
@@ -41,7 +44,7 @@ export const PhotoTile = memo(
     selectionOrder,
     selectedCount,
     isMultiSelectMode,
-    onOpen,
+    onOpenInViewer,
     onToggleSelect,
     onCopySelected,
     dimmed = false,
@@ -53,8 +56,9 @@ export const PhotoTile = memo(
       threshold: 0,
       rootMargin: '200px',
     });
-    const actions = usePhotoActions(photo);
-    const path = actions.path ?? '';
+    const path = isPhotoLoaded(photo) ? photo.photoPath.value : '';
+    const actions = usePhotoActions(path || null);
+    const { openMode } = usePhotoOpenMode();
     const cached = useThumbnail(path, isNear && path !== '');
     // まとめて読む側が返さなかった写真だけを、1 枚ずつ読んで理由を確かめる。
     const isOverdue = useStalled(0, { active: isNear && !cached });
@@ -97,9 +101,15 @@ export const PhotoTile = memo(
               aria-label={name}
               aria-pressed={isMultiSelectMode ? isSelected : undefined}
               className="absolute inset-0 focus-visible:z-10 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring"
-              onClick={() =>
-                isMultiSelectMode ? onToggleSelect(photo) : onOpen(photo)
-              }
+              onClick={() => {
+                if (isMultiSelectMode) {
+                  onToggleSelect(photo);
+                } else if (openMode === 'system') {
+                  actions.openInPhotoApp();
+                } else {
+                  onOpenInViewer(photo);
+                }
+              }}
             >
               {src && (
                 <img
@@ -143,6 +153,16 @@ export const PhotoTile = memo(
         <ContextMenuContent>
           <ContextMenuItem
             disabled={!path}
+            onClick={() => onOpenInViewer(photo)}
+          >
+            {t('common.contextMenu.openInViewer')}
+          </ContextMenuItem>
+          <ContextMenuItem disabled={!path} onClick={actions.openInPhotoApp}>
+            {t('common.contextMenu.openInPhotoApp')}
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem
+            disabled={!path}
             onClick={() =>
               selectedCount > 1 && onCopySelected
                 ? onCopySelected()
@@ -155,9 +175,6 @@ export const PhotoTile = memo(
                   String(selectedCount),
                 )
               : t('common.contextMenu.copyPhotoData')}
-          </ContextMenuItem>
-          <ContextMenuItem disabled={!path} onClick={actions.openInPhotoApp}>
-            {t('common.contextMenu.openInPhotoApp')}
           </ContextMenuItem>
           <ContextMenuItem disabled={!path} onClick={actions.showInFolder}>
             {t('common.contextMenu.showInExplorer')}

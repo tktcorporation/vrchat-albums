@@ -3,7 +3,7 @@ language: TypeScript
 severity: error
 message: |
   処理本体（electron/backend・electron/api.ts・electron/trpc.ts・electron/module）から殻の本体を import しないでください。
-  electron-updater・electron/electronUtil.ts・electron/index.ts・electron/lib/sentryMain.ts・
+  electron-updater・electron/electronUtil.ts・electron/appWindow.ts・electron/viewerWindow.ts・electron/index.ts・electron/lib/sentryMain.ts・
   electron/lib/host/electronHost.ts・electron/lib/host/electronUpdater.ts・electron/lib/backendProcess/supervisor.ts の機能は
   electron/lib/host の getHost()（shell・updater）から受け取ってください。
 note: |
@@ -17,8 +17,8 @@ utils:
   forbidden-source:
     any:
       - regex: ^['"`]electron-updater(/.*)?['"`]$
-      # electron/electronUtil.ts（electron/module/electronUtil/ には index が無く、ディレクトリとしては import しない）
-      - regex: (^['"`]|/)electronUtil(\.(ts|js|cjs|mjs))?['"`]$
+      # ウィンドウを作るモジュール（electron/module/electronUtil/ には index が無く、ディレクトリとしては import しない）
+      - regex: (^['"`]|/)(electronUtil|appWindow|viewerWindow)(\.(ts|js|cjs|mjs))?['"`]$
       # electron/index.ts。親ディレクトリや自ディレクトリの index だけを指す相対パス
       - regex: ^['"`]\.{1,2}(/\.\.)*(/index(\.(ts|js|cjs|mjs))?)?['"`]$
       # 殻を組み立てて登録するモジュール（Electron の API とエラー監視の初期化を持つ）

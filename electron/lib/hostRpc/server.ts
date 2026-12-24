@@ -39,27 +39,26 @@ const openExternalChecked = (shell: HostShell, url: string): Promise<void> => {
 };
 
 /**
- * `shell.openPath` は相対パスを OS の作業ディレクトリから解決し、意図しない場所を開きうるので、
- * 絶対パスだけを受け付ける。開く対象（フォルダ・写真・ログ）はどれも処理本体が絶対パスで持つ。
+ * 相対パスは OS の作業ディレクトリから解決され、意図しない場所を開いたり消したりしうるので、
+ * 絶対パスだけを受け付ける。対象（フォルダ・写真・ログ）はどれも処理本体が絶対パスで持つ。
  */
-const openPathChecked = (
-  shell: HostShell,
+const withAbsolutePath = <T>(
   targetPath: string,
-): Promise<string> => {
-  if (!path.isAbsolute(targetPath)) {
-    return Promise.reject(
-      new Error(`Refused to open a relative path: ${targetPath}`),
-    );
-  }
-  return shell.openPath(targetPath);
-};
+  run: (absolutePath: string) => Promise<T>,
+): Promise<T> =>
+  path.isAbsolute(targetPath)
+    ? run(targetPath)
+    : Promise.reject(new Error(`Refused a relative path: ${targetPath}`));
 
 /** 要求を実際の実装へ渡す表。操作を足すと、表の書き漏らしが型エラーになる */
 const createDispatchTable = (impl: {
   readonly shell: HostShell;
   readonly updater: HostUpdater;
 }): HostRpcMethods => ({
-  'shell.openPath': (targetPath) => openPathChecked(impl.shell, targetPath),
+  'shell.openPath': (targetPath) =>
+    withAbsolutePath(targetPath, (p) => impl.shell.openPath(p)),
+  'shell.trashItem': (targetPath) =>
+    withAbsolutePath(targetPath, (p) => impl.shell.trashItem(p)),
   'shell.openExternal': (url) => openExternalChecked(impl.shell, url),
   'shell.showOpenDialog': (properties) => impl.shell.showOpenDialog(properties),
   'shell.showSaveDialog': (options) => impl.shell.showSaveDialog(options),

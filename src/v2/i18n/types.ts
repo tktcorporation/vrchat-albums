@@ -63,6 +63,7 @@ export interface Translations {
       copyPhotoData: string;
       selectPhoto: string;
       openInPhotoApp: string;
+      openInViewer: string;
       showInExplorer: string;
     };
     share: string;
@@ -86,6 +87,20 @@ export interface Translations {
     copyPlayers: string;
   };
   viewer: {
+    rotate: string;
+    info: string;
+    filmstrip: string;
+    slideshow: string;
+    pause: string;
+    zoomIn: string;
+    zoomOut: string;
+    actualSize: string;
+    fit: string;
+    fullScreen: string;
+    exitFullScreen: string;
+    trash: string;
+    trashTitle: string;
+    cancel: string;
     previous: string;
     next: string;
     unavailable: string;
@@ -126,6 +141,11 @@ export interface Translations {
       title: string;
       split: string;
       band: string;
+    };
+    photoOpen: {
+      title: string;
+      viewer: string;
+      system: string;
     };
     system: {
       startupLaunch: string;

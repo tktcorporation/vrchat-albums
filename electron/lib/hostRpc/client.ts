@@ -76,6 +76,7 @@ export const createHostRpcClient = (
 
   const shell: HostShell = {
     openPath: (targetPath) => call('shell.openPath', targetPath),
+    trashItem: (targetPath) => call('shell.trashItem', targetPath),
     openExternal: (url) => call('shell.openExternal', url),
     showOpenDialog: (properties) => call('shell.showOpenDialog', properties),
     showSaveDialog: (options) => call('shell.showSaveDialog', options),

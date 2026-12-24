@@ -124,13 +124,21 @@ describe('host RPC', () => {
   it('相対パスは main の実装を呼ばずに reject する', async () => {
     const pair = createInMemoryPair();
     const openPath = vi.fn(async (_target: string) => '');
-    serveHostRpc(pair.mainSide, createTestHost({ shell: { openPath } }));
+    const trashItem = vi.fn(async (_target: string) => {});
+    serveHostRpc(
+      pair.mainSide,
+      createTestHost({ shell: { openPath, trashItem } }),
+    );
     const client = createHostRpcClient(pair.backendSide);
 
     await expect(client.shell.openPath('relative/dir')).rejects.toThrow(
       'relative path',
     );
+    await expect(client.shell.trashItem('photo.png')).rejects.toThrow(
+      'relative path',
+    );
     expect(openPath).not.toHaveBeenCalled();
+    expect(trashItem).not.toHaveBeenCalled();
   });
 
   it('知らない操作や引数の壊れた要求には実装を呼ばずに失敗を返す', async () => {
