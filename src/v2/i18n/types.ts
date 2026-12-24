@@ -100,6 +100,7 @@ export interface Translations {
     exitFullScreen: string;
     trash: string;
     trashTitle: string;
+    trashFailed: string;
     cancel: string;
     previous: string;
     next: string;

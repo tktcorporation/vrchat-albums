@@ -54,6 +54,7 @@ import { Filmstrip } from './Filmstrip';
 import { InfoPanel } from './InfoPanel';
 import { PhotoStage } from './PhotoStage';
 import { isMac, shortcutLabel } from './platform';
+import { rememberPhoto } from './rememberPhoto';
 import type { ViewerPhoto, ViewerVisit } from './session';
 import { TrashDialog } from './TrashDialog';
 import { useIdle } from './useIdle';
@@ -117,6 +118,7 @@ export const Viewer = ({
   photos,
   visits,
   startId,
+  resumeId,
   isFullScreen,
   rotations,
   onRotationsChange,
@@ -124,7 +126,10 @@ export const Viewer = ({
   /** 1 枚以上 */
   photos: readonly ViewerPhoto[];
   visits: readonly ViewerVisit[];
+  /** 一覧で押した写真 */
   startId: string;
+  /** 画面を読み込み直す前に見ていた写真。あればこちらから見せる */
+  resumeId: string | null;
   isFullScreen: boolean;
   /** 写真ごとに回した角度。ファイルは変えない */
   rotations: Readonly<Record<string, number>>;
@@ -133,7 +138,7 @@ export const Viewer = ({
   const { t } = useI18n();
   const { toast } = useToast();
   const { filmstrip, info, toggleFilmstrip, toggleInfo } = useViewerPanels();
-  const [index, goTo] = useCurrentPhoto(photos, startId);
+  const [index, goTo] = useCurrentPhoto(photos, resumeId ?? startId);
   const [view, setView] = useState<View>(FIT_VIEW);
   const [frame, setFrame] = useState<Frame | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -151,15 +156,17 @@ export const Viewer = ({
   const hasPrevious = index > 0;
   const hasNext = index < photos.length - 1;
 
-  const showError = (error: unknown) =>
+  useEffect(() => rememberPhoto(startId, photo.id), [startId, photo.id]);
+
+  const actions = usePhotoActions(photo.path, (error) =>
     toast({
       variant: 'destructive',
       description: parseErrorFromTRPC(error).userMessage,
-    });
-  const actions = usePhotoActions(photo.path, showError);
+    }),
+  );
   const trash = trpcReact.vrchatPhoto.trashVRChatPhoto.useMutation({
-    onError: (error, { id }) => {
-      showError(error);
+    onError: (_error, { id }) => {
+      toast({ variant: 'destructive', description: t('viewer.trashFailed') });
       setTrashing((current) => new Set([...current].filter((x) => x !== id)));
     },
   });
@@ -429,25 +436,26 @@ export const Viewer = ({
                 view={view}
                 onViewChange={setView}
                 onFrameChange={setFrame}
-              />
-              {hasPrevious && (
-                <StepButton
-                  label={t('viewer.previous')}
-                  onClick={() => goTo(index - 1)}
-                  className={cn('left-4', isIdle && IDLE_STEP)}
-                >
-                  <ChevronLeft />
-                </StepButton>
-              )}
-              {hasNext && (
-                <StepButton
-                  label={t('viewer.next')}
-                  onClick={() => goTo(index + 1)}
-                  className={cn('right-4', isIdle && IDLE_STEP)}
-                >
-                  <ChevronRight />
-                </StepButton>
-              )}
+              >
+                {hasPrevious && (
+                  <StepButton
+                    label={t('viewer.previous')}
+                    onClick={() => goTo(index - 1)}
+                    className={cn('left-4', isIdle && IDLE_STEP)}
+                  >
+                    <ChevronLeft />
+                  </StepButton>
+                )}
+                {hasNext && (
+                  <StepButton
+                    label={t('viewer.next')}
+                    onClick={() => goTo(index + 1)}
+                    className={cn('right-4', isIdle && IDLE_STEP)}
+                  >
+                    <ChevronRight />
+                  </StepButton>
+                )}
+              </PhotoStage>
             </div>
           </ContextMenuTrigger>
           <ContextMenuContent>
@@ -498,7 +506,7 @@ export const Viewer = ({
           </span>
           <ToolbarButton
             label={isPlaying ? t('viewer.pause') : t('viewer.slideshow')}
-            shortcut="F5"
+            shortcut={isPlaying ? 'Space' : 'F5'}
             onClick={isPlaying ? () => setIsPlaying(false) : startSlideshow}
           >
             {isPlaying ? <Pause /> : <Play />}
@@ -585,6 +593,9 @@ const StepButton = ({
     aria-label={label}
     title={label}
     onMouseDown={keepFocus}
+    // 写真の面の上にあるので、つかむ操作とダブルクリックの拡大を始めさせない。
+    onPointerDown={(event) => event.stopPropagation()}
+    onDoubleClick={(event) => event.stopPropagation()}
     onClick={onClick}
     className={cn(
       'absolute top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-black/40 text-white opacity-0 backdrop-blur-md hover:bg-black/60 transition-opacity duration-150 group-hover/stage:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-white motion-reduce:transition-none [&>svg]:size-6',

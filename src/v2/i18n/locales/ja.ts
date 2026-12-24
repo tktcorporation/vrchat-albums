@@ -74,6 +74,7 @@ const ja: Translations = {
     exitFullScreen: '全画面を終える',
     trash: 'ゴミ箱に移す',
     trashTitle: 'この写真をゴミ箱に移しますか？',
+    trashFailed: '写真をゴミ箱に移せませんでした。',
     cancel: 'キャンセル',
     previous: '前の写真',
     next: '次の写真',

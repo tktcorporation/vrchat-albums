@@ -6,6 +6,7 @@ import { TrpcWrapper } from '@/trpcWrapper';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { useI18n } from '../i18n/store';
 import { setRootTheme } from '../utils/theme';
+import { rememberedPhoto } from './rememberPhoto';
 import { parseViewerSession, type ViewerSession } from './session';
 import { Viewer } from './Viewer';
 
@@ -31,6 +32,7 @@ const useViewerWindow = () => {
   const [current, setCurrent] = useState<{
     opened: number;
     session: ViewerSession;
+    resumeId: string | null;
   } | null>(null);
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const [isFullScreen, setIsFullScreen] = useState(false);
@@ -48,10 +50,14 @@ const useViewerWindow = () => {
       setCurrent((previous) => ({
         opened: (previous?.opened ?? 0) + 1,
         session,
+        // 画面を読み込み直すと、main は初めに開いた写真を渡し直す。見ていた写真へ戻す。
+        resumeId: previous ? null : rememberedPhoto(session.startId),
       }));
     });
-    window.Main?.viewerReady();
+    // StrictMode は効果を 2 度走らせる。2 度知らせると、見ていた写真へ戻した後に、初めに開いた写真で上書きされる。
+    const ready = setTimeout(() => window.Main?.viewerReady());
     return () => {
+      clearTimeout(ready);
       stopRemoved?.();
       stopFullScreen?.();
       stopSession?.();
@@ -85,6 +91,7 @@ export const ViewerApp = () => {
             photos={photos}
             visits={current.session.visits}
             startId={current.session.startId}
+            resumeId={current.resumeId}
             isFullScreen={isFullScreen}
             rotations={rotations}
             onRotationsChange={setRotations}

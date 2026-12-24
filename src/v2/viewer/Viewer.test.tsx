@@ -76,8 +76,9 @@ const session: ViewerSession = {
 };
 
 const open = (opened: ViewerSession = session) => {
-  render(<ViewerApp />);
+  const view = render(<ViewerApp />);
   act(() => main.session(JSON.stringify(opened)));
+  return view;
 };
 const sendFullScreen = (enabled: boolean) => main.fullScreen(enabled);
 const confirmTrash = () => {
@@ -101,6 +102,7 @@ const percent = () => screen.getByLabelText(/^等倍/).textContent;
 
 describe('写真のウィンドウ', () => {
   beforeEach(() => {
+    sessionStorage.clear();
     vi.useFakeTimers();
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(960);
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
@@ -277,6 +279,25 @@ describe('写真のウィンドウ', () => {
     });
     expect(shown()).toBe('1.png');
     expect(screen.getByText('1 / 2')).toBeTruthy();
+  });
+
+  it('読み込み直したら見ていた写真へ戻し、別の写真を開いたらその写真を見せる', () => {
+    const { unmount } = open();
+    press('ArrowRight');
+    unmount();
+    open();
+    expect(shown()).toBe('3.png');
+    act(() => main.session(JSON.stringify({ ...session, startId: '1' })));
+    expect(shown()).toBe('1.png');
+  });
+
+  it('送るボタンの上でもホイールで拡大し、続けて押しても拡大しない', () => {
+    open();
+    const next = screen.getByLabelText('次の写真');
+    fireEvent.doubleClick(next);
+    expect(percent()).toBe('50%');
+    fireEvent.wheel(next, { deltaY: -100 });
+    expect(percent()).toBe('64%');
   });
 
   it('最後の 1 枚を消したら、ウィンドウを閉じる', () => {

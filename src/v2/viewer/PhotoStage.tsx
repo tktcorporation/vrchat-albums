@@ -1,5 +1,6 @@
 import {
   type Dispatch,
+  type ReactNode,
   type SetStateAction,
   useEffect,
   useLayoutEffect,
@@ -87,6 +88,8 @@ interface PhotoStageProps {
   onViewChange: Dispatch<SetStateAction<View>>;
   /** 倍率の計算に要る寸法。測り終えるまでは null を知らせる */
   onFrameChange: (frame: Frame | null) => void;
+  /** 写真の上に重ねる操作。この上でもホイールで拡大できる */
+  children: ReactNode;
 }
 
 /** 写真を 1 枚見せる面。ホイールで拡大、つかんで移動、ダブルクリックで等倍と行き来する。 */
@@ -98,6 +101,7 @@ export const PhotoStage = ({
   view,
   onViewChange,
   onFrameChange,
+  children,
 }: PhotoStageProps) => {
   const { t } = useI18n();
   const stageRef = useRef<HTMLDivElement>(null);
@@ -254,6 +258,7 @@ export const PhotoStage = ({
           />
         )
       )}
+      {children}
     </div>
   );
 };

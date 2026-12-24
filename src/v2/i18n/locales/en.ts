@@ -74,6 +74,7 @@ const en: Translations = {
     exitFullScreen: 'Exit full screen',
     trash: 'Move to trash',
     trashTitle: 'Move this photo to the trash?',
+    trashFailed: "Couldn't move the photo to the trash.",
     cancel: 'Cancel',
     previous: 'Previous photo',
     next: 'Next photo',
