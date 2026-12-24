@@ -552,6 +552,22 @@ describe('書き出しと、書き出したものの取り込み', () => {
     expect(readRecords()).toEqual(expected);
   });
 
+  it('月のファイルをどの順に選んで取り込んでも、失敗した参加に、別の月にある名前を付けない', async () => {
+    const [failedJoin] = logLine.worldJoin('2025.03.31 10:00:00', 9);
+    const [idLine] = logLine.worldJoin('2025.04.30 23:59:57', 1);
+    const [, nameLine] = logLine.worldJoin('2025.05.01 00:00:03', 1);
+    await record([failedJoin, idLine, nameLine]);
+    const expected = readRecords();
+    expect(expected.worlds).toHaveLength(1);
+
+    const { exportedFiles } = await exportLogs();
+    env.reset();
+    const [march, april, may] = exportedFiles.toSorted();
+    await caller.importLogStoreFiles({ filePaths: [march, may, april] });
+
+    expect(readRecords()).toEqual(expected);
+  });
+
   it('月をまたぐ参加の 2 行の間に、もう 1 つの VRChat の行がいくつ入っていても、失敗した参加に名前を付けない', async () => {
     const [idLine] = logLine.worldJoin('2025.04.30 23:59:57', 1);
     const [, nameLine] = logLine.worldJoin('2025.05.01 00:00:03', 1);

@@ -309,8 +309,10 @@ export class ImportService {
       throw new ImportNoFilesFound({ paths: pathsWithoutLogs });
     }
 
-    // 重複除去
-    const uniqueFiles = [...new Set(allFiles)];
+    // ワールド参加の 2 行は月をまたぐことがあるので、どの順に選んでも、古い月から続けて読む
+    const uniqueFiles = [...new Set(allFiles)].toSorted((a, b) =>
+      path.parse(a).name.localeCompare(path.parse(b).name),
+    );
     logger.info(
       `Collected ${uniqueFiles.length} unique logStore files from ${paths.length} paths`,
     );
