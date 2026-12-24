@@ -470,6 +470,17 @@ describe('書き出しと、書き出したものの取り込み', () => {
     expect(readExported(exportedFiles)).toEqual([...unread, ...lost]);
   });
 
+  it('まだ DB に読み込んでいない参加の名前の行を、名前の行を失った直前の参加のものにしない', async () => {
+    const lost = logLine.worldJoin('2025.05.10 10:00:00', 1, 'Home');
+    const unread = logLine.worldJoin('2025.05.10 10:01:00', 2, 'Home');
+    await record(lost);
+    overwriteMonth('2025-05', [lost[0], ...unread]);
+
+    const { exportedFiles } = await exportLogs();
+
+    expect(readExported(exportedFiles)).toEqual([...lost, ...unread]);
+  });
+
   it('最後の失敗した参加に、それより前の、ID の行を失った参加の名前を付けない', async () => {
     const world = logLine.worldJoin('2025.05.10 10:04:55', 1);
     const [failedJoin] = logLine.worldJoin('2025.05.10 10:05:00', 9);

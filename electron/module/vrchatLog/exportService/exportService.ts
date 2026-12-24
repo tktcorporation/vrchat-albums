@@ -101,10 +101,12 @@ const timeOf = (line: string): number => {
 };
 
 /**
- * 離れた所にある名前の行を、参加と組とみなす時間の差の上限。名前の行は、ふつう ID の行のすぐ後に出る。
- * 上限が無いと、DB に無い参加や、PC の時刻帯を変えて日時がずれた参加の名前の行を、古い参加のものにしてしまう
+ * 離れた所にある名前の行を、参加と組とみなす時間の差の上限。
+ *
+ * 名前の行は、ID の行と同じ秒か、すぐ後に出る。1 つの VRChat が次の参加を始めるまでには読み込みの時間がかかるので、
+ * これより離れた名前の行は、別の参加のものである。
  */
-const NAME_LINE_DELAY_LIMIT_MS = 5 * 60 * 1000;
+const NAME_LINE_DELAY_LIMIT_MS = 10 * 1000;
 
 const isNameDelay = (delay: number): boolean =>
   delay >= 0 && delay <= NAME_LINE_DELAY_LIMIT_MS;
@@ -144,44 +146,17 @@ interface StoredLine {
 }
 
 /**
- * DB の最後の出来事より後にある参加の、名前の行の位置を返す。
- *
- * DB に無くても、失敗した参加とは限らず、まだ読み込んでいないだけのことがある。その名前の行は、ほかの参加に渡さない。
- */
-const findUnreadNameIndexes = (
-  lines: readonly string[],
-  lastRecordedAt: number,
-): ReadonlySet<number> => {
-  const nameIndexes = new Set<number>();
-  for (const [idIndex, line] of lines.entries()) {
-    const nameIndex =
-      isWorldIdLine(line) && timeOf(line) > lastRecordedAt
-        ? findWorldNameIndex(lines, idIndex)
-        : null;
-    if (
-      nameIndex !== null &&
-      isNameDelay(timeOf(lines[nameIndex]) - timeOf(line))
-    ) {
-      nameIndexes.add(nameIndex);
-    }
-  }
-  return nameIndexes;
-};
-
-/**
  * DB にあるワールド参加ごとに、その名前の行がどれかを決める。
  *
  * 2 つ同時に動いた VRChat の行が混ざったり、行の一部を失ったりしていると、近くにある名前の行が自分のものとは限らない。
  * 確かなものから順に、1 つの行を 1 つの参加にだけ割り当てる。
  *
  * @param worldJoins DB にあるワールド参加。ID の行が保存済みなら、その位置を持つ
- * @param lastRecordedAt DB にある最後の出来事の日時
  * @returns 名前の行の位置から、参加を引く
  */
 const assignNameLines = (
   lines: readonly string[],
   worldJoins: readonly WorldJoin[],
-  lastRecordedAt: number,
 ): Map<number, WorldJoin> => {
   const owners = new Map<number, WorldJoin>();
   const stored = worldJoins.filter(({ idIndex }) => idIndex !== null);
@@ -220,13 +195,11 @@ const assignNameLines = (
     worldJoins.filter(({ idIndex }) => idIndex === null),
     ({ name }) => name,
   );
-  const unreadNameIndexes = findUnreadNameIndexes(lines, lastRecordedAt);
   const nameLines = [...lines.entries()].flatMap(([index, line]) => {
     const name = extractWorldName(line);
     return name !== null &&
       lostByName.has(name) &&
       !owners.has(index) &&
-      !unreadNameIndexes.has(index) &&
       !Number.isNaN(timeOf(line))
       ? [{ index, name, at: timeOf(line) }]
       : [];
@@ -324,11 +297,7 @@ const mergeLines = (
           ];
     },
   );
-  const lastRecordedAt = records.reduce(
-    (last, [line]) => Math.max(last, timeOf(line)),
-    Number.NEGATIVE_INFINITY,
-  );
-  const owners = assignNameLines(lines, worldJoins, lastRecordedAt);
+  const owners = assignNameLines(lines, worldJoins);
   const joinsByIdIndex = new Map(
     worldJoins.map((join) => [join.idIndex, join]),
   );
