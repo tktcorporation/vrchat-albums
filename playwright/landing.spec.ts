@@ -241,6 +241,12 @@ test('LP の画面写真', async () => {
       await app.close();
     }
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    // アプリを閉じた直後は、まだファイルが使われていることがある
+    fs.rmSync(root, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 200,
+    });
   }
 });

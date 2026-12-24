@@ -30,11 +30,14 @@ interface Release {
 /** 見ている端末。スマホや VR ゴーグルなど、アプリを入れられない端末は null。 */
 const detectPlatform = (): Platform | null => {
   const agent = navigator.userAgent;
-  // iPad は Mac と名乗るので、指で触れるかどうかで見分ける
-  const isTouchMac = agent.includes('Mac') && navigator.maxTouchPoints > 1;
+  // iPad は Mac、「PC 版サイト」を開いた Android は Linux と名乗る
+  const isTouchOnly =
+    navigator.maxTouchPoints > 1 && !matchMedia('(any-pointer: fine)').matches;
+  const isIpad = agent.includes('Mac') && navigator.maxTouchPoints > 1;
   if (
     /Android|iPhone|iPad|Mobile|Quest|OculusBrowser|CrOS/.test(agent) ||
-    isTouchMac
+    isIpad ||
+    (agent.includes('Linux') && isTouchOnly)
   ) {
     return null;
   }
@@ -56,9 +59,11 @@ const primary = query('[data-primary-download]');
 const note = query('[data-primary-note]');
 const toast = query('[data-toast]');
 
+let hideToast: ReturnType<typeof setTimeout>;
 const showToast = (message: string) => {
+  clearTimeout(hideToast);
   toast.textContent = message;
-  setTimeout(() => {
+  hideToast = setTimeout(() => {
     toast.textContent = '';
   }, 4000);
 };
@@ -73,7 +78,10 @@ const sendToComputer = () => {
   }
   (navigator as Navigator).clipboard.writeText(url).then(
     () => showToast('アドレスをコピーしました'),
-    () => showToast(url),
+    // 自分で写せるよう、アドレスを消さずに見せておく
+    () => {
+      toast.textContent = url;
+    },
   );
 };
 

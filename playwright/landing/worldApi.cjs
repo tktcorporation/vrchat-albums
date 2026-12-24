@@ -3,8 +3,9 @@
  * 見本のワールドは架空なので、本物の API には問い合わせない。
  *
  * main に `--require` で渡すと、main が起動する処理本体にも NODE_OPTIONS で伝わる。
+ * NODE_OPTIONS は空白で区切られるので、置き場所のパスは引用符で囲む。
  */
-process.env.NODE_OPTIONS = `--require ${__filename}`;
+process.env.NODE_OPTIONS = `--require ${JSON.stringify(__filename)}`;
 
 const worlds = JSON.parse(process.env.LANDING_WORLDS ?? '{}');
 const API = 'https://api.vrchat.cloud/api/1/worlds/';

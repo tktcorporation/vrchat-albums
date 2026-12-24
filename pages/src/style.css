@@ -322,9 +322,9 @@ h2 {
   font-size: 0.875rem;
 }
 
-/* display で消すと、文字が入ったことを読み上げられない */
+/* 隠すと文字が入っても読み上げられないので、空のときは大きさだけを無くす */
 .toast:empty {
-  visibility: hidden;
+  padding: 0;
 }
 
 @media (max-width: 860px) {
