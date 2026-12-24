@@ -1,0 +1,2 @@
+[failed] http://localhost:3000/assets/index-Co0nbJwE.js
+[failed] http://localhost:3000/assets/index-CsiWiqSb.css

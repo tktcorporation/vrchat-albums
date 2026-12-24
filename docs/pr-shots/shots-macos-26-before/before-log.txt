@@ -1,0 +1,3 @@
+before {"max":true,"bounds":{"x":0,"y":31,"width":1024,"height":677}}
+before {"max":false,"bounds":{"x":50,"y":61,"width":900,"height":617}}
+before saved {"x":0,"y":31,"width":1024,"height":677}
