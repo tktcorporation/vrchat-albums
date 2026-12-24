@@ -36,7 +36,7 @@ const mainBridge = {
   Close: () => {
     ipcRenderer.send('close');
   },
-  /** 選んだテーマ（system / light / dark）を、OS が描くウィンドウの縁にも使う */
+  /** 選んだテーマ（system / light / dark）を、OS が描くウィンドウの縁と、ぼかす素材にも使う */
   setTheme: (theme: string) => {
     ipcRenderer.send('theme', theme);
   },

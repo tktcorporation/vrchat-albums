@@ -131,7 +131,8 @@ export const registerThemeSource = (): void => {
     }
     theme = parsed.data;
     // macOS は、暗い外観のアプリのウィンドウにだけ明るい縁を描く。外観はアプリ全体で 1 つなので、
-    // 明るいテーマでも 'light' にはせず、いつも暗い写真のウィンドウから縁を奪わないようにする
+    // 明るいテーマでも 'light' にはせず、いつも暗い写真のウィンドウから縁を奪わないようにする。
+    // ぼかす素材の明るさも外観で決まるので、暗いテーマでは必ず 'dark' にする
     nativeTheme.themeSource = theme === 'dark' ? 'dark' : 'system';
     repaint();
   });

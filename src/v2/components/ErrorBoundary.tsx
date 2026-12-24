@@ -41,7 +41,7 @@ const ErrorFallback: React.FC<{
   };
 
   return (
-    <div className="flex h-screen">
+    <div className="flex h-screen bg-background">
       <CenteredMessage
         icon={<CircleAlert aria-hidden />}
         tone="alert"

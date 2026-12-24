@@ -130,7 +130,7 @@
     --surface-raised: 240 4% 27%;
     --edge: 0 0% 100% / 9%;
     --rim: 0 0% 100% / 34%;
-    --side-rim: 0 0% 100% / 18%;
+    --side-rim: 0 0% 100% / 26%;
     --sheen: 0 0% 100% / 7%;
     --scrim: 240 6% 3% / 62%;
     --primary: 32 95% 56%;
@@ -262,11 +262,8 @@
   scroll-padding-top: calc(
     var(--album-toolbar-height) + var(--gallery-top-gap)
   );
-  /* 操作バーは地をそのまま見せるので、下に入る写真のほうを薄くして文字と重ねない。 */
-  mask-image: linear-gradient(
-    transparent calc(var(--album-toolbar-height) - 10px),
-    black calc(var(--album-toolbar-height) + var(--gallery-top-gap))
-  );
+  /* 操作バーは地をそのまま見せるので、写真はバーの下端で切る。ぼかしや mask で消すと、スクロールの描画が重くなる。 */
+  clip-path: inset(var(--album-toolbar-height) 0 0);
 }
 
 .album-toolbar {
@@ -320,11 +317,15 @@
         hsl(var(--rim)) 45%,
         transparent calc(100% - 12px)
       )
-      top / 100% 1px no-repeat,
+      top / 100% var(--rim-line, 1px) no-repeat,
     linear-gradient(hsl(var(--sheen)), transparent);
 }
+/* macOS の一覧も、全画面では縁の光を消す（下の body::after と同じ） */
+html[data-glass] {
+  --rim-line: min(1px, env(titlebar-area-width, 0px));
+}
 /*
- * macOS の窓の左右と下の光。OS が描く縁は黒い背景の上で 2:1 に届かないので、内側に線を足して 3:1 を満たす。
+ * macOS の窓の左右と下の光。OS が描く縁だけでは黒い背景の上で 2:1 に届かないので、線を重ねて 3:1 を満たす。
  * 太さの env() は、信号ボタンが窓の中にある間だけ値を持つ。ほかの OS と全画面では線が消える。
  */
 body::after {

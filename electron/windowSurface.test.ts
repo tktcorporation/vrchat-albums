@@ -38,6 +38,9 @@ const cssNumbers = (
   pattern: string,
   [selector, ...fallback]: string[],
 ): number[] => {
+  if (!selector) {
+    throw new Error(`--${name} が src/index.css に見つからない`);
+  }
   const start = css.indexOf(`\n  ${selector} {`);
   const found = new RegExp(`--${name}: ${pattern};`).exec(
     css.slice(start, css.indexOf('\n  }', start)),
@@ -161,19 +164,23 @@ describe('macOS のガラスの地', () => {
     expect(contrast(color('success'), ground)).toBeGreaterThanOrEqual(3);
   });
 
-  it('黒い背景でも、暗い窓の左右と下の縁が 3:1 を満たす', () => {
-    const [, , line, alpha] = cssNumbers(
-      'side-rim',
-      String.raw`(\d+) (\d+)% (\d+)% / (\d+)%`,
-      ['.dark'],
-    );
-    expect(line).toBe(100);
-    // OS は、窓のいちばん外の 1px に白を約 2 割重ねる（macOS 26 の画面で測った）
-    const inner = over('#ffffff', alpha / 100, cssColor('stage', ['.dark']));
-    expect(
-      contrast(over('#ffffff', 0.2, inner), '#000000'),
-    ).toBeGreaterThanOrEqual(3);
-  });
+  // OS は、窓のいちばん外の 1px に白を重ねる。濃さは macOS 26 の画面で測った。
+  // 写真のウィンドウはいつも暗いので、OS が明るい外観でも暗い面のまま縁を見せる
+  it.each([
+    { name: '一覧、暗い外観', surface: 'background', edge: 0.2 },
+    { name: '写真、明るい外観', surface: 'stage', edge: 0.1 },
+  ])(
+    '黒い背景でも、暗い窓の左右と下の縁が 3:1 を満たす（$name）',
+    ({ surface, edge }) => {
+      const [alpha] = cssNumbers('side-rim', String.raw`0 0% 100% / (\d+)%`, [
+        '.dark',
+      ]);
+      const line = over('#ffffff', alpha / 100, cssColor(surface, ['.dark']));
+      expect(
+        contrast(over('#ffffff', edge, line), '#000000'),
+      ).toBeGreaterThanOrEqual(3);
+    },
+  );
 
   it('角の丸みは、利用者の指定を上書きしない既定値として渡す', () => {
     roundWindowCorners();
