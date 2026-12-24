@@ -25,6 +25,27 @@ const LOCK_RETRY = {
   times: 6,
 };
 
+const attempt = <A>(
+  filePath: string,
+  task: () => Promise<A>,
+): Effect.Effect<A, FileReplaceFailed> =>
+  Effect.tryPromise({
+    try: task,
+    catch: (cause) =>
+      new FileReplaceFailed({
+        path: filePath,
+        message: toError(cause).message,
+        cause,
+      }),
+  });
+
+/** 名前を付け替える。ファイルもフォルダも扱え、一時的に開かれているときは待って試し直す */
+export const renameWithRetry = (
+  from: string,
+  to: string,
+): Effect.Effect<void, FileReplaceFailed> =>
+  attempt(to, () => fs.rename(from, to)).pipe(Effect.retry(LOCK_RETRY));
+
 const writeAndSync = async (filePath: string, data: Buffer): Promise<void> => {
   const handle = await fs.open(filePath, 'w');
   await handle
@@ -47,21 +68,10 @@ export const replaceFile = (
   content: string,
 ): Effect.Effect<void, FileReplaceFailed> => {
   const tempPath = `${filePath}.tmp`;
-  const attempt = <A>(task: () => Promise<A>) =>
-    Effect.tryPromise({
-      try: task,
-      catch: (cause) =>
-        new FileReplaceFailed({
-          path: filePath,
-          message: toError(cause).message,
-          cause,
-        }),
-    });
-
   return Effect.gen(function* () {
     const data = Buffer.from(content);
-    yield* attempt(() => writeAndSync(tempPath, data));
-    const written = yield* attempt(() => fs.readFile(tempPath));
+    yield* attempt(filePath, () => writeAndSync(tempPath, data));
+    const written = yield* attempt(filePath, () => fs.readFile(tempPath));
     if (!written.equals(data)) {
       return yield* new FileReplaceFailed({
         path: filePath,
@@ -69,9 +79,7 @@ export const replaceFile = (
         cause: null,
       });
     }
-    yield* attempt(() => fs.rename(tempPath, filePath)).pipe(
-      Effect.retry(LOCK_RETRY),
-    );
+    yield* renameWithRetry(tempPath, filePath);
   }).pipe(
     Effect.tapError(() =>
       Effect.promise(() => fs.rm(tempPath, { force: true }).catch(() => {})),

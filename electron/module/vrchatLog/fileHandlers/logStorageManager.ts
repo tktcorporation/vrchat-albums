@@ -30,6 +30,9 @@ export const getLogStoreDir = (): string => {
   return path.join(getHost().info.paths.userData, 'logStore');
 };
 
+/** 月に分ける前の版が、すべての行を書いていたファイル */
+const LEGACY_FILE_NAME = 'logStore.txt';
+
 /** その月の行を足すファイルのパス */
 const monthLogStoreFilePath = (yearMonth: string): string =>
   path.join(getLogStoreDir(), yearMonth, `logStore-${yearMonth}.txt`);
@@ -40,7 +43,7 @@ const monthLogStoreFilePath = (yearMonth: string): string =>
  */
 export const getLegacyLogStoreFilePath =
   async (): Promise<VRChatLogStoreFilePath | null> => {
-    const legacyPath = path.join(getLogStoreDir(), 'logStore.txt');
+    const legacyPath = path.join(getLogStoreDir(), LEGACY_FILE_NAME);
     if (!nodeFs.existsSync(legacyPath)) {
       return null;
     }
@@ -125,7 +128,7 @@ export type DedupCache = Map<string, Set<string>>;
 export const createDedupCache = (): DedupCache => new Map();
 
 /** 行の先頭の日付から月を取り出す。日付の無い行は、書き込む時点の月に入れる */
-const yearMonthOf = (logLine: string): string => {
+export const yearMonthOf = (logLine: string): string => {
   const dateMatch = /^(\d{4})\.(\d{2})\.\d{2}/.exec(logLine);
   return dateMatch
     ? `${dateMatch[1]}-${dateMatch[2]}`
@@ -166,8 +169,10 @@ const readStoredLinesLeniently = async (
 /** ログ行を月（`YYYY-MM`）ごとに分けたもの */
 export type LogLinesByMonth = ReadonlyMap<string, readonly VRChatLogLine[]>;
 
-const groupByMonth = (logLines: readonly VRChatLogLine[]): LogLinesByMonth => {
-  const linesByMonth = new Map<string, VRChatLogLine[]>();
+const groupByMonth = <Line extends string>(
+  logLines: readonly Line[],
+): ReadonlyMap<string, readonly Line[]> => {
+  const linesByMonth = new Map<string, Line[]>();
   for (const logLine of logLines) {
     const yearMonth = yearMonthOf(logLine);
     const monthLines = linesByMonth.get(yearMonth) ?? [];
@@ -250,6 +255,66 @@ const accessLogStore = <A>(
       new LogStoreAccessFailed({ message: toError(cause).message, cause }),
   });
 
+const readLines = (filePath: string) =>
+  accessLogStore(() => nodeFs.promises.readFile(filePath, 'utf8')).pipe(
+    Effect.map(splitLines),
+  );
+
+/** 1 か月分の保存済みの行を、保存した順に返す。読めないファイルが 1 つでもあれば失敗する */
+const readStoredLines = (
+  yearMonth: string,
+): Effect.Effect<string[], LogStoreAccessFailed> =>
+  Effect.gen(function* () {
+    const storedLines: string[] = [];
+    for (const filePath of yield* accessLogStore(() =>
+      listMonthLogStoreFiles(yearMonth),
+    )) {
+      pushAll(storedLines, yield* readLines(filePath));
+    }
+    return storedLines;
+  });
+
+/**
+ * 保存済みの行を、月ごとにすべて返す。月に分ける前の版が書いた `logStore.txt` の行も、それぞれの月に入れる。
+ *
+ * 書き出しに使う。一部が欠けたまま「書き出せた」と伝えないよう、読めないファイルが 1 つでもあれば失敗する。
+ */
+export const readAllStoredLines = (): Effect.Effect<
+  ReadonlyMap<string, readonly string[]>,
+  LogStoreAccessFailed
+> =>
+  Effect.gen(function* () {
+    const names = yield* accessLogStore(() =>
+      nodeFs.promises.readdir(getLogStoreDir()).catch((error: unknown) =>
+        match(error)
+          .with({ code: 'ENOENT' }, (): string[] => [])
+          .otherwise(() => {
+            throw error;
+          }),
+      ),
+    );
+    const linesByMonth = new Map<string, string[]>();
+    if (names.includes(LEGACY_FILE_NAME)) {
+      const legacyPath = path.join(getLogStoreDir(), LEGACY_FILE_NAME);
+      for (const [yearMonth, lines] of groupByMonth(
+        yield* readLines(legacyPath),
+      )) {
+        linesByMonth.set(yearMonth, [...lines]);
+      }
+    }
+    for (const yearMonth of names.filter((name) =>
+      /^\d{4}-\d{2}$/.test(name),
+    )) {
+      linesByMonth.set(yearMonth, [
+        ...new Set([
+          ...(linesByMonth.get(yearMonth) ?? []),
+          ...(yield* readStoredLines(yearMonth)),
+        ]),
+      ]);
+    }
+    return linesByMonth;
+  });
+
 /**
  * 渡した行のうち、まだ保存していない行を月ごとに返す。
  *
@@ -262,17 +327,7 @@ export const findUnstoredLines = (
   Effect.gen(function* () {
     const unstored = new Map<string, readonly VRChatLogLine[]>();
     for (const [yearMonth, lines] of groupByMonth(logLines)) {
-      const storedLines = new Set<string>();
-      for (const filePath of yield* accessLogStore(() =>
-        listMonthLogStoreFiles(yearMonth),
-      )) {
-        const content = yield* accessLogStore(() =>
-          nodeFs.promises.readFile(filePath, 'utf8'),
-        );
-        for (const line of splitLines(content)) {
-          storedLines.add(line);
-        }
-      }
+      const storedLines = new Set(yield* readStoredLines(yearMonth));
       const newLines = excludeStored(lines, storedLines);
       if (newLines.length > 0) {
         unstored.set(yearMonth, newLines);

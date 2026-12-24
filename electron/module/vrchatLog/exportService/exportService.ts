@@ -5,22 +5,25 @@ import * as datefns from 'date-fns';
 import { Effect } from 'effect';
 import { match } from 'ts-pattern';
 
+import { toError } from '../../../lib/errorMapping';
 import { getHost } from '../../../lib/host';
+import { pathExistsAsync } from '../../../lib/pathExists';
+import { renameWithRetry, replaceFile } from '../../../lib/replaceFile';
+import { type LogPeriod, listLogRecords } from '../../logInfo/logRecords';
+import { withLogSyncLock } from '../../logSync/service';
 import {
-  exportLogsToLogStore,
-  formatLogStoreContent,
-  type LogRecord,
+  logRecordsToLines,
+  type RecordLines,
 } from '../converters/dbToLogStore';
 import {
-  ExportDbQueryFailed,
-  ExportDirCreateFailed,
+  readAllStoredLines,
+  yearMonthOf,
+} from '../fileHandlers/logStorageManager';
+import {
   ExportFileWriteFailed,
+  ExportLogReadFailed,
   type ExportServiceError,
 } from './errors';
-
-/**
- * DBからlogStore形式でエクスポートするサービス
- */
 
 /**
  * ExportServiceErrorからユーザー向けメッセージを取得
@@ -28,16 +31,12 @@ import {
 export const getExportErrorMessage = (error: ExportServiceError): string =>
   match(error)
     .with(
-      { _tag: 'ExportDirCreateFailed' },
-      (e) => `ディレクトリ作成に失敗しました: ${e.path} (${e.message})`,
+      { _tag: 'ExportLogReadFailed' },
+      (e) => `保存済みのログを読めませんでした: ${e.message}`,
     )
     .with(
       { _tag: 'ExportFileWriteFailed' },
       (e) => `ファイル書き込みに失敗しました: ${e.path} (${e.message})`,
-    )
-    .with(
-      { _tag: 'ExportDbQueryFailed' },
-      (e) => `データベースクエリに失敗しました: ${e.message}`,
     )
     .exhaustive();
 
@@ -50,202 +49,193 @@ export interface ExportLogStoreOptions {
 export interface ExportResult {
   exportedFiles: string[];
   totalLogLines: number;
-  exportStartTime: Date;
-  exportEndTime: Date;
 }
 
-export type DBLogProvider = (
-  startDate?: Date,
-  endDate?: Date,
-) => Promise<LogRecord[]>;
+const LOG_DATE_TIME = 'yyyy.MM.dd HH:mm:ss';
 
 /**
- * デフォルトのlogStoreディレクトリパスを取得
+ * 期間に入る行だけを、順番を変えずに返す。
+ *
+ * ワールド参加は「ID の行」と「名前の行」の 2 行で 1 つの出来事なので、間で期間が切れるときは ID の行に合わせる。
+ * 日時の無い行は、期間に入るかを決められないので残す。
  */
-const getDefaultLogStorePath = (): string =>
-  path.join(getHost().info.paths.downloads, 'logStore');
+const selectWithin = (
+  lines: readonly string[],
+  { from, to }: LogPeriod,
+): readonly string[] => {
+  // 行の日時は桁がそろっているので、文字の順がそのまま日時の順になる
+  const first = from ? datefns.format(from, LOG_DATE_TIME) : '';
+  const last = to ? datefns.format(to, LOG_DATE_TIME) : '9999';
+  const isWithin = (line: string) => {
+    const at = line.slice(0, LOG_DATE_TIME.length);
+    return !/^\d{4}\.\d{2}\.\d{2} /.test(at) || (at >= first && at <= last);
+  };
 
-/**
- * エクスポート実行日時からフォルダ名を生成
- * @param exportDateTime エクスポート実行日時
- * @returns フォルダ名（例: vrchat-albums-export_2023-11-15_10-20-30）
- */
-const generateExportFolderName = (exportDateTime: Date): string => {
-  const formattedDateTime = datefns.format(
-    exportDateTime,
-    'yyyy-MM-dd_HH-mm-ss',
-  );
-  return `vrchat-albums-export_${formattedDateTime}`;
+  let isWorldWithin: boolean | null = null;
+  return lines.filter((line) => {
+    if (line.includes('[Behaviour] Joining or Creating Room: ')) {
+      return isWorldWithin ?? isWithin(line);
+    }
+    if (line.includes('[Behaviour] Joining wrld_')) {
+      isWorldWithin = isWithin(line);
+      return isWorldWithin;
+    }
+    return isWithin(line);
+  });
 };
 
-/**
- * 日付からlogStore形式のファイルパスを生成
- * @param date 対象日付
- * @param basePath ベースパス（省略時はデフォルト）
- * @param exportDateTime エクスポート実行日時（省略時は現在時刻）
- * @returns logStore形式のファイルパス
- */
-export const getLogStoreExportPath = (
-  date: Date,
-  basePath?: string,
-  exportDateTime?: Date,
-): string => {
-  const base = basePath ?? getDefaultLogStorePath();
-  const yearMonth = datefns.format(date, 'yyyy-MM');
-  const fileName = `logStore-${yearMonth}.txt`;
+/** 同じ出来事の行なら同じになる値。ログの種別の欄と、古い版の DB に無いことがあるプレイヤー ID は除く */
+const identifyEvent = (line: string): string =>
+  line
+    .replace(/^(.{19}).*?\[Behaviour\] /, '$1 ')
+    .replace(/ \(usr_[^)]+\)$/, '');
 
-  // エクスポート実行日時のサブフォルダ名を生成
-  const exportTime = exportDateTime ?? new Date();
-  const exportFolder = generateExportFolderName(exportTime);
-
-  return path.join(base, exportFolder, yearMonth, fileName);
+/** 保存済みの行に、DB にだけ残っている出来事の行を足す */
+const mergeLines = (
+  storedLines: readonly string[],
+  records: readonly RecordLines[],
+): readonly string[] => {
+  const storedEvents = new Set(storedLines.map(identifyEvent));
+  return [
+    ...storedLines,
+    ...records
+      .filter(([line]) => !storedEvents.has(identifyEvent(line)))
+      .flat(),
+  ];
 };
 
-/**
- * ログレコードを月別にグループ化
- * @param logRecords ログレコード配列
- * @returns 月別にグループ化されたログレコード
- */
-const groupLogRecordsByMonth = (
-  logRecords: LogRecord[],
-): Map<string, LogRecord[]> => {
-  const groupedRecords = new Map<string, LogRecord[]>();
-
-  for (const logRecord of logRecords) {
-    const recordDate = match(logRecord)
-      .with(
-        { type: 'worldJoin' },
-        (record) => (record.record as { joinDateTime: Date }).joinDateTime,
-      )
-      .with(
-        { type: 'playerJoin' },
-        (record) => (record.record as { joinDateTime: Date }).joinDateTime,
-      )
-      .with(
-        { type: 'playerLeave' },
-        (record) => (record.record as { leaveDateTime: Date }).leaveDateTime,
-      )
-      // TODO: アプリイベントの処理は今後実装
-      // .with(
-      //   { type: 'appEvent' },
-      //   (record) => (record.record as { eventDateTime: Date }).eventDateTime,
-      // )
-      .exhaustive();
-
-    const yearMonth = datefns.format(recordDate, 'yyyy-MM');
-
-    if (!groupedRecords.has(yearMonth)) {
-      groupedRecords.set(yearMonth, []);
+/** 書き出す行を月ごとに集める */
+const collectLines = (
+  period: LogPeriod,
+): Effect.Effect<ReadonlyMap<string, readonly string[]>, ExportLogReadFailed> =>
+  Effect.gen(function* () {
+    const storedByMonth = yield* readAllStoredLines();
+    const recordsByMonth = new Map<string, RecordLines[]>();
+    for (const record of logRecordsToLines(
+      yield* Effect.try({
+        try: () => listLogRecords(period),
+        catch: toError,
+      }),
+    )) {
+      const yearMonth = yearMonthOf(record[0]);
+      const monthRecords = recordsByMonth.get(yearMonth) ?? [];
+      monthRecords.push(record);
+      recordsByMonth.set(yearMonth, monthRecords);
     }
 
-    groupedRecords.get(yearMonth)?.push(logRecord);
-  }
+    const months = new Set([...storedByMonth.keys(), ...recordsByMonth.keys()]);
+    return new Map(
+      [...months]
+        .toSorted()
+        .map((yearMonth): [string, readonly string[]] => [
+          yearMonth,
+          mergeLines(
+            selectWithin(storedByMonth.get(yearMonth) ?? [], period),
+            recordsByMonth.get(yearMonth) ?? [],
+          ),
+        ])
+        .filter(([, lines]) => lines.length > 0),
+    );
+  }).pipe(
+    Effect.mapError(
+      (error) => new ExportLogReadFailed({ message: error.message }),
+    ),
+  );
 
-  return groupedRecords;
-};
-
-/**
- * ディレクトリを作成（再帰的）
- * @param dirPath 作成するディレクトリパス
- */
-const ensureDirectoryExists = (
-  dirPath: string,
-): Effect.Effect<void, ExportServiceError> =>
-  Effect.tryPromise({
-    try: () => fs.mkdir(dirPath, { recursive: true }).then(() => {}),
-    catch: (e) =>
-      new ExportDirCreateFailed({
-        path: dirPath,
-        message: e instanceof Error ? e.message : String(e),
-      }),
-  });
-
-/**
- * ファイル書き込み（Effect版）
- */
-const writeFileSafe = (
-  filePath: string,
-  content: string,
-): Effect.Effect<void, ExportServiceError> =>
-  Effect.tryPromise({
-    try: () => fs.writeFile(filePath, content, 'utf8'),
-    catch: (e) =>
-      new ExportFileWriteFailed({
-        path: filePath,
-        message: e instanceof Error ? e.message : String(e),
-      }),
-  });
-
-/**
- * DBからlogStore形式でデータをエクスポート
- * @param options エクスポートオプション
- * @param getDBLogs DB取得関数
- * @returns エクスポート結果
- */
-export const exportLogStoreFromDB = (
-  options: ExportLogStoreOptions,
-  getDBLogs: DBLogProvider,
-): Effect.Effect<ExportResult, ExportServiceError> =>
-  Effect.gen(function* () {
-    const exportStartTime = new Date();
-
-    // DBからログデータを取得（期間指定がない場合は全データ取得）
-    const logRecords = yield* Effect.tryPromise({
-      try: () => getDBLogs(options.startDate, options.endDate),
-      catch: (e) =>
-        new ExportDbQueryFailed({
-          message: e instanceof Error ? e.message : String(e),
-        }),
+const writeFailed =
+  (filePath: string) =>
+  (error: unknown): ExportFileWriteFailed =>
+    new ExportFileWriteFailed({
+      path: filePath,
+      message: toError(error).message,
     });
 
-    if (logRecords.length === 0) {
-      return {
-        exportedFiles: [],
-        totalLogLines: 0,
-        exportStartTime,
-        exportEndTime: new Date(),
-      };
+/** まだ無い書き出し先のフォルダを決める。同じ秒に続けて書き出しても、前の書き出しに混ざらない */
+const findUnusedExportDir = (
+  baseDir: string,
+): Effect.Effect<string, ExportFileWriteFailed> =>
+  Effect.gen(function* () {
+    const name = `vrchat-albums-export_${datefns.format(new Date(), 'yyyy-MM-dd_HH-mm-ss')}`;
+    let exportDir = path.join(baseDir, name);
+    for (
+      let n = 2;
+      yield* pathExistsAsync(exportDir).pipe(
+        Effect.mapError(writeFailed(exportDir)),
+      );
+      n++
+    ) {
+      exportDir = path.join(baseDir, `${name}_${n}`);
     }
-
-    // 月別にグループ化
-    const groupedRecords = groupLogRecordsByMonth(logRecords);
-
-    const exportedFiles: string[] = [];
-    let totalLogLines = 0;
-
-    // 月別にファイルを作成
-    for (const [yearMonth, monthRecords] of groupedRecords) {
-      // logStore形式に変換
-      const logLines = exportLogsToLogStore(monthRecords);
-      totalLogLines += logLines.length;
-
-      if (logLines.length > 0) {
-        // ファイルパスを生成
-        const sampleDate = datefns.parse(yearMonth, 'yyyy-MM', new Date());
-        const filePath = getLogStoreExportPath(
-          sampleDate,
-          options.outputBasePath,
-          exportStartTime,
-        );
-
-        // ディレクトリを作成
-        const dirPath = path.dirname(filePath);
-        yield* ensureDirectoryExists(dirPath);
-
-        // ファイルに書き込み
-        const content = formatLogStoreContent(logLines);
-        yield* writeFileSafe(filePath, content);
-
-        exportedFiles.push(filePath);
-      }
-    }
-
-    const exportEndTime = new Date();
-
-    return {
-      exportedFiles,
-      totalLogLines,
-      exportStartTime,
-      exportEndTime,
-    };
+    return exportDir;
   });
+
+/** 月ごとのファイルを `dir` に書く。書いた場所を、`dir` からの相対パスで返す */
+const writeMonths = (
+  dir: string,
+  linesByMonth: ReadonlyMap<string, readonly string[]>,
+): Effect.Effect<string[], ExportFileWriteFailed> =>
+  Effect.forEach(linesByMonth, ([yearMonth, lines]) =>
+    Effect.gen(function* () {
+      const relativePath = path.join(yearMonth, `logStore-${yearMonth}.txt`);
+      const filePath = path.join(dir, relativePath);
+      yield* Effect.tryPromise({
+        try: () => fs.mkdir(path.dirname(filePath), { recursive: true }),
+        catch: writeFailed(filePath),
+      });
+      yield* replaceFile(filePath, `${lines.join('\n')}\n`).pipe(
+        Effect.mapError(writeFailed(filePath)),
+      );
+      return relativePath;
+    }),
+  );
+
+/**
+ * 保存済みのログを、取り込める形のフォルダに書き出す。
+ *
+ * 保存した行をそのまま写し、DB にだけ残っている出来事は行に戻して足す。DB だけから作ると、DB に入らない行
+ * （アプリの終了や、読み取れなかった行）が欠ける。
+ *
+ * 途中で落ちた書き出しを完成したものと取り違えないよう、`.tmp` の付いたフォルダに書き、
+ * すべて書けてから名前を付け替える。
+ */
+export const exportLogStore = (
+  options: ExportLogStoreOptions,
+): Effect.Effect<ExportResult, ExportServiceError> =>
+  withLogSyncLock(() =>
+    Effect.gen(function* () {
+      const linesByMonth = yield* collectLines({
+        from: options.startDate,
+        to: options.endDate,
+      });
+      if (linesByMonth.size === 0) {
+        return { exportedFiles: [], totalLogLines: 0 };
+      }
+
+      const exportDir = yield* findUnusedExportDir(
+        options.outputBasePath ??
+          path.join(getHost().info.paths.downloads, 'logStore'),
+      );
+      const partialDir = `${exportDir}.tmp`;
+      const relativePaths = yield* writeMonths(partialDir, linesByMonth).pipe(
+        Effect.tap(() =>
+          renameWithRetry(partialDir, exportDir).pipe(
+            Effect.mapError(writeFailed(exportDir)),
+          ),
+        ),
+        Effect.tapError(() =>
+          Effect.promise(() =>
+            fs.rm(partialDir, { recursive: true, force: true }).catch(() => {}),
+          ),
+        ),
+      );
+      return {
+        exportedFiles: relativePaths.map((relativePath) =>
+          path.join(exportDir, relativePath),
+        ),
+        totalLogLines: [...linesByMonth.values()].reduce(
+          (total, lines) => total + lines.length,
+          0,
+        ),
+      };
+    }),
+  );
