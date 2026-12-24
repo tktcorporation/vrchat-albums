@@ -1,0 +1,24 @@
+name: perf-tmp
+on:
+  push:
+    branches: [claude/reduce-app-load-57r5fc]
+    paths: ['perf-tmp/**']
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-node-and-install
+        with:
+          include-native: 'false'
+      - run: |
+          mkdir -p /tmp/perf/src
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q numpy pillow
+          "$RUNNER_TEMP/venv/bin/python" perf-tmp/gen_images.py | tail -1
+          sysctl -n machdep.cpu.brand_string
+          node perf-tmp/micro.mjs
+          node perf-tmp/micro.mjs
