@@ -45,9 +45,7 @@ export const surfaceColor = (surface: WindowSurface): string => {
 
 /** 縁の色。null は OS の既定。コントラスト テーマでは、利用者が選んだ色を残す */
 export const surfaceEdge = (surface: WindowSurface): string | null =>
-  isDark(surface) && !nativeTheme.shouldUseHighContrastColors
-    ? DARK_EDGE
-    : null;
+  isDark(surface) && !nativeTheme.inForcedColorsMode ? DARK_EDGE : null;
 
 /** 開いているウィンドウの塗り直し */
 const painters = new Set<() => void>();

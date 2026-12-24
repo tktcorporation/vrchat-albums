@@ -23,8 +23,13 @@ export const rememberPlacement = (
   window: BrowserWindow,
   { maximized, min }: { readonly maximized: boolean; readonly min: Size },
 ): (() => WindowState) => {
-  // 全画面や最小化の間は isMaximized が false になるので、その前の状態を覚えておく
+  const isCovered = (): boolean =>
+    window.isFullScreen() || window.isMinimized();
+
+  // 全画面や最小化の間は、最大化していたことも、macOS では最大化する前の位置も OS から読めない。
+  // 最大化したときに両方を覚えておく
   let isMaximized = maximized;
+  let boundsBeforeMaximize: Rectangle | null = null;
   if (maximized) {
     window.once('show', () => {
       window.maximize();
@@ -32,13 +37,18 @@ export const rememberPlacement = (
   }
   window.on('maximize', () => {
     isMaximized = true;
+    boundsBeforeMaximize = window.getNormalBounds();
   });
   window.on('unmaximize', () => {
     isMaximized = false;
   });
+  // macOS は、最大化したウィンドウの辺をつかんで縮めても unmaximize を送らない
+  window.on('resized', () => {
+    if (!isCovered()) {
+      isMaximized = window.isMaximized();
+    }
+  });
 
-  const isCovered = (): boolean =>
-    window.isFullScreen() || window.isMinimized();
   const keepVisible = (): void => {
     // 最大化や全画面のウィンドウは OS が画面に合わせる。位置を決め直すと、その状態が解けてしまう
     if (!window.isDestroyed() && !isCovered() && !window.isMaximized()) {
@@ -52,10 +62,15 @@ export const rememberPlacement = (
     screen.off('display-removed', keepVisible);
   });
 
-  return () => ({
+  return () => {
+    if (isCovered() || !window.isVisible()) {
+      const bounds = isMaximized ? boundsBeforeMaximize : null;
+      return {
+        ...(bounds ?? window.getNormalBounds()),
+        maximized: isMaximized,
+      };
+    }
     // 最大化したウィンドウの getBounds は、Windows では画面の外へはみ出した値になる
-    ...window.getNormalBounds(),
-    maximized:
-      isCovered() || !window.isVisible() ? isMaximized : window.isMaximized(),
-  });
+    return { ...window.getNormalBounds(), maximized: window.isMaximized() };
+  };
 };

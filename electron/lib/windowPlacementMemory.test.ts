@@ -81,6 +81,29 @@ describe('rememberPlacement', () => {
     },
   );
 
+  it('最大化から最小化にして閉じても、最大化する前の位置を覚える', () => {
+    const { state, window, asWindow } = createWindow();
+    const read = rememberPlacement(asWindow, { maximized: false, min });
+    window.show();
+    window.maximize();
+    // macOS は、最小化すると最大化した大きさを元の大きさとして答える
+    state.minimized = true;
+    state.bounds = { x: 0, y: 0, width: 1920, height: 1040 };
+    expect(read()).toEqual({ ...normal, maximized: true });
+  });
+
+  it('最大化したウィンドウの辺をつかんで縮めたら、最大化を忘れる', () => {
+    const { state, window, asWindow } = createWindow();
+    const read = rememberPlacement(asWindow, { maximized: false, min });
+    window.show();
+    window.maximize();
+    // macOS は unmaximize を送らない
+    state.maximized = false;
+    window.emit('resized');
+    state.minimized = true;
+    expect(read().maximized).toBe(false);
+  });
+
   it('表示する前に終了しても、前回の最大化を失わない', () => {
     const { asWindow } = createWindow();
     const read = rememberPlacement(asWindow, { maximized: true, min });

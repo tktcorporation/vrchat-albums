@@ -10,7 +10,7 @@ const { nativeTheme, ipcMain } = await vi.hoisted(async () => {
   return {
     nativeTheme: Object.assign(new EventEmitter(), {
       shouldUseDarkColors: false,
-      shouldUseHighContrastColors: false,
+      inForcedColorsMode: false,
       themeSource: 'system',
     }),
     ipcMain: new EventEmitter(),
@@ -56,7 +56,7 @@ const luminance = (hex: string): number => {
 describe('ウィンドウの面と縁', () => {
   beforeEach(() => {
     nativeTheme.shouldUseDarkColors = false;
-    nativeTheme.shouldUseHighContrastColors = false;
+    nativeTheme.inForcedColorsMode = false;
   });
 
   it('面の色は、画面の背景のトークンと同じにする', () => {
@@ -81,7 +81,7 @@ describe('ウィンドウの面と縁', () => {
 
   it('コントラスト テーマでは、利用者が選んだ縁の色を残す', () => {
     nativeTheme.shouldUseDarkColors = true;
-    nativeTheme.shouldUseHighContrastColors = true;
+    nativeTheme.inForcedColorsMode = true;
     expect(surfaceEdge('page')).toBeNull();
     expect(surfaceEdge('stage')).toBeNull();
   });
@@ -102,7 +102,7 @@ describe('テーマに合わせた塗り直し', () => {
   beforeEach(() => {
     vi.stubGlobal('process', { ...process, platform: 'win32' });
     nativeTheme.shouldUseDarkColors = false;
-    nativeTheme.shouldUseHighContrastColors = false;
+    nativeTheme.inForcedColorsMode = false;
   });
   afterEach(() => {
     chooseTheme('system');
