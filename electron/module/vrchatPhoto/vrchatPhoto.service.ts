@@ -7,6 +7,7 @@ import { Transformer } from '@napi-rs/image';
 import * as dateFns from 'date-fns';
 import { Cause, Data, Effect, Exit, Option, Result } from 'effect';
 import { xxhash128 } from 'hash-wasm';
+import PQueue from 'p-queue';
 import * as path from 'pathe';
 import { match, P } from 'ts-pattern';
 
@@ -1699,6 +1700,43 @@ export const trashVRChatPhoto = (photo: {
     yield* Effect.promise(() => getHost().shell.photoRemoved(photo.id));
   });
 
+/**
+ * サムネイルを作る処理を並べる待ち行列。
+ *
+ * 元の写真を丸ごと読んで展開するため、1 枚で CPU を 1 コア使い切り、数十 MB のメモリを使う。
+ * 頼みは画面ごと・写真ごとに別々に届くので、全体の枚数はここで抑える。
+ */
+const thumbnailQueue = new PQueue();
+
+/** 作っている途中のサムネイル。同じ写真を同時に頼まれても 1 回だけ作る */
+const pendingThumbnails = new Map<string, Promise<Buffer>>();
+
+const generateThumbnail = (
+  cacheKey: string,
+  photoPath: string,
+  width: number,
+): Promise<Buffer> => {
+  const pending = pendingThumbnails.get(cacheKey);
+  if (pending) {
+    return pending;
+  }
+  thumbnailQueue.concurrency =
+    getGlobalMemoryMonitor().getRecommendedParallelLimit(
+      PARALLEL_LIMITS.thumbnail,
+    );
+  const generated = thumbnailQueue
+    .add(async () => {
+      const photo = await fsPromises.readFile(photoPath);
+      const thumbnail = await new Transformer(photo).resize(width).webp(80);
+      // 応答を遅らせないように、保存は待たない。失敗は saveThumbnailToCache がログに残す
+      void saveThumbnailToCache(cacheKey, thumbnail);
+      return thumbnail;
+    })
+    .finally(() => pendingThumbnails.delete(cacheKey));
+  pendingThumbnails.set(cacheKey, generated);
+  return generated;
+};
+
 /** 写真ファイルの大きさ（バイト）。ファイルが読めなければ null */
 export const getVRChatPhotoFileSize = (
   photoPath: string,
@@ -1750,16 +1788,7 @@ export const getVRChatPhotoItemData = (params: {
           return `data:image/webp;base64,${cachedData.toString('base64')}`;
         }
 
-        // キャッシュにない場合は生成してキャッシュに保存
-        const photoFileData = await fsPromises.readFile(photoPath);
-        const photoBuf = await new Transformer(photoFileData)
-          .resize(width)
-          .webp(80); // WebPに変換（ファイルサイズ削減）
-
-        // 非同期でキャッシュに保存（レスポンスを遅らせない）
-        // エラーは saveThumbnailToCache 内部でログ出力される
-        void saveThumbnailToCache(cacheKey, photoBuf);
-
+        const photoBuf = await generateThumbnail(cacheKey, photoPath, width);
         return `data:image/webp;base64,${photoBuf.toString('base64')}`;
       }
 
@@ -1826,11 +1855,10 @@ export interface BatchThumbnailResult {
 }
 
 /**
- * 複数のサムネイルをバッチ取得（Google Photos風の高速ローディング）
+ * サムネイルをまとめて読む。無いものは作る。
  *
- * 個別リクエストではなくバッチで取得することで:
- * - ネットワークオーバーヘッド削減
- * - 並列処理による高速化
+ * 同時に作る枚数は thumbnailQueue が決めるので、まとめて頼んでも速くはならない。
+ * 頼んだ分は取り消せないため、画面からは見えなくなった写真を外せるように 1 枚ずつ頼む。
  *
  * @param photoPaths 取得したい写真のパスリスト
  * @param width サムネイルの幅（省略時は一覧の幅）
@@ -1843,62 +1871,51 @@ export const getBatchThumbnails = async (
   const success = new Map<string, string>();
   const failed: BatchThumbnailResult['failed'] = [];
 
-  // 並列処理数をメモリ使用量に基づいて動的に決定
-  const monitor = getGlobalMemoryMonitor();
-  const thumbnailParallelLimit = monitor.getRecommendedParallelLimit(
-    PARALLEL_LIMITS.thumbnail,
+  const results = await Promise.all(
+    photoPaths.map(async (photoPath) => ({
+      photoPath,
+      // 予期しない失敗（defect）も含めて受け取り、1 枚の失敗で全体を止めない
+      exit: await Effect.runPromiseExit(
+        getVRChatPhotoItemData({ photoPath, width }),
+      ),
+    })),
   );
 
-  for (let i = 0; i < photoPaths.length; i += thumbnailParallelLimit) {
-    const batch = photoPaths.slice(i, i + thumbnailParallelLimit);
-
-    const thumbnailPromises = batch.map(async (photoPath) => {
-      // Effect.runPromiseExit で defect も含めた全結果を安全に取得
-      const exit = await Effect.runPromiseExit(
-        getVRChatPhotoItemData({ photoPath, width }),
-      );
-      return { photoPath, exit };
-    });
-
-    // 全てのPromiseが成功するため Promise.all を使用
-    const results = await Promise.all(thumbnailPromises);
-
-    for (const { photoPath, exit } of results) {
-      if (Exit.isSuccess(exit)) {
-        success.set(photoPath, exit.value);
+  for (const { photoPath, exit } of results) {
+    if (Exit.isSuccess(exit)) {
+      success.set(photoPath, exit.value);
+    } else {
+      // 予期されたエラー（InputFileIsMissing）かdefect（予期しないエラー）かを判別
+      const failureOpt = Cause.findErrorOption(exit.cause);
+      if (Option.isSome(failureOpt)) {
+        // 予期されたエラー: ファイルが見つからない
+        failed.push({
+          photoPath,
+          reason: 'file_not_found',
+          message: failureOpt.value,
+        });
       } else {
-        // 予期されたエラー（InputFileIsMissing）かdefect（予期しないエラー）かを判別
-        const failureOpt = Cause.findErrorOption(exit.cause);
-        if (Option.isSome(failureOpt)) {
-          // 予期されたエラー: ファイルが見つからない
-          failed.push({
-            photoPath,
-            reason: 'file_not_found',
-            message: failureOpt.value,
-          });
-        } else {
-          // 予期しないエラー（画像処理内部エラー等）
-          const dieOpt = Result.getSuccess(Cause.findDefect(exit.cause));
-          const unexpectedError = (() => {
-            if (!Option.isSome(dieOpt)) {
-              return new Error('Unknown error');
-            }
-            return dieOpt.value instanceof Error
-              ? dieOpt.value
-              : new Error(String(dieOpt.value));
-          })();
-          // Sentryに送信されるのは logger.error() 経由
-          logger.error({
-            message: 'Unexpected error during batch thumbnail fetch',
-            stack: unexpectedError,
-            details: { photoPath },
-          });
-          failed.push({
-            photoPath,
-            reason: 'unexpected_error',
-            message: unexpectedError.message,
-          });
-        }
+        // 予期しないエラー（画像処理内部エラー等）
+        const dieOpt = Result.getSuccess(Cause.findDefect(exit.cause));
+        const unexpectedError = (() => {
+          if (!Option.isSome(dieOpt)) {
+            return new Error('Unknown error');
+          }
+          return dieOpt.value instanceof Error
+            ? dieOpt.value
+            : new Error(String(dieOpt.value));
+        })();
+        // Sentryに送信されるのは logger.error() 経由
+        logger.error({
+          message: 'Unexpected error during batch thumbnail fetch',
+          stack: unexpectedError,
+          details: { photoPath },
+        });
+        failed.push({
+          photoPath,
+          reason: 'unexpected_error',
+          message: unexpectedError.message,
+        });
       }
     }
   }
