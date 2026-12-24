@@ -53,12 +53,24 @@ export const surfaceColor = (surface: WindowSurface): string => {
 export const surfaceEdge = (surface: WindowSurface): string | null =>
   isDark(surface) && !nativeTheme.inForcedColorsMode ? DARK_EDGE : null;
 
+/** ウィンドウの後ろをぼかす素材を選べる、最初の Windows 11（22H2）のビルド番号 */
+const BACKDROP_BUILD = 22_621;
+
 /**
- * 一覧の地に、ウィンドウの後ろをぼかして透かすか。ぼかすのは macOS で、画面は薄い色だけを重ねる
- * （`src/index.css` の `--glass-tint`）。ほかのウィンドウに切り替えると、OS が不透明な面に替える。
+ * 一覧の地に、ウィンドウの後ろをぼかして透かすか。
+ *
+ * ぼかすのは OS で、画面は薄い色だけを重ねる（`src/index.css` の `--glass-tint`）。
+ * ほかのウィンドウに切り替えると、OS が不透明な面に替える。
  */
-const isGlass = (surface: WindowSurface): boolean =>
-  process.platform === 'darwin' && surface === 'page';
+export const isGlass = (surface: WindowSurface): boolean =>
+  surface === 'page' &&
+  match(process.platform)
+    .with('darwin', () => true)
+    .with(
+      'win32',
+      () => Number(process.getSystemVersion().split('.')[2]) >= BACKDROP_BUILD,
+    )
+    .otherwise(() => false);
 
 /**
  * ウィンドウを作るときの地。
@@ -67,10 +79,14 @@ const isGlass = (surface: WindowSurface): boolean =>
  */
 export const surfaceOptions = (
   surface: WindowSurface,
-): BrowserWindowConstructorOptions =>
-  isGlass(surface)
+): BrowserWindowConstructorOptions => {
+  if (!isGlass(surface)) {
+    return { backgroundColor: surfaceColor(surface) };
+  }
+  return process.platform === 'darwin'
     ? { vibrancy: 'hud' }
-    : { backgroundColor: surfaceColor(surface) };
+    : { backgroundMaterial: 'acrylic' };
+};
 
 /**
  * macOS のウィンドウの角の丸み（pt）。操作バーを持つ Finder などと同じにする。
@@ -91,11 +107,10 @@ export const followTheme = (
   window: BrowserWindow,
   surface: WindowSurface,
 ): void => {
-  if (isGlass(surface)) {
-    return;
-  }
   const paint = (): void => {
-    window.setBackgroundColor(surfaceColor(surface));
+    if (!isGlass(surface)) {
+      window.setBackgroundColor(surfaceColor(surface));
+    }
     if (process.platform === 'win32') {
       window.setAccentColor(surfaceEdge(surface));
     }
@@ -130,10 +145,11 @@ export const registerThemeSource = (): void => {
       return;
     }
     theme = parsed.data;
+    // OS の縁とぼかす素材の明るさは、アプリの外観で決まる。
     // macOS は、暗い外観のアプリのウィンドウにだけ明るい縁を描く。外観はアプリ全体で 1 つなので、
-    // 明るいテーマでも 'light' にはせず、いつも暗い写真のウィンドウから縁を奪わないようにする。
-    // ぼかす素材の明るさも外観で決まるので、暗いテーマでは必ず 'dark' にする
-    nativeTheme.themeSource = theme === 'dark' ? 'dark' : 'system';
+    // 明るいテーマでも 'light' にはせず、いつも暗い写真のウィンドウから縁を奪わないようにする
+    nativeTheme.themeSource =
+      process.platform === 'darwin' && theme === 'light' ? 'system' : theme;
     repaint();
   });
 };

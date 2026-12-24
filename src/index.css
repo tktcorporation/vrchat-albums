@@ -148,7 +148,7 @@
 }
 
 /*
- * macOS の一覧の、後ろがぼけて透ける地（src/index.html が印を付ける。ぼかすのは electron/windowSurface.ts）。
+ * 一覧の、後ろがぼけて透ける地（OS がぼかせるときだけ、src/index.html が印を付ける。ぼかすのは electron/windowSurface.ts）。
  * 後ろが真っ白でも真っ黒でも読めるように、地に直接載る色を濃くする。
  */
 @layer base {
@@ -317,12 +317,8 @@
         hsl(var(--rim)) 45%,
         transparent calc(100% - 12px)
       )
-      top / 100% var(--rim-line, 1px) no-repeat,
+      top / 100% 1px no-repeat,
     linear-gradient(hsl(var(--sheen)), transparent);
-}
-/* macOS の一覧も、全画面では縁の光を消す（下の body::after と同じ） */
-html[data-glass] {
-  --rim-line: min(1px, env(titlebar-area-width, 0px));
 }
 /*
  * macOS の窓の左右と下の光。OS が描く縁だけでは黒い背景の上で 3:1 に届かないので、線を重ねる。

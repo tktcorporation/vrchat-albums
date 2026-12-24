@@ -67,9 +67,12 @@ export const rememberPlacement = (
   window.on('maximize', () => {
     moving = undefined;
     // Windows では、最大化を解いたときに OS が戻す位置と大きさを、最大化した直後に読める。
+    // ただし最大化から全画面へ移るときにも maximize が届き、そのときは最大化した大きさが返る。
     // macOS では途中や起動時の大きさが返ることがあるので、止まったときに覚えたものを使う
     const normal =
-      process.platform === 'win32' ? window.getNormalBounds() : state;
+      process.platform === 'win32' && !window.isFullScreen()
+        ? window.getNormalBounds()
+        : state;
     state = { ...normal, maximized: true };
   });
   window.on('unmaximize', () => {

@@ -182,6 +182,12 @@ describe('rememberPlacement', () => {
     window.maximize();
     vi.advanceTimersByTime(1000);
     expect(read()).toEqual({ ...restored, maximized: true });
+
+    // 最大化から全画面へ移るときにも maximize が届き、最大化した大きさが元の大きさとして返る
+    state.fullScreen = true;
+    window.getNormalBounds = () => workArea;
+    window.emit('maximize');
+    expect(read()).toEqual({ ...restored, maximized: true });
   });
 
   it('最大化から全画面や最小化へ移るときの解除の知らせでは、最大化を忘れない', () => {

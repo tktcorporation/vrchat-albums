@@ -5,6 +5,7 @@
 import '@sentry/electron/preload';
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 
+import { GLASS_ARGUMENT } from './lib/glassArgument';
 import { exposeTrpcBridge } from './lib/trpcTransport/preload';
 
 exposeTrpcBridge();
@@ -27,6 +28,8 @@ const listen =
  * electron/viewerWindow.ts（写真のウィンドウ）、electron/windowSurface.ts（テーマ）。
  */
 const mainBridge = {
+  /** ウィンドウの後ろが透ける地か（electron/windowSurface.ts）。src/index.html が最初の描画の前に読む */
+  isGlass: process.argv.includes(GLASS_ARGUMENT),
   Minimize: () => {
     ipcRenderer.send('minimize');
   },
