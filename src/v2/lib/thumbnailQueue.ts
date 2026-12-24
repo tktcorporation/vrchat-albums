@@ -43,7 +43,8 @@ export const createThumbnailQueue = ({
   const visible = new Map<string, Set<symbol>>();
   let prefetch: string[] = [];
   const requested = new Set<string>();
-  let failures: ThumbnailFailure[] = [];
+  /** まだ知らせていない失敗。同じ写真が何度失敗しても 1 枚と数える */
+  const failures = new Map<string, unknown>();
 
   const takeNext = (): string | undefined => {
     if (requested.size >= MAX_REQUESTS) {
@@ -71,7 +72,7 @@ export const createThumbnailQueue = ({
     requested.delete(path);
     visible.delete(path);
     if (outcome.status === 'failed') {
-      failures.push({ path, error: outcome.error });
+      failures.set(path, outcome.error);
     }
     onOutcome(path, outcome);
     pump();
@@ -81,9 +82,9 @@ export const createThumbnailQueue = ({
     for (let path = takeNext(); path !== undefined; path = takeNext()) {
       void request(path);
     }
-    if (requested.size === 0 && failures.length > 0) {
-      const reported = failures;
-      failures = [];
+    if (requested.size === 0 && failures.size > 0) {
+      const reported = [...failures].map(([path, error]) => ({ path, error }));
+      failures.clear();
       onFailures(reported);
     }
   };

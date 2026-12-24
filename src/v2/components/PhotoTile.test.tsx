@@ -1,13 +1,26 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { openInPhotoApp } = vi.hoisted(() => ({ openInPhotoApp: vi.fn() }));
+const { openInPhotoApp, validatePath, readAgain, thumbnail, viewport } =
+  vi.hoisted(() => ({
+    openInPhotoApp: vi.fn(),
+    validatePath: vi.fn(),
+    readAgain: vi.fn(),
+    thumbnail: { hasFailed: false },
+    viewport: { isNear: false },
+  }));
 
 vi.mock('@/trpc', () => ({
   trpcReact: {
     vrchatPhoto: {
-      getVRChatPhotoItemData: { useQuery: () => ({ data: undefined }) },
-      validateVRChatPhotoPath: { useMutation: () => ({ mutate: vi.fn() }) },
+      getVRChatPhotoItemData: {
+        useQuery: (path: string, { enabled }: { enabled: boolean }) => ({
+          data: enabled ? readAgain(path) : undefined,
+        }),
+      },
+      validateVRChatPhotoPath: {
+        useMutation: () => ({ mutate: validatePath }),
+      },
     },
   },
 }));
@@ -19,10 +32,10 @@ vi.mock('../hooks/usePhotoActions', () => ({
   }),
 }));
 vi.mock('../hooks/useIntersectionObserver', () => ({
-  useIntersectionObserver: () => false,
+  useIntersectionObserver: () => viewport.isNear,
 }));
 vi.mock('../hooks/useThumbnailCache', () => ({
-  useThumbnailState: () => ({ data: undefined, hasFailed: false }),
+  useThumbnailState: () => ({ data: undefined, ...thumbnail }),
 }));
 
 import { VRChatPhotoPathSchema } from '../../valueObjects';
@@ -101,5 +114,29 @@ describe('一覧の写真を押したとき', () => {
     fireEvent.contextMenu(tile());
     fireEvent.click(screen.getByRole('menuitem', { name: 'ビューアで開く' }));
     expect(onOpenInViewer).toHaveBeenCalledWith(photo);
+  });
+});
+
+describe('サムネイルを読めなかったとき', () => {
+  beforeEach(() => {
+    viewport.isNear = true;
+    readAgain.mockReturnValue({ data: null, error: 'InputFileIsMissing' });
+  });
+  afterEach(() => {
+    viewport.isNear = false;
+    thumbnail.hasFailed = false;
+    vi.clearAllMocks();
+  });
+
+  it('読み直してもファイルが無ければ、記録を確かめ直す', () => {
+    thumbnail.hasFailed = true;
+    renderTile();
+    expect(validatePath).toHaveBeenCalledWith(photoPath.value);
+  });
+
+  it('待っている間は読み直さない', () => {
+    renderTile();
+    expect(readAgain).not.toHaveBeenCalled();
+    expect(validatePath).not.toHaveBeenCalled();
   });
 });

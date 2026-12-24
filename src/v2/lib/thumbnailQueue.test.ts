@@ -125,4 +125,18 @@ describe('createThumbnailQueue', () => {
       paths.map((path) => ({ path, error })),
     );
   });
+
+  it('同じ写真が続けて失敗しても 1 枚と数える', async () => {
+    const { queue, onFailures, finish } = setup();
+    const error = new Error('broken');
+    queue.want('slow');
+    for (let attempt = 0; attempt < 3; attempt++) {
+      queue.setPrefetch(['broken']);
+      await finish('broken', { status: 'failed', error });
+    }
+    await finish('slow');
+    expect(onFailures).toHaveBeenCalledExactlyOnceWith([
+      { path: 'broken', error },
+    ]);
+  });
 });
