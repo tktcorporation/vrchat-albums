@@ -75,7 +75,7 @@ const makeWorldImages = async (page: Page) => {
     </style>
     <div>${panels.join('')}</div>
     <h1>VRChat Albums</h1>
-    <p>VRChatの写真を、日とワールドごとに。</p>`);
+    <p>VRChatの写真をワールドごとに見返せます</p>`);
   await page.waitForTimeout(500);
   await page.screenshot({
     path: path.join(outputDir(), 'og.jpg'),

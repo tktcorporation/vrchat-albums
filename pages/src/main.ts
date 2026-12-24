@@ -77,7 +77,7 @@ const sendToComputer = () => {
     return;
   }
   (navigator as Navigator).clipboard.writeText(url).then(
-    () => showToast('アドレスをコピーしました'),
+    () => showToast('ページのURLをコピーしました'),
     // 自分で写せるよう、アドレスを消さずに見せておく
     () => {
       toast.textContent = url;
@@ -93,10 +93,10 @@ if (platform) {
   const send = document.createElement('button');
   send.type = 'button';
   send.className = primary.className;
-  send.textContent = 'パソコンに送る';
+  send.textContent = 'このページをパソコンに送る';
   send.addEventListener('click', sendToComputer);
   primary.replaceWith(send);
-  note.textContent = 'Windows・Mac・Linux用の無料アプリです';
+  note.textContent = 'Windows、Mac、Linuxで使える無料のアプリです';
 }
 
 const applyRelease = ({ tag_name: version, assets }: Release) => {

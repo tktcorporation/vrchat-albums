@@ -1,7 +1,7 @@
 {
   "name": "VRChat Albums",
   "short_name": "VRChat Albums",
-  "description": "VRChatの写真を日とワールドごとに見返すデスクトップアプリ",
+  "description": "VRChatの写真をワールドごとに見返せるアプリ",
   "start_url": "./",
   "display": "browser",
   "theme_color": "#0c0c0f",
