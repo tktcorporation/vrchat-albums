@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Photo } from '../../../types/photo';
 import type { GalleryDay } from '../dayGroups';
-import { layoutDay, PHOTO_GAP } from '../dayLayout';
+import { layoutDay, PHOTO_GAP, rowHeight } from '../dayLayout';
 import { upcomingPhotos } from '../upcomingPhotos';
 
 const dayOf = (name: string, count: number): GalleryDay => ({
@@ -41,7 +41,7 @@ describe('upcomingPhotos', () => {
     const ids = upcomingIds([day], {
       topIndex: 0,
       offsetInTopDay: passedRows.reduce(
-        (sum, { height }) => sum + height + PHOTO_GAP,
+        (sum, row) => sum + rowHeight(row) + PHOTO_GAP,
         0,
       ),
       lastIndex: 0,

@@ -465,12 +465,12 @@ export const countPhotosAbove = (
 ): number => {
   let rowEnd = 0;
   let count = 0;
-  for (const { height, photos } of rows) {
-    rowEnd += height;
+  for (const row of rows) {
+    rowEnd += rowHeight(row);
     if (rowEnd > offset) {
       break;
     }
-    count += photos.length;
+    count += row.photos.length;
     rowEnd += PHOTO_GAP;
   }
   return count;
