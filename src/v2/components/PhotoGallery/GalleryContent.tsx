@@ -38,7 +38,12 @@ import {
 } from '../Visit/VisitShareDialog';
 import { DateJumpSidebar } from './DateJumpSidebar';
 import { type GalleryDay, groupVisitsByDay } from './dayGroups';
-import { DAY_HEADING_HEIGHT, type DayLayout, layoutDay } from './dayLayout';
+import {
+  countPhotosAbove,
+  DAY_HEADING_HEIGHT,
+  type DayLayout,
+  layoutDay,
+} from './dayLayout';
 import { DaySection, type PhotoInteraction } from './DaySection';
 import { GalleryErrorBoundary } from './GalleryErrorBoundary';
 import { GallerySkeleton } from './GallerySkeleton';
@@ -228,19 +233,26 @@ const DayList = memo(
       (virtualizer.scrollOffset ?? 0) + 1,
     );
     const topIndex = topItem?.index;
-    // 枚数の上限を、もう通り過ぎた日で使い切らないように、見えている日から数える。
+    // 枚数の上限を、もう通り過ぎた写真で使い切らないように、見えている行から数える。
     const prefetchFrom = topIndex ?? 0;
+    const photosAbove =
+      topItem && layouts[topItem.index]
+        ? countPhotosAbove(
+            layouts[topItem.index],
+            (virtualizer.scrollOffset ?? 0) - topItem.start,
+          )
+        : 0;
     useEffect(() => {
       const paths = days
         .slice(prefetchFrom, lastIndex + 1 + PREFETCH_DAYS)
         .flatMap(({ visits }) => visits.flatMap(({ photos }) => photos))
-        .slice(0, PREFETCH_MAX_PHOTOS)
+        .slice(photosAbove, photosAbove + PREFETCH_MAX_PHOTOS)
         .flatMap((photo) =>
           isPhotoLoaded(photo) ? photo.photoPath.value : [],
         );
       prefetchThumbnails(paths);
       return () => prefetchThumbnails([]);
-    }, [days, prefetchFrom, lastIndex]);
+    }, [days, prefetchFrom, photosAbove, lastIndex]);
 
     const isHeadingHidden =
       topItem !== undefined &&

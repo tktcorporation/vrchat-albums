@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Photo } from '../../../types/photo';
 import type { GalleryDay } from '../dayGroups';
 import {
+  countPhotosAbove,
   DAY_GAP,
   DAY_HEADING_HEIGHT,
   layoutDay,
@@ -150,5 +151,38 @@ describe('layoutDay', () => {
   it('狭い窓では、左右に分ける設定でも帯で見せる', () => {
     expect(layoutDay(dayOf([3]), 600, 'split').mode).toBe('band');
     expect(layoutDay(dayOf([3]), 640, 'split').mode).toBe('split');
+  });
+});
+
+describe('countPhotosAbove', () => {
+  const day = dayOf([200, 300]);
+
+  it.each(['split', 'band'] as const)(
+    '%s では、上へ流れきった行の写真だけを数える',
+    (mode) => {
+      const layout = layoutDay(day, 1280, mode);
+      const [first, second, third] = layout.rows;
+      // 写真の 1 行目が始まる位置。最後の行の下端は日の高さから余白を引いた位置になる。
+      const rowsTop =
+        layout.height -
+        DAY_GAP -
+        layout.rows.reduce((sum, { height }) => sum + height, 0) -
+        PHOTO_GAP * (layout.rows.length - 1);
+      const thirdTop = rowsTop + first.height + second.height + PHOTO_GAP * 2;
+
+      expect(countPhotosAbove(layout, 0)).toBe(0);
+      expect(countPhotosAbove(layout, rowsTop + first.height - 1)).toBe(0);
+      expect(countPhotosAbove(layout, thirdTop + 1)).toBe(
+        first.photos.length + second.photos.length,
+      );
+      expect(countPhotosAbove(layout, thirdTop + third.height - 1)).toBe(
+        first.photos.length + second.photos.length,
+      );
+    },
+  );
+
+  it('日の下端では、その日の写真をすべて数える', () => {
+    const layout = layoutDay(day, 1280, 'split');
+    expect(countPhotosAbove(layout, layout.height)).toBe(500);
   });
 });
