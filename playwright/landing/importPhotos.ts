@@ -22,12 +22,18 @@ const LONG_EDGE = 2560;
 const JPEG_QUALITY = 86;
 const TAKEN_AT = /(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})/;
 
+/** ファイル名にワールドの ID を足すツールがあるので、一覧に出す前に伏せる */
+const withoutIds = (name: string) =>
+  name.replaceAll(/(?:wrld|usr|grp)_[0-9a-f-]{36}/gi, '…');
+
 const [source, output] = process.argv.slice(2).map((dir) => path.resolve(dir));
 if (!source || !output) {
   consola.error('元の写真のフォルダと、書き出し先を渡してください');
   process.exit(1);
 }
-if (!path.relative(REPOSITORY, source).startsWith('..')) {
+const fromRepository = path.relative(REPOSITORY, source);
+// Windows では、別のドライブにあると絶対パスが返る
+if (!fromRepository.startsWith('..') && !path.isAbsolute(fromRepository)) {
   consola.error('元の写真は、リポジトリの外に置いてください');
   process.exit(1);
 }
@@ -52,7 +58,7 @@ if (originals.length === 0) {
 const photos: { name: string; photo: Buffer }[] = [];
 const rows = [];
 for (const [index, file] of originals.entries()) {
-  consola.info(file);
+  consola.info(withoutIds(file));
   const original = path.join(source, file);
   const image = new Transformer(fs.readFileSync(original));
   const { width, height } = await image.metadata();
@@ -72,7 +78,7 @@ for (const [index, file] of originals.entries()) {
   const taken = TAKEN_AT.exec(path.basename(file));
   rows.push({
     写真: name,
-    元のファイル: path.basename(file),
+    元のファイル: withoutIds(path.basename(file)),
     撮った日時: taken ? `${taken[1]} ${taken[2]}:${taken[3]}` : '読めません',
     ワールド: readVrcXmp(original)?.worldDisplayName ?? '読めません',
     大きさ: `${width}x${height}`,
