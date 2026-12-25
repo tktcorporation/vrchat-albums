@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.36.0
+
+### Minor Changes
+
+- [#927](https://github.com/tktcorporation/vrchat-albums/pull/927) [`f93ce22`](https://github.com/tktcorporation/vrchat-albums/commit/f93ce226ebab4aa2e8b1ca9e8c5346bb1c701d1b) Thanks [@tktcorporation](https://github.com/tktcorporation)! - Windows 11 と macOS で、一覧のウィンドウを使っている間、後ろの壁紙がすりガラスのようにぼけて透けるようになりました。角も、ほかのアプリと同じように丸くなります。
+  
+  ウィンドウの輪郭が、黒い背景の上でも分かるようになりました。
+  
+  Windows では、一覧のウィンドウを画面の端へ寄せて並べたり、Windows キーと矢印キーで動かしたりできます。
+  
+  最大化して閉じると、次も最大化して開きます。
+
+### Patch Changes
+
+- [#927](https://github.com/tktcorporation/vrchat-albums/pull/927) [`f93ce22`](https://github.com/tktcorporation/vrchat-albums/commit/f93ce226ebab4aa2e8b1ca9e8c5346bb1c701d1b) Thanks [@tktcorporation](https://github.com/tktcorporation)! - macOS で、左上の閉じる・最小化・拡大のボタンが月の見出しに重ならないようにしました。右上の同じボタンは macOS では出しません。写真のウィンドウも同じ形にしました。
+
 ## 0.35.0
 
 ### Minor Changes
