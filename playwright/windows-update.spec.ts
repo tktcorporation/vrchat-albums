@@ -236,9 +236,12 @@ for (const [moment, awaited] of [
     if (awaited === null) {
       startApp();
     }
+    // 利用者名に ' があると、インストーラの作業場所にも ' が入る
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), "o'brien-"));
     // 0.36.1 までの版が、閉じたときに渡す引数
     spawn(installer('new'), ['--updated', '/S'], {
       detached: true,
+      env: { ...process.env, TEMP: temp, TMP: temp },
       stdio: 'ignore',
     }).unref();
     if (awaited !== null) {

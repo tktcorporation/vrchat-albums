@@ -17,7 +17,9 @@
       ; インストーラを始めた親プロセスは閉じた側のアプリで、まだ終わりきっていないことがあるので、それとその子は数えない。
       ; 別の利用者のセッションで動いているアプリも数えない
       System::Call 'kernel32::GetCurrentProcessId() i.r0'
-      ExecShell "open" "$PowerShellPath" `-NoProfile -NonInteractive -Command "$$installer = Get-Process -Id $0; $$closing = (Get-CimInstance Win32_Process -Filter ProcessId=$0).ParentProcessId; while ($$installer -and -not $$installer.HasExited) { if (Get-CimInstance Win32_Process -Filter 'Name=''${APP_EXECUTABLE_FILENAME}''' | Where-Object { $$_.SessionId -eq $$installer.SessionId -and $$closing -notin $$_.ProcessId, $$_.ParentProcessId }) { New-Item '$PLUGINSDIR\reopened' -ItemType File | Out-Null; break }; Start-Sleep -Milliseconds 100 }"` SW_HIDE
+      ; 利用者名に ' があってもコマンドが壊れないよう、パスは環境変数で渡す
+      System::Call 'kernel32::SetEnvironmentVariable(t "REOPENED_MARKER", t "$PLUGINSDIR\reopened")'
+      ExecShell "open" "$PowerShellPath" `-NoProfile -NonInteractive -Command "$$installer = Get-Process -Id $0; $$closing = (Get-CimInstance Win32_Process -Filter ProcessId=$0).ParentProcessId; while ($$installer -and -not $$installer.HasExited) { if (Get-CimInstance Win32_Process -Filter 'Name=''${APP_EXECUTABLE_FILENAME}''' | Where-Object { $$_.SessionId -eq $$installer.SessionId -and $$closing -notin $$_.ProcessId, $$_.ParentProcessId }) { New-Item $$env:REOPENED_MARKER -ItemType File | Out-Null; break }; Start-Sleep -Milliseconds 100 }"` SW_HIDE
     ${endIf}
     !insertmacro IS_POWERSHELL_AVAILABLE
     !insertmacro _CHECK_APP_RUNNING
