@@ -42,6 +42,24 @@ describe('ログ同期による logStore への保存', () => {
       .all()
       .map((row) => row.playerName);
 
+  it('アプリのメモリの使用量が多くても、ログを保存する', async () => {
+    const lines = [
+      ...logLine.worldJoin('2025.05.02 10:00:00', 1),
+      logLine.playerJoin('2025.05.02 10:00:05', 12),
+    ];
+    env.writeRawLog(lines);
+    const memoryUsage = process.memoryUsage();
+    vi.spyOn(process, 'memoryUsage').mockReturnValue({
+      ...memoryUsage,
+      heapUsed: 4 * 1024 ** 3,
+    });
+
+    await sync();
+
+    expect(env.readLogStoreLines()).toEqual(lines);
+    expect(joinedPlayerNames()).toEqual(['Player12']);
+  });
+
   it('VRChat が書いている途中の行は、書き終わってから保存する', async () => {
     const world = logLine.worldJoin('2025.05.02 10:00:00', 1);
     const player = logLine.playerJoin('2025.05.02 10:00:05', 12);
