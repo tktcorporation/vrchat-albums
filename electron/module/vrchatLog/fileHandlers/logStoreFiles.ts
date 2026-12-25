@@ -1,4 +1,4 @@
-import { promises as fs } from 'node:fs';
+import { createReadStream, promises as fs } from 'node:fs';
 import * as path from 'node:path';
 
 import { Effect } from 'effect';
@@ -50,6 +50,27 @@ export const inReadingOrder = (filePaths: readonly string[]): string[] => {
   return filePaths.toSorted((a, b) => (order(a) < order(b) ? -1 : 1));
 };
 
+/**
+ * 1 つのファイルから、要る行だけを集める。途中で読めなくなれば、読めた分を返さずに失敗する。
+ *
+ * 少しずつ読むのは、全体を 1 つの文字列にすると、文字列の長さの上限（約 5 億文字）を超えるファイルを読めないため。
+ */
+const readFileLines = async (
+  filePath: string,
+  isNeeded: (line: string) => boolean,
+): Promise<string[]> => {
+  const lines: string[] = [];
+  const isKept = (line: string) => line !== '' && isNeeded(line);
+  let unfinishedLine = '';
+  for await (const chunk of createReadStream(filePath, { encoding: 'utf8' })) {
+    const parts = `${unfinishedLine}${String(chunk)}`.split('\n');
+    unfinishedLine = parts.pop() ?? '';
+    pushAll(lines, parts.filter(isKept));
+  }
+  pushAll(lines, [unfinishedLine].filter(isKept));
+  return lines;
+};
+
 /** 同時に読むファイルの数 */
 const READ_CONCURRENCY = 5;
 
@@ -79,15 +100,12 @@ export const readLogFiles = async (
   for (let i = 0; i < filePaths.length; i += READ_CONCURRENCY) {
     const batch = filePaths.slice(i, i + READ_CONCURRENCY);
     const contents = await Promise.allSettled(
-      batch.map((filePath) => fs.readFile(filePath, 'utf8')),
+      batch.map((filePath) => readFileLines(filePath, isNeeded)),
     );
     for (const [index, content] of contents.entries()) {
       match(content)
         .with({ status: 'fulfilled' }, ({ value }) => {
-          pushAll(
-            result.lines,
-            value.split('\n').filter((line) => line !== '' && isNeeded(line)),
-          );
+          pushAll(result.lines, value);
         })
         .with({ status: 'rejected' }, ({ reason }) => {
           result.unreadable.push({ path: batch[index], cause: reason });

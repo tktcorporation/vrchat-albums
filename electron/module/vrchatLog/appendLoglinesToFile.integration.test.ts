@@ -208,6 +208,16 @@ describe('logStore のファイルの読み書き', () => {
     );
   });
 
+  it('大きいファイルを少しずつ読んでも、日本語の途中や行の途中で崩れない', async () => {
+    const lines = Array.from(
+      { length: 20_000 },
+      (_, n) => `2024.05.15 12:00:00 ${'あ🎉'.repeat(n % 7)}${n}`,
+    );
+    seed(monthFile('2024-05'), lines.join('\n'));
+
+    expect((await readStoredLinesSince({})).lines).toEqual(lines);
+  });
+
   it('1 か月に 20 万行あるファイルを読める', async () => {
     const lineCount = 200_000;
     seed(
