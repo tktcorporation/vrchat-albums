@@ -1,0 +1,37 @@
+name: Window Buttons
+
+# Windows の本物の画面で、ウィンドウの上のボタンをマウスで押す（playwright/window-buttons.spec.ts）。
+on:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node and Install Dependencies
+        uses: ./.github/actions/setup-node-and-install
+
+      - name: Build main process
+        run: pnpm build:electron
+
+      # 拡大率のある画面で、ずれずに押せることも確かめる
+      - name: Set display to 1920x1080 at 125%
+        shell: powershell
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Add-Type -Path playwright/win-mouse.cs
+          [WinMouse]::SetScale(1)
+
+      - name: Click the buttons
+        run: pnpm exec playwright test window-buttons --reporter=list

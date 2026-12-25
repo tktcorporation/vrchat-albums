@@ -1,0 +1,31 @@
+name: Tmp Buttons
+on: { push: { branches: ['claude/window-edge-glass-rpwmo3'] } }
+jobs:
+  t:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025, css: fixed }
+          - { os: windows-2025, css: broken }
+          - { os: windows-2022, css: fixed }
+          - { os: windows-11-arm, css: fixed }
+    name: ${{ matrix.os }} ${{ matrix.css }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-node-and-install
+      - run: pnpm build:electron
+      - if: matrix.css == 'broken'
+        shell: bash
+        run: sed -i 's/window-rim::before/window-rim::after/' src/index.css
+      - shell: powershell
+        run: |
+          if (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) { Set-DisplayResolution -Width 1920 -Height 1080 -Force }
+          Add-Type -Path playwright/win-mouse.cs
+          [WinMouse]::SetScale(1)
+      - run: pnpm exec playwright test window-buttons --reporter=list
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "r-${{ matrix.os }}-${{ matrix.css }}", path: test-results, if-no-files-found: ignore }

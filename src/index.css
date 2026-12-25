@@ -305,8 +305,11 @@
  * 窓の上端の光。ガラスの板の縁に光が当たったように見せ、窓の上端を背景から浮かせる。
  * 周りの縁と影と角丸は OS が描く（electron/windowSurface.ts）。角の丸みは OS ごとに違うので、光は角の手前で消す。
  * 位置の基準（relative など）は、使う側の要素に付ける。
+ *
+ * ::after にはしない。擬似要素も親の window-drag を受け継ぎ、窓を動かす場所は後ろに書いた要素が勝つ。
+ * ::after だと光がバー全体を覆って、中のボタンにクリックが届かなくなる（`playwright/window-buttons.spec.ts`）。
  */
-.window-rim::after {
+.window-rim::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -354,7 +357,7 @@ html[data-fullscreen] {
   --square-rim: var(--rim);
 }
 @media (forced-colors: active) {
-  .window-rim::after,
+  .window-rim::before,
   body::after {
     display: none;
   }
