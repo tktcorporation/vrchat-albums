@@ -1,15 +1,26 @@
+import * as datefns from 'date-fns';
 import { Effect } from 'effect';
 import { match } from 'ts-pattern';
 
 import { toError } from '../../../lib/errorMapping';
 import { logger } from '../../../lib/logger';
-import { deleteLogRecords } from '../../logInfo/logRecords';
+import {
+  type LogInfo,
+  replaceLogRecords,
+  toLogRecordKey,
+} from '../../logInfo/logRecords';
 import {
   isRawLogMissing,
   reloadRawLogsHoldingLock,
   withLogSyncLock,
 } from '../../logSync/service';
-import { removeLogLines } from '../fileHandlers/logStorageManager';
+import {
+  type LogStoreAccessFailed,
+  readStoredLinesAround,
+  removeLogLines,
+} from '../fileHandlers/logStorageManager';
+import { castToVRChatLogLine } from '../model';
+import { convertLogLinesToWorldAndPlayerJoinLogInfos } from '../parsers';
 import {
   backupService,
   getBackupErrorMessage,
@@ -21,6 +32,7 @@ import {
   type RollbackServiceError,
   RollbackStatusNotSaved,
 } from './errors';
+import type { ImportJournal } from './importJournal';
 
 /**
  * RollbackServiceError からユーザー向けメッセージを取得
@@ -50,6 +62,30 @@ export const getRollbackErrorMessage = (error: RollbackServiceError): string =>
     .otherwise(getBackupErrorMessage);
 
 /**
+ * 取り込みで DB に登録した出来事のうち、足した行を取り除いた後も、残る行から読めるもの。
+ *
+ * 取り込む前から保存してあった行や、同じ出来事を VRChat のログから保存した行（先頭の書き方が違うので別の行になる）が残る。
+ */
+const findRemainingRecords = (
+  journal: ImportJournal,
+): Effect.Effect<LogInfo[], LogStoreAccessFailed> =>
+  Effect.gen(function* () {
+    const added = new Set<string>(Object.values(journal.addedLines).flat());
+    const remainingLines = (yield* readStoredLinesAround([
+      ...Object.keys(journal.addedLines),
+      ...journal.addedRecords.map(({ at }) => datefns.format(at, 'yyyy-MM')),
+    ])).filter((line) => !added.has(line));
+    const addedKeys = new Set(
+      journal.addedRecords.map((key) => JSON.stringify(key)),
+    );
+    return convertLogLinesToWorldAndPlayerJoinLogInfos(
+      remainingLines.map((line) => castToVRChatLogLine(line)),
+    ).logInfos.filter((logInfo) =>
+      addedKeys.has(JSON.stringify(toLogRecordKey(logInfo))),
+    );
+  });
+
+/**
  * 取り込みを元に戻すサービス
  *
  * @see docs/log-sync-architecture.md - 取り込みと、元に戻す処理
@@ -74,19 +110,20 @@ export class RollbackService {
         }
 
         const journal = yield* backupService.readJournal(backup);
+        const remainingRecords = yield* findRemainingRecords(journal);
         yield* removeLogLines(new Map(Object.entries(journal.addedLines)));
-        // DBQueueError は Error ではない値なので、defect にする前に Error に変換する
-        yield* deleteLogRecords(journal.addedRecords).pipe(
+        yield* replaceLogRecords(journal.addedRecords, remainingRecords).pipe(
+          // DBQueueError は Error ではない値なので、defect にする前に Error に変換する
           Effect.catch((error) => Effect.die(toError(error))),
         );
-        if (!journal.rawLogsRead) {
-          yield* reloadRawLogsHoldingLock(lock).pipe(
-            Effect.catchIf(isRawLogMissing, () => Effect.void),
-            Effect.mapError(
-              (error) => new RollbackReloadFailed({ message: error.message }),
-            ),
-          );
-        }
+        // 取り込むときに VRChat のログのフォルダが無かったか、別のフォルダだったときは、取り除いた行が
+        // 今の VRChat のログにもあるので、すべて読んで足し直す
+        yield* reloadRawLogsHoldingLock(lock).pipe(
+          Effect.catchIf(isRawLogMissing, () => Effect.void),
+          Effect.mapError(
+            (error) => new RollbackReloadFailed({ message: error.message }),
+          ),
+        );
         const rolledBack: ImportBackupMetadata = {
           ...backup,
           status: 'rolled_back',
