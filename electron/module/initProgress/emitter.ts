@@ -65,7 +65,7 @@ let lastRunId = 0;
 let replaySource: (() => InitRunPayload | null) | null = null;
 
 /**
- * 新しい実行を始める。ログ同期のセマフォ（logSync/service.ts の syncMutex）の permit を持った状態で呼び、
+ * 新しい実行を始める。ログ同期の排他（`logSync/lock.ts`）の permit を持った状態で呼び、
  * 同じ permit の内側で `end` する。そのため実行が同時に 2 つ開くことは無い。
  *
  * 統計は起動画面だけが表示する値なので、`startup` の実行だけが集計する。起動後の単独の同期で写真テーブル

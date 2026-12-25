@@ -7,7 +7,7 @@ import {
   OptionalVRChatPlayerIdSchema,
   VRChatPlayerNameSchema,
 } from '../vrchatLog/model';
-import * as service from '../VRChatPlayerJoinLogModel/playerJoinLog.service';
+import { insertVRChatPlayerJoinLogs } from '../VRChatPlayerJoinLogModel/playerJoinInfoLog.model';
 import { getFrequentPlayerNames } from './service';
 
 // Remove unused imports
@@ -79,9 +79,7 @@ describe('logInfo service', () => {
         },
       ];
 
-      await Effect.runPromise(
-        service.createVRChatPlayerJoinLogModel(playerJoinLogList),
-      );
+      insertVRChatPlayerJoinLogs(client.getDB(), playerJoinLogList);
 
       const result = await Effect.runPromise(getFrequentPlayerNames(3));
 
@@ -218,9 +216,7 @@ describe('logInfo service', () => {
         },
       ];
 
-      await Effect.runPromise(
-        service.createVRChatPlayerJoinLogModel(playerJoinLogList),
-      );
+      insertVRChatPlayerJoinLogs(client.getDB(), playerJoinLogList);
 
       // 上位2名のみ取得
       const result = await Effect.runPromise(getFrequentPlayerNames(2));
@@ -282,9 +278,7 @@ describe('logInfo service', () => {
         },
       ];
 
-      await Effect.runPromise(
-        service.createVRChatPlayerJoinLogModel(playerJoinLogList),
-      );
+      insertVRChatPlayerJoinLogs(client.getDB(), playerJoinLogList);
 
       const result = await Effect.runPromise(getFrequentPlayerNames(3));
 
@@ -336,8 +330,9 @@ describe('logInfo service', () => {
         },
       ];
 
-      const createdEntries = await Effect.runPromise(
-        service.createVRChatPlayerJoinLogModel(playerJoinLogList),
+      const createdEntries = insertVRChatPlayerJoinLogs(
+        client.getDB(),
+        playerJoinLogList,
       );
       expect(createdEntries).toHaveLength(4); // 全て異なる時刻なので4つ作成される
 

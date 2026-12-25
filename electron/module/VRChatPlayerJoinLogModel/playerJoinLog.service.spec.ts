@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import * as client from '../../lib/db/client';
 import { VRChatPlayerNameSchema } from '../vrchatLog/model';
+import { insertVRChatPlayerJoinLogs } from './playerJoinInfoLog.model';
 import * as service from './playerJoinLog.service';
 
 const findLogsBetween = async (start: string, end: string) => {
@@ -20,7 +21,7 @@ const findLogsBetween = async (start: string, end: string) => {
 };
 
 describe('VRChatPlayerJoinLogModel', () => {
-  describe('createVRChatPlayerJoinLogModel', () => {
+  describe('insertVRChatPlayerJoinLogs', () => {
     beforeAll(async () => {
       await client.__initTestRDBClient();
     }, 10000);
@@ -45,9 +46,7 @@ describe('VRChatPlayerJoinLogModel', () => {
           playerId: null,
         },
       ];
-      await Effect.runPromise(
-        service.createVRChatPlayerJoinLogModel(playerJoinLogList),
-      );
+      insertVRChatPlayerJoinLogs(client.getDB(), playerJoinLogList);
       const logs = await findLogsBetween(
         '2021-01-01T00:00:00Z',
         '2021-01-03T00:00:00Z',
@@ -103,9 +102,7 @@ describe('VRChatPlayerJoinLogModel', () => {
           playerId: null,
         },
       ];
-      await Effect.runPromise(
-        service.createVRChatPlayerJoinLogModel(playerJoinLogList),
-      );
+      insertVRChatPlayerJoinLogs(client.getDB(), playerJoinLogList);
       const logs = await findLogsBetween(
         '2021-01-01T00:00:00Z',
         '2021-01-04T00:00:00Z',
@@ -142,8 +139,9 @@ describe('VRChatPlayerJoinLogModel', () => {
           playerId: null,
         },
       ];
-      const result1 = await Effect.runPromise(
-        service.createVRChatPlayerJoinLogModel(playerJoinLogList),
+      const result1 = insertVRChatPlayerJoinLogs(
+        client.getDB(),
+        playerJoinLogList,
       );
       expect(
         result1.map((log) => ({
@@ -159,9 +157,7 @@ describe('VRChatPlayerJoinLogModel', () => {
       // 2回目: DB既存レコードとの重複は INSERT OR IGNORE で無視される。
       // bulkCreate の戻り値にはスキップされたレコードも含まれうるため、
       // 戻り値の件数ではなく下の findAll で DB の最終状態を検証する。
-      await Effect.runPromise(
-        service.createVRChatPlayerJoinLogModel(playerJoinLogList),
-      );
+      insertVRChatPlayerJoinLogs(client.getDB(), playerJoinLogList);
 
       const logs = await findLogsBetween(
         '2021-01-01T00:00:00Z',
@@ -196,9 +192,7 @@ describe('VRChatPlayerJoinLogModel', () => {
           playerId: null,
         },
       ];
-      await Effect.runPromise(
-        service.createVRChatPlayerJoinLogModel(playerJoinLogList),
-      );
+      insertVRChatPlayerJoinLogs(client.getDB(), playerJoinLogList);
 
       const value = await Effect.runPromise(service.findLatestPlayerJoinLog());
 

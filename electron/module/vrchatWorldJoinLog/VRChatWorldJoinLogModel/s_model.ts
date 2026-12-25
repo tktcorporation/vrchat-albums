@@ -46,12 +46,6 @@ export const insertVRChatWorldJoinLogs = (
   );
 };
 
-/** 既定の DB に `insertVRChatWorldJoinLogs` を実行する。service 層から呼び出される */
-export const createVRChatWorldJoinLog = async (
-  vrchatWorldJoinLogList: VRChatWorldJoinLog[],
-): Promise<VRChatWorldJoinLogModel[]> =>
-  insertVRChatWorldJoinLogs(getDB(), vrchatWorldJoinLogList);
-
 /** すべてのワールド参加ログを返す */
 export const findAllVRChatWorldJoinLogList = async (): Promise<
   VRChatWorldJoinLogModel[]

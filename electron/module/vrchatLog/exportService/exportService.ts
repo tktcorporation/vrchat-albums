@@ -11,7 +11,7 @@ import { pathExistsAsync } from '../../../lib/pathExists';
 import { pushAll } from '../../../lib/pushAll';
 import { renameWithRetry, replaceFile } from '../../../lib/replaceFile';
 import { type LogPeriod, listLogRecords } from '../../logInfo/logRecords';
-import { withLogSyncLock } from '../../logSync/service';
+import { withLogSyncLock } from '../../logSync/lock';
 import {
   logRecordsToLines,
   type RecordLines,

@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerHost } from '../../lib/host';
 import { createTestHost } from '../../lib/host/testHost';
 import type { InitProgressRun } from '../initProgress/emitter';
+import { withLogSyncLock } from '../logSync/lock';
 // import type { VRChatWorldJoinLog } from '../vrchatLog/service';
 import * as vrchatLogService from '../vrchatLog/service';
 import { VRChatPhotoDirPathSchema } from '../vrchatPhoto/valueObjects';
@@ -35,12 +36,10 @@ vi.mock('../vrchatLog/service', () => ({
 
 vi.mock('../vrchatWorldJoinLog/service', () => ({
   findLatestWorldJoinLog: vi.fn().mockReturnValue(Effect.succeed(null)),
-  createVRChatWorldJoinLogModel: vi.fn().mockReturnValue(Effect.succeed([])),
 }));
 
 vi.mock('../VRChatPlayerJoinLogModel/playerJoinLog.service', () => ({
   findLatestPlayerJoinLog: vi.fn().mockReturnValue(Effect.succeed(null)),
-  createVRChatPlayerJoinLogModel: vi.fn().mockReturnValue(Effect.succeed([])),
 }));
 
 vi.mock('../VRChatPlayerLeaveLogModel/playerLeaveLog.service', () => ({
@@ -86,6 +85,9 @@ vi.mock('node:fs', () => ({
   statSync: vi.fn().mockReturnValue({ size: 100 }),
 }));
 
+const load = (options: Parameters<typeof loadLogInfoIndexFromVRChatLog>[1]) =>
+  withLogSyncLock((lock) => loadLogInfoIndexFromVRChatLog(lock, options));
+
 describe('loadLogInfoIndexFromVRChatLog', () => {
   beforeEach(() => {
     // 各テストの前にモックの状態をリセット
@@ -123,9 +125,7 @@ describe('loadLogInfoIndexFromVRChatLog', () => {
     const now = new Date('2024-02-15');
     vi.setSystemTime(now);
     try {
-      await Effect.runPromise(
-        loadLogInfoIndexFromVRChatLog({ excludeOldLogLoad: true }),
-      );
+      await Effect.runPromise(load({ excludeOldLogLoad: true }));
       expect(readStart()).toEqual(datefns.subYears(now, 1));
     } finally {
       vi.useRealTimers();
@@ -133,9 +133,7 @@ describe('loadLogInfoIndexFromVRChatLog', () => {
   });
 
   it('excludeOldLogLoad が false なら、保存したログをすべて読む', async () => {
-    await Effect.runPromise(
-      loadLogInfoIndexFromVRChatLog({ excludeOldLogLoad: false }),
-    );
+    await Effect.runPromise(load({ excludeOldLogLoad: false }));
     expect(readStart()).toBeUndefined();
   });
 
@@ -148,9 +146,7 @@ describe('loadLogInfoIndexFromVRChatLog', () => {
       worldJoinPhotoPaths,
     });
 
-    await Effect.runPromise(
-      loadLogInfoIndexFromVRChatLog({ excludeOldLogLoad: true }),
-    );
+    await Effect.runPromise(load({ excludeOldLogLoad: true }));
 
     expect(vrchatLogService.importLogLinesFromPhotoPaths).toHaveBeenCalledWith({
       photoPaths: worldJoinPhotoPaths,
@@ -169,9 +165,7 @@ describe('loadLogInfoIndexFromVRChatLog', () => {
     );
 
     await expect(
-      Effect.runPromise(
-        loadLogInfoIndexFromVRChatLog({ excludeOldLogLoad: true }),
-      ),
+      Effect.runPromise(load({ excludeOldLogLoad: true })),
     ).rejects.toThrow('unexpected');
     expect(
       vrchatLogService.importLogLinesFromPhotoPaths,
@@ -194,9 +188,7 @@ describe('loadLogInfoIndexFromVRChatLog', () => {
       { leaveDateTime: new Date('2024-02-08') } as VRChatPlayerLeaveLogModel,
     );
 
-    await Effect.runPromise(
-      loadLogInfoIndexFromVRChatLog({ excludeOldLogLoad: true }),
-    );
+    await Effect.runPromise(load({ excludeOldLogLoad: true }));
 
     expect(readStart()).toEqual(latestPlayerJoinDate);
   });
@@ -369,9 +361,7 @@ describe('loadLogInfoIndexFromVRChatLog の photo_index 進捗', () => {
       end: vi.fn(),
     };
 
-    await Effect.runPromise(
-      loadLogInfoIndexFromVRChatLog({ excludeOldLogLoad: true, progress: run }),
-    );
+    await Effect.runPromise(load({ excludeOldLogLoad: true, progress: run }));
 
     const photoIndexCalls = vi
       .mocked(run.stage)
@@ -440,9 +430,7 @@ describe('loadLogInfoIndexFromVRChatLog の photo_index 進捗', () => {
       end: vi.fn(),
     };
 
-    await Effect.runPromise(
-      loadLogInfoIndexFromVRChatLog({ excludeOldLogLoad: true, progress: run }),
-    );
+    await Effect.runPromise(load({ excludeOldLogLoad: true, progress: run }));
 
     const calls = vi
       .mocked(run.stage)
@@ -481,9 +469,7 @@ describe('loadLogInfoIndexFromVRChatLog の photo_index 進捗', () => {
       end: vi.fn(),
     };
 
-    await Effect.runPromise(
-      loadLogInfoIndexFromVRChatLog({ excludeOldLogLoad: true, progress: run }),
-    );
+    await Effect.runPromise(load({ excludeOldLogLoad: true, progress: run }));
 
     expect(
       vi

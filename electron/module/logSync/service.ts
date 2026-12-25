@@ -1,4 +1,4 @@
-import { Cause, Effect, Exit, Semaphore } from 'effect';
+import { Effect } from 'effect';
 import { match, P } from 'ts-pattern';
 
 import { getDBQueue } from '../../lib/dbQueue';
@@ -24,6 +24,7 @@ import type { VRChatPlayerJoinLogModel } from '../VRChatPlayerJoinLogModel/playe
 import type { VRChatPlayerLeaveLogModel } from '../VRChatPlayerLeaveLogModel/playerLeaveLog.model';
 import type { VRChatWorldJoinLogModel } from '../vrchatWorldJoinLog/VRChatWorldJoinLogModel/s_model';
 import { generateMissingWorldJoinImages } from '../worldJoinImage/service';
+import { type LogSyncLock, withLogSyncLock } from './lock';
 
 interface LogSyncResults {
   createdWorldJoinLogModelList: VRChatWorldJoinLogModel[];
@@ -61,33 +62,6 @@ export const toInitSyncMode = (mode: LogSyncMode): InitLaunch['syncMode'] =>
     .with(LOG_SYNC_MODE.INCREMENTAL, () => 'incremental' as const)
     .exhaustive();
 
-/**
- * ログ同期の並行実行を直列化するセマフォ (permit=1)。
- *
- * logSyncController の定期バックグラウンド同期と、ユーザー操作による FULL/INCREMENTAL 同期が
- * 同時に走ると、appendLoglines → loadLogInfo の順序前提が崩れ、DB 二重書き込みやキャッシュ不整合を
- * 招く (ADR-001)。モジュールスコープで単一インスタンスを保持し、全ての syncLogs 呼び出しを直列化する。
- * 進捗ストリームの実行（initProgress/emitter.ts）も permit を持っている間に開始・終了するので、
- * 実行が重なることは無い。
- *
- * 生の boolean フラグ（共有可変状態）ではなく Semaphore を使う理由:
- * withPermits は Effect の完了時（成功・失敗・中断のいずれでも）permit を必ず解放するため、
- * フラグの戻し忘れやエラー経路での取りこぼしによるデッドロックが構造的に起きない。
- */
-const syncMutex = Effect.runSync(Semaphore.make(1));
-
-/**
- * syncMutex の permit を持っていることを示す値。withLogSyncLock だけが作れるので、
- * これを要求する関数は permit を持たない呼び出し元から呼べない。
- * permit は再入できないため、permit を持ったまま syncLogs を呼ぶと待ち続けてしまう。
- * その場合は syncLogsHoldingLock を使う。
- */
-class LogSyncLockToken {
-  /** private メンバーを持たせて構造的に同じ形の値と区別する（実行時には存在しない） */
-  declare private readonly brand: never;
-}
-export type LogSyncLock = LogSyncLockToken;
-
 type SyncLogsError = VRChatLogFileError | LogInfoError | LogInfoServiceError;
 
 /**
@@ -97,7 +71,7 @@ type SyncLogsError = VRChatLogFileError | LogInfoError | LogInfoServiceError;
  * 1. appendLoglines: VRChatのログファイルから新しいログ行を抽出し、アプリ内のログストアに保存
  * 2. loadLogInfo: 保存されたログをデータベースに読み込む
  *
- * 並行呼び出しは syncMutex により直列化され、同時実行による順序崩れを防ぐ。
+ * 並行呼び出しは `withLogSyncLock` により直列化され、同時実行による順序崩れを防ぐ。
  * 単独の同期として進捗ストリームの実行（`sync`）を permit の内側で開始・終了する。
  *
  * @param mode 同期モード (FULL: 全件処理, INCREMENTAL: 差分処理)
@@ -106,58 +80,31 @@ type SyncLogsError = VRChatLogFileError | LogInfoError | LogInfoServiceError;
 export function syncLogs(
   mode: LogSyncMode,
 ): Effect.Effect<LogSyncResults, SyncLogsError> {
-  return syncMutex.withPermits(1)(withOwnSyncRun(mode));
+  return withLogSyncLock((lock) => withOwnSyncRun(lock, mode));
 }
 
 /**
  * permit を既に持っている呼び出し元（起動時の初期化）からログ同期を行う。
  *
- * @param _lock permit を持っていることの証明にだけ使う値
  * @param progress 進捗を送る、呼び出し元の実行。ここでは開始も終了もしない
  */
 export function syncLogsHoldingLock(
-  _lock: LogSyncLock,
+  lock: LogSyncLock,
   mode: LogSyncMode,
   progress: InitProgressRun,
 ): Effect.Effect<LogSyncResults, SyncLogsError> {
-  return runSync(mode, progress);
+  return runSync(lock, mode, progress);
 }
-
-/**
- * syncMutex の permit を持っている間だけ task を実行する。
- * logStore のファイルや、ログから作った DB の行を書き換える処理を、ログ同期と重ならないようにするために使う。
- */
-export const withLogSyncLock = <A, E>(
-  task: (lock: LogSyncLock) => Effect.Effect<A, E>,
-): Effect.Effect<A, E> =>
-  syncMutex.withPermits(1)(Effect.suspend(() => task(new LogSyncLockToken())));
-
-/**
- * `withLogSyncLock` の Promise 版。
- * 起動時の初期化が、進捗ストリームの実行の開始から終了までを単独の同期と重ならないようにするために使う。
- * task の reject はそのまま呼び出し元へ伝える。
- */
-export const runWithLogSyncLock = async <T>(
-  task: (lock: LogSyncLock) => Promise<T>,
-): Promise<T> => {
-  const exit = await Effect.runPromiseExit(
-    withLogSyncLock((lock) => Effect.promise(() => task(lock))),
-  );
-  return Exit.match(exit, {
-    onSuccess: (value) => value,
-    onFailure: (cause) => {
-      throw Cause.squash(cause);
-    },
-  });
-};
 
 /** VRChat のログファイルから、まだ保存していない行を logStore に足す */
 const appendRawLogs = (
+  lock: LogSyncLock,
   processAll: boolean,
   progress?: InitProgressRun,
 ): Effect.Effect<AppendLoglinesResult, VRChatLogFileError> =>
   Effect.tryPromise({
-    try: () => appendLoglinesToFileFromLogFilePathList(processAll, progress),
+    try: () =>
+      appendLoglinesToFileFromLogFilePathList(lock, processAll, progress),
     catch: (error) => {
       logger.error({
         message: 'Failed to append log lines',
@@ -189,24 +136,26 @@ export const isRawLogMissing = (error: unknown): boolean =>
  * 差分同期は DB の最新の日時より前の行を読まないので、古い記録を足す前と、途中の行を取り除いた後に使う。
  */
 export const reloadRawLogsHoldingLock = (
-  _lock: LogSyncLock,
+  lock: LogSyncLock,
 ): Effect.Effect<void, VRChatLogFileError> =>
   Effect.gen(function* () {
-    const { processedLogLines } = yield* appendRawLogs(true);
+    const { processedLogLines } = yield* appendRawLogs(lock, true);
     const { logInfos } =
       convertLogLinesToWorldAndPlayerJoinLogInfos(processedLogLines);
     yield* (
       getDBQueue()
-        .transaction((tx) => insertLogInfos(tx, logInfos), 'logSync.reload')
+        .transaction(
+          (tx) => insertLogInfos(lock, tx, logInfos),
+          'logSync.reload',
+        )
         // DBQueueError は Error ではない値なので、defect にする前に Error に変換する
         .pipe(Effect.catch((error) => Effect.die(toError(error))))
     );
   });
 
-/**
- * appendLoglines → loadLogInfo を順に実行する本体。permit の取得は呼び出し側が行う。
- */
+/** appendLoglines → loadLogInfo を順に実行する本体 */
 const runSync = (
+  lock: LogSyncLock,
   mode: LogSyncMode,
   progress: InitProgressRun,
 ): Effect.Effect<LogSyncResults, SyncLogsError> =>
@@ -218,14 +167,14 @@ const runSync = (
     // Step 1: VRChatログファイルから新しいログ行を抽出・保存
     // ファイル単位の進捗は appendLoglinesToFileFromLogFilePathList 内で送られる
     progress.stage('log_append', 0);
-    const appendResult = yield* appendRawLogs(isFullSync, progress);
+    const appendResult = yield* appendRawLogs(lock, isFullSync, progress);
     progress.stage('log_append', 100);
 
     // Step 2: 保存されたログをデータベースに読み込む
     // INCREMENTAL モードでは step1 で処理済みのログ行を直接渡し、
     // logStore ファイルの再読み込みをスキップする
     // log_load 以降（写真インデックスまで）の進捗は loadLogInfoIndexFromVRChatLog 内で送られる
-    const loadResult = yield* loadLogInfoIndexFromVRChatLog({
+    const loadResult = yield* loadLogInfoIndexFromVRChatLog(lock, {
       excludeOldLogLoad: !isFullSync,
       preLoadedLogLines: isFullSync
         ? undefined
@@ -243,10 +192,10 @@ const runSync = (
 
 /**
  * 単独のログ同期（手動更新・バックグラウンド同期など）を、自分の進捗ストリームの実行で行う。
- * syncMutex の permit の内側で呼ぶので、他の実行と重ならない。
  * 種類は `sync` なので、起動画面はこの実行を表示せず、統計の集計も行われない。
  */
 const withOwnSyncRun = (
+  lock: LogSyncLock,
   mode: LogSyncMode,
 ): Effect.Effect<LogSyncResults, SyncLogsError> =>
   Effect.suspend(() => {
@@ -254,7 +203,7 @@ const withOwnSyncRun = (
       syncMode: toInitSyncMode(mode),
       isFirstLaunch: false,
     });
-    return runSync(mode, run).pipe(
+    return runSync(lock, mode, run).pipe(
       Effect.onExit((exit) =>
         Effect.sync(() => {
           run.end(exit._tag === 'Success' ? 'completed' : 'error');

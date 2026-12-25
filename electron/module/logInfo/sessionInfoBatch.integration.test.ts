@@ -1,7 +1,6 @@
 import { EventEmitter } from 'node:events';
 
 import { parseISO } from 'date-fns';
-import { Effect } from 'effect';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import * as client from '../../lib/db/client';
@@ -12,8 +11,8 @@ import {
   VRChatWorldInstanceIdSchema,
   VRChatWorldNameSchema,
 } from '../vrchatLog/model';
-import * as playerJoinLogService from '../VRChatPlayerJoinLogModel/playerJoinLog.service';
-import * as worldJoinLogService from '../vrchatWorldJoinLog/service';
+import { insertVRChatPlayerJoinLogs } from '../VRChatPlayerJoinLogModel/playerJoinInfoLog.model';
+import { insertVRChatWorldJoinLogs } from '../vrchatWorldJoinLog/VRChatWorldJoinLogModel/s_model';
 import { createVRChatWorldJoinLogFromPhoto } from '../vrchatWorldJoinLogFromPhoto/service';
 import { logInfoRouter } from './logInfoCointroller';
 
@@ -23,32 +22,28 @@ const createWorldJoin = (
   worldName: string,
   joinDate: Date,
 ) =>
-  Effect.runPromise(
-    worldJoinLogService.createVRChatWorldJoinLogModel([
-      {
-        logType: 'worldJoin' as const,
-        worldId: VRChatWorldIdSchema.parse(
-          `wrld_${worldSuffix}-0000-0000-0000-000000000000`,
-        ),
-        worldName: VRChatWorldNameSchema.parse(worldName),
-        worldInstanceId: VRChatWorldInstanceIdSchema.parse('12345'),
-        joinDate,
-      },
-    ]),
-  );
+  insertVRChatWorldJoinLogs(client.getDB(), [
+    {
+      logType: 'worldJoin' as const,
+      worldId: VRChatWorldIdSchema.parse(
+        `wrld_${worldSuffix}-0000-0000-0000-000000000000`,
+      ),
+      worldName: VRChatWorldNameSchema.parse(worldName),
+      worldInstanceId: VRChatWorldInstanceIdSchema.parse('12345'),
+      joinDate,
+    },
+  ]);
 
 /** テスト用にプレイヤー参加ログを 1 件作る */
 const createPlayerJoin = (playerName: string, joinDate: Date) =>
-  Effect.runPromise(
-    playerJoinLogService.createVRChatPlayerJoinLogModel([
-      {
-        logType: 'playerJoin' as const,
-        playerId: OptionalVRChatPlayerIdSchema.parse(null),
-        playerName: VRChatPlayerNameSchema.parse(playerName),
-        joinDate,
-      },
-    ]),
-  );
+  insertVRChatPlayerJoinLogs(client.getDB(), [
+    {
+      logType: 'playerJoin' as const,
+      playerId: OptionalVRChatPlayerIdSchema.parse(null),
+      playerName: VRChatPlayerNameSchema.parse(playerName),
+      joinDate,
+    },
+  ]);
 
 /** getSessionInfoBatch を呼び出す */
 const callBatch = (joinDateTimes: Date[]) => {
@@ -88,70 +83,62 @@ describe('SessionInfoBatch world change behavior', () => {
     const player3JoinTime = parseISO('2024-01-01T10:40:00Z');
 
     // World A に参加
-    await Effect.runPromise(
-      worldJoinLogService.createVRChatWorldJoinLogModel([
-        {
-          logType: 'worldJoin' as const,
-          worldId: VRChatWorldIdSchema.parse(
-            'wrld_aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-          ),
-          worldName: VRChatWorldNameSchema.parse('World A'),
-          worldInstanceId: VRChatWorldInstanceIdSchema.parse('12345'),
-          joinDate: worldAJoinTime,
-        },
-      ]),
-    );
+    insertVRChatWorldJoinLogs(client.getDB(), [
+      {
+        logType: 'worldJoin' as const,
+        worldId: VRChatWorldIdSchema.parse(
+          'wrld_aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+        ),
+        worldName: VRChatWorldNameSchema.parse('World A'),
+        worldInstanceId: VRChatWorldInstanceIdSchema.parse('12345'),
+        joinDate: worldAJoinTime,
+      },
+    ]);
 
     // World A でプレイヤーが参加
-    await Effect.runPromise(
-      playerJoinLogService.createVRChatPlayerJoinLogModel([
-        {
-          logType: 'playerJoin' as const,
-          playerId: OptionalVRChatPlayerIdSchema.parse(
-            'usr_11111111-1111-1111-1111-111111111111',
-          ),
-          playerName: VRChatPlayerNameSchema.parse('Player1'),
-          joinDate: player1JoinTime,
-        },
-        {
-          logType: 'playerJoin' as const,
-          playerId: OptionalVRChatPlayerIdSchema.parse(
-            'usr_22222222-2222-2222-2222-222222222222',
-          ),
-          playerName: VRChatPlayerNameSchema.parse('Player2'),
-          joinDate: player2JoinTime,
-        },
-      ]),
-    );
+    insertVRChatPlayerJoinLogs(client.getDB(), [
+      {
+        logType: 'playerJoin' as const,
+        playerId: OptionalVRChatPlayerIdSchema.parse(
+          'usr_11111111-1111-1111-1111-111111111111',
+        ),
+        playerName: VRChatPlayerNameSchema.parse('Player1'),
+        joinDate: player1JoinTime,
+      },
+      {
+        logType: 'playerJoin' as const,
+        playerId: OptionalVRChatPlayerIdSchema.parse(
+          'usr_22222222-2222-2222-2222-222222222222',
+        ),
+        playerName: VRChatPlayerNameSchema.parse('Player2'),
+        joinDate: player2JoinTime,
+      },
+    ]);
 
     // World B に参加（World A から退出）
-    await Effect.runPromise(
-      worldJoinLogService.createVRChatWorldJoinLogModel([
-        {
-          logType: 'worldJoin' as const,
-          worldId: VRChatWorldIdSchema.parse(
-            'wrld_bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
-          ),
-          worldName: VRChatWorldNameSchema.parse('World B'),
-          worldInstanceId: VRChatWorldInstanceIdSchema.parse('67890'),
-          joinDate: worldBJoinTime,
-        },
-      ]),
-    );
+    insertVRChatWorldJoinLogs(client.getDB(), [
+      {
+        logType: 'worldJoin' as const,
+        worldId: VRChatWorldIdSchema.parse(
+          'wrld_bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+        ),
+        worldName: VRChatWorldNameSchema.parse('World B'),
+        worldInstanceId: VRChatWorldInstanceIdSchema.parse('67890'),
+        joinDate: worldBJoinTime,
+      },
+    ]);
 
     // World B でプレイヤーが参加
-    await Effect.runPromise(
-      playerJoinLogService.createVRChatPlayerJoinLogModel([
-        {
-          logType: 'playerJoin' as const,
-          playerId: OptionalVRChatPlayerIdSchema.parse(
-            'usr_33333333-3333-3333-3333-333333333333',
-          ),
-          playerName: VRChatPlayerNameSchema.parse('Player3'),
-          joinDate: player3JoinTime,
-        },
-      ]),
-    );
+    insertVRChatPlayerJoinLogs(client.getDB(), [
+      {
+        logType: 'playerJoin' as const,
+        playerId: OptionalVRChatPlayerIdSchema.parse(
+          'usr_33333333-3333-3333-3333-333333333333',
+        ),
+        playerName: VRChatPlayerNameSchema.parse('Player3'),
+        joinDate: player3JoinTime,
+      },
+    ]);
 
     // テスト実行
     const router = logInfoRouter();
@@ -199,86 +186,74 @@ describe('SessionInfoBatch world change behavior', () => {
     const playerZJoinTime = parseISO('2024-01-02T10:10:00Z');
 
     // 3つのワールドに順番に参加
-    await Effect.runPromise(
-      worldJoinLogService.createVRChatWorldJoinLogModel([
-        {
-          logType: 'worldJoin' as const,
-          worldId: VRChatWorldIdSchema.parse(
-            'wrld_12345678-1234-5678-abcd-123456789abc',
-          ),
-          worldName: VRChatWorldNameSchema.parse('World X'),
-          worldInstanceId: VRChatWorldInstanceIdSchema.parse('11111'),
-          joinDate: worldXJoinTime,
-        },
-      ]),
-    );
+    insertVRChatWorldJoinLogs(client.getDB(), [
+      {
+        logType: 'worldJoin' as const,
+        worldId: VRChatWorldIdSchema.parse(
+          'wrld_12345678-1234-5678-abcd-123456789abc',
+        ),
+        worldName: VRChatWorldNameSchema.parse('World X'),
+        worldInstanceId: VRChatWorldInstanceIdSchema.parse('11111'),
+        joinDate: worldXJoinTime,
+      },
+    ]);
 
-    await Effect.runPromise(
-      playerJoinLogService.createVRChatPlayerJoinLogModel([
-        {
-          logType: 'playerJoin' as const,
-          playerId: OptionalVRChatPlayerIdSchema.parse(
-            'usr_12345678-1234-5678-abcd-123456789abc',
-          ),
-          playerName: VRChatPlayerNameSchema.parse('PlayerX'),
-          joinDate: playerXJoinTime,
-        },
-      ]),
-    );
+    insertVRChatPlayerJoinLogs(client.getDB(), [
+      {
+        logType: 'playerJoin' as const,
+        playerId: OptionalVRChatPlayerIdSchema.parse(
+          'usr_12345678-1234-5678-abcd-123456789abc',
+        ),
+        playerName: VRChatPlayerNameSchema.parse('PlayerX'),
+        joinDate: playerXJoinTime,
+      },
+    ]);
 
-    await Effect.runPromise(
-      worldJoinLogService.createVRChatWorldJoinLogModel([
-        {
-          logType: 'worldJoin' as const,
-          worldId: VRChatWorldIdSchema.parse(
-            'wrld_87654321-4321-8765-dcba-987654321cba',
-          ),
-          worldName: VRChatWorldNameSchema.parse('World Y'),
-          worldInstanceId: VRChatWorldInstanceIdSchema.parse('22222'),
-          joinDate: worldYJoinTime,
-        },
-      ]),
-    );
+    insertVRChatWorldJoinLogs(client.getDB(), [
+      {
+        logType: 'worldJoin' as const,
+        worldId: VRChatWorldIdSchema.parse(
+          'wrld_87654321-4321-8765-dcba-987654321cba',
+        ),
+        worldName: VRChatWorldNameSchema.parse('World Y'),
+        worldInstanceId: VRChatWorldInstanceIdSchema.parse('22222'),
+        joinDate: worldYJoinTime,
+      },
+    ]);
 
-    await Effect.runPromise(
-      playerJoinLogService.createVRChatPlayerJoinLogModel([
-        {
-          logType: 'playerJoin' as const,
-          playerId: OptionalVRChatPlayerIdSchema.parse(
-            'usr_87654321-4321-8765-dcba-987654321cba',
-          ),
-          playerName: VRChatPlayerNameSchema.parse('PlayerY'),
-          joinDate: playerYJoinTime,
-        },
-      ]),
-    );
+    insertVRChatPlayerJoinLogs(client.getDB(), [
+      {
+        logType: 'playerJoin' as const,
+        playerId: OptionalVRChatPlayerIdSchema.parse(
+          'usr_87654321-4321-8765-dcba-987654321cba',
+        ),
+        playerName: VRChatPlayerNameSchema.parse('PlayerY'),
+        joinDate: playerYJoinTime,
+      },
+    ]);
 
-    await Effect.runPromise(
-      worldJoinLogService.createVRChatWorldJoinLogModel([
-        {
-          logType: 'worldJoin' as const,
-          worldId: VRChatWorldIdSchema.parse(
-            'wrld_abcdef12-3456-7890-abcd-ef1234567890',
-          ),
-          worldName: VRChatWorldNameSchema.parse('World Z'),
-          worldInstanceId: VRChatWorldInstanceIdSchema.parse('33333'),
-          joinDate: worldZJoinTime,
-        },
-      ]),
-    );
+    insertVRChatWorldJoinLogs(client.getDB(), [
+      {
+        logType: 'worldJoin' as const,
+        worldId: VRChatWorldIdSchema.parse(
+          'wrld_abcdef12-3456-7890-abcd-ef1234567890',
+        ),
+        worldName: VRChatWorldNameSchema.parse('World Z'),
+        worldInstanceId: VRChatWorldInstanceIdSchema.parse('33333'),
+        joinDate: worldZJoinTime,
+      },
+    ]);
 
-    await Effect.runPromise(
-      playerJoinLogService.createVRChatPlayerJoinLogModel([
-        {
-          logType: 'playerJoin' as const,
-          playerId: OptionalVRChatPlayerIdSchema.parse(
-            'usr_abcdef12-3456-7890-abcd-ef1234567890',
-          ),
-          playerName: VRChatPlayerNameSchema.parse('PlayerZ'),
-          joinDate: playerZJoinTime,
-        },
-      ]),
-    );
+    insertVRChatPlayerJoinLogs(client.getDB(), [
+      {
+        logType: 'playerJoin' as const,
+        playerId: OptionalVRChatPlayerIdSchema.parse(
+          'usr_abcdef12-3456-7890-abcd-ef1234567890',
+        ),
+        playerName: VRChatPlayerNameSchema.parse('PlayerZ'),
+        joinDate: playerZJoinTime,
+      },
+    ]);
 
     // バッチで全セッション情報を取得
     const router = logInfoRouter();

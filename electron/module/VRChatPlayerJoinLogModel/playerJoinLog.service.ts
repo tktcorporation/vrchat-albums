@@ -1,34 +1,11 @@
 import { Effect } from 'effect';
 
 import { enqueueTask } from '../../lib/dbHelper';
-import type { VRChatPlayerJoinLog } from '../vrchatLog/service';
 import {
   PlayerJoinLogDatabaseError,
   type PlayerJoinLogServiceError,
 } from './errors';
 import * as model from './playerJoinInfoLog.model';
-
-/**
- * VRChatのプレイヤー参加ログを作成する
- * @param playerJoinLogList プレイヤー参加ログのリスト
- * @returns 新しく登録したプレイヤー参加ログのリスト（既にあった行は含まない）
- */
-export const createVRChatPlayerJoinLogModel = (
-  playerJoinLogList: VRChatPlayerJoinLog[],
-): Effect.Effect<
-  model.VRChatPlayerJoinLogModel[],
-  PlayerJoinLogServiceError
-> => {
-  return Effect.tryPromise({
-    try: () => model.createVRChatPlayerJoinLog(playerJoinLogList),
-    catch: (e) =>
-      new PlayerJoinLogDatabaseError({
-        message: `プレイヤー参加ログの作成に失敗しました: ${
-          e instanceof Error ? e.message : String(e)
-        }`,
-      }),
-  });
-};
 
 /**
  * プレイヤー参加ログのデータ型

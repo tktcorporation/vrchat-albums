@@ -38,7 +38,10 @@ describe('module/logInfo/s_model', () => {
     client.__cleanupTestRDBClient();
   });
   it('has a model', async () => {
-    const created = await model.createVRChatWorldJoinLog(worldJoinLogList);
+    const created = model.insertVRChatWorldJoinLogs(
+      client.getDB(),
+      worldJoinLogList,
+    );
     expect(created).toHaveLength(2);
   });
   it('findAllVRChatWorldJoinLogList', async () => {

@@ -17,11 +17,10 @@ import {
 import { getHost } from '../../lib/host';
 import { logger } from '../../lib/logger';
 import { beginInitProgressRun } from '../initProgress/emitter';
+import { type LogSyncLock, runWithLogSyncLock } from '../logSync/lock';
 import {
   LOG_SYNC_MODE,
-  type LogSyncLock,
   type LogSyncMode,
-  runWithLogSyncLock,
   syncLogsHoldingLock,
   toInitSyncMode,
 } from '../logSync/service';

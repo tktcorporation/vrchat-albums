@@ -1,5 +1,4 @@
 import * as datefns from 'date-fns';
-import { Effect } from 'effect';
 import {
   afterAll,
   beforeAll,
@@ -12,7 +11,7 @@ import {
 
 import * as client from '../../lib/db/client';
 import { VRChatPlayerNameSchema } from '../vrchatLog/model';
-import * as playerJoinLogService from '../VRChatPlayerJoinLogModel/playerJoinLog.service';
+import { insertVRChatPlayerJoinLogs } from '../VRChatPlayerJoinLogModel/playerJoinInfoLog.model';
 
 describe('getFrequentPlayerNames tRPC endpoint integration tests', () => {
   beforeAll(async () => {
@@ -95,9 +94,7 @@ describe('getFrequentPlayerNames tRPC endpoint integration tests', () => {
       },
     ];
 
-    await Effect.runPromise(
-      playerJoinLogService.createVRChatPlayerJoinLogModel(testData),
-    );
+    insertVRChatPlayerJoinLogs(client.getDB(), testData);
 
     // logInfoRouter をインポートしてテスト
     const { logInfoRouter } = await import('./logInfoCointroller');
@@ -171,9 +168,7 @@ describe('getFrequentPlayerNames tRPC endpoint integration tests', () => {
       },
     ];
 
-    await Effect.runPromise(
-      playerJoinLogService.createVRChatPlayerJoinLogModel(testData),
-    );
+    insertVRChatPlayerJoinLogs(client.getDB(), testData);
 
     const { logInfoRouter } = await import('./logInfoCointroller');
     const router = logInfoRouter();
@@ -251,9 +246,7 @@ describe('getFrequentPlayerNames tRPC endpoint integration tests', () => {
       },
     ];
 
-    await Effect.runPromise(
-      playerJoinLogService.createVRChatPlayerJoinLogModel(testData),
-    );
+    insertVRChatPlayerJoinLogs(client.getDB(), testData);
 
     const { logInfoRouter } = await import('./logInfoCointroller');
     const router = logInfoRouter();

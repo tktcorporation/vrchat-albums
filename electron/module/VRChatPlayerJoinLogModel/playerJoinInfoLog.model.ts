@@ -62,12 +62,6 @@ export const insertVRChatPlayerJoinLogs = (
   );
 };
 
-/** 既定の DB に `insertVRChatPlayerJoinLogs` を実行する */
-export const createVRChatPlayerJoinLog = async (
-  playerJoinLogList: VRChatPlayerJoinLog[],
-): Promise<VRChatPlayerJoinLogModel[]> =>
-  insertVRChatPlayerJoinLogs(getDB(), playerJoinLogList);
-
 /** `[start, end)` の範囲の条件。end が null なら start 以降すべて */
 const joinDateTimeInRange = (start: Date, end: Date | null): SQL | undefined =>
   and(

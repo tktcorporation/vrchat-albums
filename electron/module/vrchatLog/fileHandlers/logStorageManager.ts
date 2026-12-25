@@ -10,6 +10,7 @@ import { toError } from '../../../lib/errorMapping';
 import { getHost } from '../../../lib/host';
 import { logger } from '../../../lib/logger';
 import { pushAll } from '../../../lib/pushAll';
+import type { LogSyncLock } from '../../logSync/lock';
 import type { VRChatLogLine } from '../model';
 import {
   inReadingOrder,
@@ -187,6 +188,7 @@ const excludeStored = (
 
 /** 月ごとの行を、その月のファイルの末尾に足す。既存のファイルは書き換えも分割もしない */
 export const appendLinesByMonth = (
+  _lock: LogSyncLock,
   linesByMonth: LogLinesByMonth,
 ): Effect.Effect<void> =>
   Effect.gen(function* () {
@@ -206,14 +208,15 @@ export const appendLinesByMonth = (
  * 投げる。ログ同期はそこで止まって DB の登録へ進まず、DB の最新の日時が変わらないので、次の同期が同じ行を
  * もう一度足しに来る。
  *
- * 同じ月への追記が重なると互いの行を壊すので、ログ同期の排他（`logSync/service.ts` の syncMutex）の中で呼ぶ。
- *
  * @param props.dedupCache 重複判定キャッシュ（省略時は毎回ファイルを読み込む）
  */
-export const appendLoglinesToFile = (props: {
-  logLines: readonly VRChatLogLine[];
-  dedupCache?: DedupCache;
-}): Effect.Effect<void> =>
+export const appendLoglinesToFile = (
+  lock: LogSyncLock,
+  props: {
+    logLines: readonly VRChatLogLine[];
+    dedupCache?: DedupCache;
+  },
+): Effect.Effect<void> =>
   Effect.gen(function* () {
     const dedupCache = props.dedupCache ?? createDedupCache();
     for (const [yearMonth, lines] of groupByMonth(props.logLines)) {
@@ -226,7 +229,7 @@ export const appendLoglinesToFile = (props: {
       if (newLines.length === 0) {
         continue;
       }
-      yield* appendLinesByMonth(new Map([[yearMonth, newLines]]));
+      yield* appendLinesByMonth(lock, new Map([[yearMonth, newLines]]));
       for (const line of newLines) {
         storedLines.add(line);
       }
@@ -361,9 +364,10 @@ export const findUnstoredLines = (
  * 保存済みのログから、渡した行だけを取り除く。残りの行は、順番も内容も変えない。
  *
  * 月のファイルを 1 つずつ置き換える。途中で落ちても残す行は必ずどちらかの内容に入っていて、
- * もう一度呼べば続きから取り除ける。ログ同期の排他の中で呼ぶ。
+ * もう一度呼べば続きから取り除ける。
  */
 export const removeLogLines = (
+  lock: LogSyncLock,
   linesByMonth: LogLinesByMonth,
 ): Effect.Effect<void, LogStoreAccessFailed> =>
   Effect.gen(function* () {
@@ -372,7 +376,7 @@ export const removeLogLines = (
       for (const filePath of yield* accessLogStore(() =>
         listMonthFiles(yearMonth),
       )) {
-        yield* removeLinesFromFile(filePath, removing).pipe(
+        yield* removeLinesFromFile(lock, filePath, removing).pipe(
           Effect.mapError(
             (error) =>
               new LogStoreAccessFailed({

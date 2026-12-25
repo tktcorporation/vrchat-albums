@@ -10,6 +10,7 @@ import {
   UserFacingError,
 } from '../../lib/errors';
 import type { InitProgressRun } from '../initProgress/emitter';
+import type { LogSyncLock } from '../logSync/lock';
 import { logger } from './../../lib/logger';
 import {
   consentedProcedure,
@@ -64,6 +65,7 @@ export interface AppendLoglinesResult {
  * @returns 処理結果。processedLogLines に新規処理されたログ行を含む。
  */
 export const appendLoglinesToFileFromLogFilePathList = async (
+  lock: LogSyncLock,
   processAll = false,
   progress?: InitProgressRun,
 ): Promise<AppendLoglinesResult> => {
@@ -175,7 +177,7 @@ export const appendLoglinesToFileFromLogFilePathList = async (
       // 各バッチを保存（dedupCacheで重複判定を高速化）
       // appendLoglinesToFile は Effect<void, never>
       await Effect.runPromise(
-        vrchatLogService.appendLoglinesToFile({
+        vrchatLogService.appendLoglinesToFile(lock, {
           logLines: filteredLogLines,
           dedupCache,
         }),

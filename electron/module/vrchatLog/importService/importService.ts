@@ -16,10 +16,10 @@ import {
   insertLogInfos,
   toLogRecordKey,
 } from '../../logInfo/logRecords';
+import { withLogSyncLock } from '../../logSync/lock';
 import {
   isRawLogMissing,
   reloadRawLogsHoldingLock,
-  withLogSyncLock,
 } from '../../logSync/service';
 import {
   backupService,
@@ -239,11 +239,11 @@ export class ImportService {
             ),
           );
 
-        yield* appendLinesByMonth(unstoredLines).pipe(
+        yield* appendLinesByMonth(lock, unstoredLines).pipe(
           Effect.andThen(
             getDBQueue()
               .transaction(
-                (tx) => insertLogInfos(tx, logInfos),
+                (tx) => insertLogInfos(lock, tx, logInfos),
                 'import.insert',
               )
               .pipe(Effect.orDie),
