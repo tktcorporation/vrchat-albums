@@ -41,11 +41,11 @@ import { eventEmitter } from '../../trpc';
 // モック後にインポート
 import type * as SettingStoreModule from '../settingStore';
 import { initSettingStore } from '../settingStore';
-import { rollbackService } from './backupService/rollbackService';
+import { undoImportService } from './importHistory/undoImportService';
 import { importService } from './importService/importService';
 import { vrchatLogRouter } from './vrchatLogController';
 
-describe('vrchatLogController unit tests - Import and Rollback', () => {
+describe('vrchatLogController unit tests - 取り込みと、元に戻す処理', () => {
   let router: ReturnType<typeof vrchatLogRouter>;
   let caller: ReturnType<ReturnType<typeof vrchatLogRouter>['createCaller']>;
 
@@ -76,20 +76,19 @@ describe('vrchatLogController unit tests - Import and Rollback', () => {
     });
   });
 
-  describe('バックアップ履歴', () => {
-    it('バックアップ履歴を取得できる', async () => {
-      // バックアップ履歴の取得
-      const historyResult = await caller.getImportBackupHistory();
+  describe('取り込みの履歴', () => {
+    it('取り込みの履歴を取得できる', async () => {
+      const historyResult = await caller.getImportHistory();
 
       // 初期状態では空であることを確認
       expect(historyResult).toEqual([]);
     });
   });
 
-  describe('ロールバック', () => {
-    it('存在しないバックアップへのロールバックはエラーになる', async () => {
+  describe('元に戻す', () => {
+    it('履歴に無い取り込みを元に戻そうとするとエラーになる', async () => {
       await expect(
-        caller.rollbackToBackup({ backupId: 'non-existent-backup-id' }),
+        caller.undoImport({ importId: 'non-existent-import-id' }),
       ).rejects.toThrow('バックアップが見つかりません');
     });
   });
@@ -115,24 +114,24 @@ describe('vrchatLogController unit tests - Import and Rollback', () => {
       expect(importSpy).not.toHaveBeenCalled();
     });
 
-    it('利用規約に未同意ならロールバックせずに拒む', async () => {
+    it('利用規約に未同意なら元に戻さずに拒む', async () => {
       termsConsent.accepted = false;
-      const rollbackSpy = vi.spyOn(rollbackService, 'rollbackToBackup');
+      const undoSpy = vi.spyOn(undoImportService, 'undoImport');
 
       await expect(
-        caller.rollbackToBackup({ backupId: 'any-backup-id' }),
+        caller.undoImport({ importId: 'any-import-id' }),
       ).rejects.toThrow('利用規約に同意してから操作してください');
-      expect(rollbackSpy).not.toHaveBeenCalled();
+      expect(undoSpy).not.toHaveBeenCalled();
     });
 
-    it('古い版の規約にしか同意していなければロールバックせずに拒む', async () => {
+    it('古い版の規約にしか同意していなければ元に戻さずに拒む', async () => {
       termsConsent.version = '0.0';
-      const rollbackSpy = vi.spyOn(rollbackService, 'rollbackToBackup');
+      const undoSpy = vi.spyOn(undoImportService, 'undoImport');
 
       await expect(
-        caller.rollbackToBackup({ backupId: 'any-backup-id' }),
+        caller.undoImport({ importId: 'any-import-id' }),
       ).rejects.toThrow('利用規約に同意してから操作してください');
-      expect(rollbackSpy).not.toHaveBeenCalled();
+      expect(undoSpy).not.toHaveBeenCalled();
     });
   });
 });

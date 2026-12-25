@@ -361,7 +361,7 @@ describe.each(LAYOUTS)('保存したログを読む処理: $name', (layout) => {
     const source = path.join(env.dirs.downloads, 'logStore-2024-05.txt');
     nodeFs.writeFileSync(source, toContent([...STORED['2024-05'], ...added]));
 
-    const { backup } = await logCaller.importLogStoreFiles({
+    const { metadata } = await logCaller.importLogStoreFiles({
       filePaths: [source],
     });
 
@@ -376,7 +376,7 @@ describe.each(LAYOUTS)('保存したログを読む処理: $name', (layout) => {
       }),
     );
 
-    await logCaller.rollbackToBackup({ backupId: backup.id });
+    await logCaller.undoImport({ importId: metadata.id });
 
     expect(env.readLogStoreLines().toSorted()).toEqual(ALL_LINES.toSorted());
     expect(await readShown()).toEqual(SHOWN);

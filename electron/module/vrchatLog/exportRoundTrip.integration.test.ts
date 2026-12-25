@@ -261,8 +261,8 @@ describe('書き出しと、書き出したものの取り込み', () => {
           .toSorted(),
       ).toEqual(expected.worlds);
 
-      const [imported] = await caller.getImportBackupHistory();
-      await caller.rollbackToBackup({ backupId: imported.id });
+      const [imported] = await caller.getImportHistory();
+      await caller.undoImport({ importId: imported.id });
       expect(env.readLogStoreLines()).toEqual([]);
       expect(readRecords()).toEqual({ worlds: [], joined: [], left: [] });
     };
@@ -309,8 +309,8 @@ describe('書き出しと、書き出したものの取り込み', () => {
 
       await caller.importLogStoreFiles({ filePaths: [source] });
       expect(readRecords().worlds).toHaveLength(1);
-      const [imported] = await caller.getImportBackupHistory();
-      await caller.rollbackToBackup({ backupId: imported.id });
+      const [imported] = await caller.getImportHistory();
+      await caller.undoImport({ importId: imported.id });
 
       expect(readRecords().worlds).toEqual([]);
     });
@@ -372,8 +372,8 @@ describe('書き出しと、書き出したものの取り込み', () => {
 
         await caller.importLogStoreFiles({ filePaths: [source] });
         expect(readRecords().worlds).toHaveLength(1);
-        const [imported] = await caller.getImportBackupHistory();
-        await caller.rollbackToBackup({ backupId: imported.id });
+        const [imported] = await caller.getImportHistory();
+        await caller.undoImport({ importId: imported.id });
 
         expect(env.readLogStoreLines()).toEqual([stored]);
         expect(readRecords().worlds).toEqual([]);
@@ -672,13 +672,13 @@ describe('書き出しと、書き出したものの取り込み', () => {
   it('システムのフォルダと同じ名前でも、読めるフォルダのログは取り込む', async () => {
     await record(LINES);
     const { exportedFiles } = await exportLogs();
-    const backupDir = path.join(outputPath, 'Recovery');
-    nodeFs.mkdirSync(backupDir);
-    const file = path.join(backupDir, 'logStore-2025-05.txt');
+    const recoveryDir = path.join(outputPath, 'Recovery');
+    nodeFs.mkdirSync(recoveryDir);
+    const file = path.join(recoveryDir, 'logStore-2025-05.txt');
     nodeFs.copyFileSync(exportedFiles[0], file);
 
     const { importedData } = await caller.importLogStoreFiles({
-      filePaths: [backupDir],
+      filePaths: [recoveryDir],
     });
 
     expect(importedData.processedFiles).toEqual([file]);
@@ -806,8 +806,8 @@ describe('書き出しと、書き出したものの取り込み', () => {
         );
         expect(readRecords()).toEqual(before.records);
 
-        const [imported] = await caller.getImportBackupHistory();
-        await caller.rollbackToBackup({ backupId: imported.id });
+        const [imported] = await caller.getImportHistory();
+        await caller.undoImport({ importId: imported.id });
         expect(readRestored()).toEqual({
           records: { worlds: [], joined: [], left: [] },
           lines: [],

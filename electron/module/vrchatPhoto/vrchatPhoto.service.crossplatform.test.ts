@@ -56,7 +56,7 @@ describe('VRChat Photo Service cross-platform path handling', () => {
   });
 
   describe('extractFolderFromPath', () => {
-    // Helper function that mimics the folder extraction in backupService.ts
+    // Helper function that mimics the folder extraction in importHistoryService.ts
     const extractFolderFromPath = (
       filePath: string,
       prefix: string,

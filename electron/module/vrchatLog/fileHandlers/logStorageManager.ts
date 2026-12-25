@@ -81,7 +81,7 @@ const listMonthFilesOrStandardOne = (yearMonth: string): Promise<string[]> =>
     return [monthLogStoreFilePath(yearMonth)];
   });
 
-/** 保存したログのうち、どの月から後を読むか。月に分ける前の `logStore.txt` は、`all` のときだけ読む */
+/** 保存したログのうち、どの月から今月までを読むか。月に分ける前の `logStore.txt` は、`all` のときだけ読む */
 export type StoredLogRange = 'all' | { readonly fromMonthOf: Date };
 
 /** 保存した行のうち、最も古いものより前の日付 */

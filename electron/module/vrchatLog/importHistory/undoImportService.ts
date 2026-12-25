@@ -22,25 +22,23 @@ import {
 import { castToVRChatLogLine } from '../model';
 import { convertLogLinesToWorldAndPlayerJoinLogInfos } from '../parsers';
 import {
-  backupService,
-  getBackupErrorMessage,
-  type ImportBackupMetadata,
-} from './backupService';
-import {
-  RollbackNotUndoable,
-  RollbackReloadFailed,
-  type RollbackServiceError,
-  RollbackStatusNotSaved,
+  ImportNotUndoable,
+  UndoReloadFailed,
+  type UndoImportError,
+  UndoStatusNotSaved,
 } from './errors';
+import {
+  importHistoryService,
+  getImportHistoryErrorMessage,
+  type ImportMetadata,
+} from './importHistoryService';
 import type { ImportJournal } from './importJournal';
 
-/**
- * RollbackServiceError からユーザー向けメッセージを取得
- */
-export const getRollbackErrorMessage = (error: RollbackServiceError): string =>
+/** ユーザーに見せる、失敗の説明 */
+export const getUndoImportErrorMessage = (error: UndoImportError): string =>
   match(error)
     .with(
-      { _tag: 'RollbackNotUndoable' },
+      { _tag: 'ImportNotUndoable' },
       () =>
         'この取り込みは元に戻せません。元に戻せるのは、まだ戻していない、いちばん新しい取り込みだけです',
     )
@@ -50,16 +48,16 @@ export const getRollbackErrorMessage = (error: RollbackServiceError): string =>
         `ログを書き換えられませんでした。もう一度「元に戻す」を押すと続きから戻します: ${e.message}`,
     )
     .with(
-      { _tag: 'RollbackReloadFailed' },
+      { _tag: 'UndoReloadFailed' },
       (e) =>
         `VRChatのログを読み直せませんでした。もう一度「元に戻す」を押すと続きから戻します: ${e.message}`,
     )
     .with(
-      { _tag: 'RollbackStatusNotSaved' },
+      { _tag: 'UndoStatusNotSaved' },
       (e) =>
         `取り込みは元に戻しましたが、履歴に記録できませんでした。もう一度「元に戻す」を押すと記録し直します: ${e.message}`,
     )
-    .otherwise(getBackupErrorMessage);
+    .otherwise(getImportHistoryErrorMessage);
 
 /**
  * 取り込みで DB に登録した出来事のうち、足した行を取り除いた後も、残る行から読めるもの。
@@ -90,26 +88,24 @@ const findRemainingRecords = (
  *
  * @see docs/log-sync-architecture.md - 取り込みと、元に戻す処理
  */
-export class RollbackService {
+export class UndoImportService {
   /**
    * 取り込みで増えた行と記録だけを、logStore と DB から取り除く。取り込みの後に貯まったログは残る。
    *
    * 途中で失敗したり落ちたりしても、取り除く予定の無い行は失わない。履歴は「元に戻す」を押せるまま残り、
    * もう一度実行すると続きから取り除く。
    */
-  rollbackToBackup(
-    backupId: string,
-  ): Effect.Effect<ImportBackupMetadata, RollbackServiceError> {
+  undoImport(importId: string): Effect.Effect<ImportMetadata, UndoImportError> {
     return withLogSyncLock((lock) =>
       Effect.gen(function* () {
         // 待っている間に別の取り込みや「元に戻す」が終わることがあるので、排他の中で履歴を読む
-        const { undoable, ...backup } =
-          yield* backupService.getBackup(backupId);
+        const { undoable, ...metadata } =
+          yield* importHistoryService.getImport(importId);
         if (!undoable) {
-          return yield* new RollbackNotUndoable({ backupId });
+          return yield* new ImportNotUndoable({ importId });
         }
 
-        const journal = yield* backupService.readJournal(backup);
+        const journal = yield* importHistoryService.readJournal(metadata);
         const remainingRecords = yield* findRemainingRecords(journal);
         yield* removeLogLines(
           lock,
@@ -128,28 +124,27 @@ export class RollbackService {
         yield* reloadRawLogsHoldingLock(lock).pipe(
           Effect.catchIf(isRawLogMissing, () => Effect.void),
           Effect.mapError(
-            (error) => new RollbackReloadFailed({ message: error.message }),
+            (error) => new UndoReloadFailed({ message: error.message }),
           ),
         );
-        const rolledBack: ImportBackupMetadata = {
-          ...backup,
+        const undone: ImportMetadata = {
+          ...metadata,
           status: 'rolled_back',
         };
-        yield* backupService.saveMetadata(rolledBack).pipe(
+        yield* importHistoryService.saveMetadata(undone).pipe(
           Effect.mapError(
             (error) =>
-              new RollbackStatusNotSaved({
-                message: getBackupErrorMessage(error),
+              new UndoStatusNotSaved({
+                message: getImportHistoryErrorMessage(error),
               }),
           ),
         );
 
-        logger.info(`Rollback completed successfully: ${backupId}`);
-        return rolledBack;
+        logger.info(`Import undone: ${importId}`);
+        return undone;
       }),
     );
   }
 }
 
-// デフォルトインスタンスをエクスポート
-export const rollbackService = new RollbackService();
+export const undoImportService = new UndoImportService();

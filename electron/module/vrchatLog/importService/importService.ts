@@ -21,11 +21,6 @@ import {
   isRawLogMissing,
   reloadRawLogsHoldingLock,
 } from '../../logSync/service';
-import {
-  backupService,
-  getBackupErrorMessage,
-  type ImportBackupMetadata,
-} from '../backupService/backupService';
 import { isInPartialExport } from '../exportService/exportService';
 import {
   appendLinesByMonth,
@@ -36,10 +31,15 @@ import {
   isImportableFile,
   readLogFiles,
 } from '../fileHandlers/logStoreFiles';
+import {
+  importHistoryService,
+  getImportHistoryErrorMessage,
+  type ImportMetadata,
+} from '../importHistory/importHistoryService';
 import { castToVRChatLogLine, type VRChatLogLine } from '../model';
 import { convertLogLinesToWorldAndPlayerJoinLogInfos } from '../parsers';
 import {
-  ImportBackupFailed,
+  ImportPreparationFailed,
   ImportFileAccessFailed,
   ImportInterrupted,
   ImportNoFilesFound,
@@ -58,7 +58,7 @@ export const getImportErrorMessage = (error: ImportServiceError): string =>
         `インポート対象のlogStoreファイルが見つかりませんでした: ${e.paths.map((p) => path.basename(p)).join(', ')}`,
     )
     .with(
-      { _tag: 'ImportBackupFailed' },
+      { _tag: 'ImportPreparationFailed' },
       (e) => `バックアップに失敗しました: ${e.message}`,
     )
     .with(
@@ -105,7 +105,8 @@ const failAccess =
  */
 export interface ImportResult {
   success: boolean;
-  backup: ImportBackupMetadata;
+  /** 履歴に残した 1 件 */
+  metadata: ImportMetadata;
   importedData: {
     totalLines: number;
     processedFiles: string[];
@@ -117,8 +118,8 @@ export interface ImportResult {
  * logStoreファイルを既存のlogStore階層に統合し、DBに反映
  *
  * @see docs/app-event-export-import.md - エクスポート/インポート仕様
- * @see BackupService - バックアップ作成
- * @see RollbackService - ロールバック処理
+ * @see ImportHistoryService - 履歴と、増えるものの一覧の保存
+ * @see UndoImportService - 取り込みを元に戻す
  */
 export class ImportService {
   /**
@@ -134,7 +135,7 @@ export class ImportService {
       logger.info(`Starting import process for ${paths.length} paths`);
 
       const importedData = yield* this.readLogStoreFiles(paths);
-      const backup = yield* this.storeLogLines(paths, importedData.logLines);
+      const metadata = yield* this.storeLogLines(paths, importedData.logLines);
 
       const { logLines, processedFiles } = importedData;
       logger.info(
@@ -142,7 +143,7 @@ export class ImportService {
       );
       return {
         success: true,
-        backup,
+        metadata,
         importedData: { totalLines: logLines.length, processedFiles },
       };
     });
@@ -196,7 +197,7 @@ export class ImportService {
   private storeLogLines(
     sourceFiles: string[],
     logLines: VRChatLogLine[],
-  ): Effect.Effect<ImportBackupMetadata, ImportServiceError> {
+  ): Effect.Effect<ImportMetadata, ImportServiceError> {
     return withLogSyncLock((lock) =>
       Effect.gen(function* () {
         // 先に VRChat のログをすべて読む。差分同期は DB の最新の日時より前の行を読まないので、前の取り込みで
@@ -211,13 +212,13 @@ export class ImportService {
 
         const unstoredLines = yield* findUnstoredLines(logLines).pipe(
           Effect.mapError(
-            (error) => new ImportBackupFailed({ message: error.message }),
+            (error) => new ImportPreparationFailed({ message: error.message }),
           ),
         );
         const { logInfos } =
           convertLogLinesToWorldAndPlayerJoinLogInfos(logLines);
-        const backup = yield* backupService
-          .createBackup({
+        const metadata = yield* importHistoryService
+          .recordUpcomingImport({
             sourceFiles,
             journal: {
               version: 1,
@@ -233,8 +234,8 @@ export class ImportService {
           .pipe(
             Effect.mapError(
               (error) =>
-                new ImportBackupFailed({
-                  message: getBackupErrorMessage(error),
+                new ImportPreparationFailed({
+                  message: getImportHistoryErrorMessage(error),
                 }),
             ),
           );
@@ -254,7 +255,7 @@ export class ImportService {
             ),
           ),
         );
-        return backup;
+        return metadata;
       }),
     );
   }

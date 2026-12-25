@@ -6,8 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { registerHost } from '../../../lib/host';
 import { createTestHost } from '../../../lib/host/testHost';
-import type { ImportBackupMetadata } from './backupService';
-import { backupService, getBackupErrorMessage } from './backupService';
+import type { ImportMetadata } from './importHistoryService';
+import {
+  importHistoryService,
+  getImportHistoryErrorMessage,
+} from './importHistoryService';
 
 // モックの設定
 vi.mock('node:fs', () => ({
@@ -21,7 +24,7 @@ vi.mock('node:fs', () => ({
 // サービスがユーザーデータとして読むディレクトリをテスト用に差し替える
 registerHost(createTestHost({ paths: { userData: '/mocked/userData' } }));
 
-describe('backupService', () => {
+describe('importHistoryService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -30,23 +33,23 @@ describe('backupService', () => {
     vi.restoreAllMocks();
   });
 
-  describe('getBackupHistory', () => {
-    it('バックアップディレクトリが存在しない場合は空配列を返す', async () => {
+  describe('getHistory', () => {
+    it('履歴のフォルダが存在しない場合は空配列を返す', async () => {
       vi.mocked(fs.access).mockRejectedValue(
         Object.assign(new Error('ENOENT'), { code: 'ENOENT' }),
       );
 
-      const value = await Effect.runPromise(backupService.getBackupHistory());
+      const value = await Effect.runPromise(importHistoryService.getHistory());
       expect(value).toEqual([]);
     });
 
-    it('バックアップディレクトリの存在確認が権限エラーなら BackupHistoryReadFailed を返す', async () => {
+    it('履歴のフォルダの存在確認が権限エラーなら ImportHistoryReadFailed を返す', async () => {
       vi.mocked(fs.access).mockRejectedValue(
         Object.assign(new Error('EACCES'), { code: 'EACCES' }),
       );
 
       const exit = await Effect.runPromiseExit(
-        backupService.getBackupHistory(),
+        importHistoryService.getHistory(),
       );
 
       expect(Exit.isFailure(exit)).toBe(true);
@@ -54,14 +57,16 @@ describe('backupService', () => {
         const failOpt = Cause.findErrorOption(exit.cause);
         expect(Option.isSome(failOpt)).toBe(true);
         if (Option.isSome(failOpt)) {
-          expect(failOpt.value._tag).toBe('BackupHistoryReadFailed');
-          expect(getBackupErrorMessage(failOpt.value)).toContain('EACCES');
+          expect(failOpt.value._tag).toBe('ImportHistoryReadFailed');
+          expect(getImportHistoryErrorMessage(failOpt.value)).toContain(
+            'EACCES',
+          );
         }
       }
       expect(fs.readdir).not.toHaveBeenCalled();
     });
 
-    it('バックアップ履歴を取得できる', async () => {
+    it('取り込みの履歴を取得できる', async () => {
       vi.mocked(fs.access).mockResolvedValue(undefined);
       vi.mocked(fs.readdir).mockResolvedValue([
         {
@@ -102,7 +107,7 @@ describe('backupService', () => {
         } as unknown as Dirent<NonSharedBuffer>,
       ] as Dirent<NonSharedBuffer>[]);
 
-      const metadata1: ImportBackupMetadata = {
+      const metadata1: ImportMetadata = {
         id: 'backup_20231201_143045',
         backupTimestamp: new Date('2023-12-01T14:30:45'),
         exportFolderPath: 'vrchat-albums-export_2023-12-01_14-30-45',
@@ -113,7 +118,7 @@ describe('backupService', () => {
         exportedFiles: [],
       };
 
-      const metadata2: ImportBackupMetadata = {
+      const metadata2: ImportMetadata = {
         id: 'backup_20231202_102030',
         backupTimestamp: new Date('2023-12-02T10:20:30'),
         exportFolderPath: 'vrchat-albums-export_2023-12-02_10-20-30',
@@ -128,7 +133,7 @@ describe('backupService', () => {
         .mockResolvedValueOnce(JSON.stringify(metadata1))
         .mockResolvedValueOnce(JSON.stringify(metadata2));
 
-      const value = await Effect.runPromise(backupService.getBackupHistory());
+      const value = await Effect.runPromise(importHistoryService.getHistory());
 
       expect(value).toHaveLength(2);
       // 降順ソート（新しいものが先頭）
@@ -136,7 +141,7 @@ describe('backupService', () => {
       expect(value[1].id).toBe('backup_20231201_143045');
     });
 
-    it('メタデータ読み込みに失敗したバックアップはスキップする', async () => {
+    it('メタデータを読めない取り込みはスキップする', async () => {
       vi.mocked(fs.access).mockResolvedValue(undefined);
       vi.mocked(fs.readdir).mockResolvedValue([
         {
@@ -155,15 +160,15 @@ describe('backupService', () => {
 
       vi.mocked(fs.readFile).mockRejectedValue(new Error('File not found'));
 
-      const value = await Effect.runPromise(backupService.getBackupHistory());
+      const value = await Effect.runPromise(importHistoryService.getHistory());
       expect(value).toEqual([]);
     });
   });
 
-  describe('getBackup', () => {
-    it('指定されたIDのバックアップを取得できる', async () => {
+  describe('getImport', () => {
+    it('指定された ID の取り込みを取得できる', async () => {
       const targetId = 'backup_20231201_143045';
-      const metadata: ImportBackupMetadata = {
+      const metadata: ImportMetadata = {
         id: targetId,
         backupTimestamp: new Date('2023-12-01T14:30:45'),
         exportFolderPath: 'vrchat-albums-export_2023-12-01_14-30-45',
@@ -174,7 +179,7 @@ describe('backupService', () => {
         exportedFiles: [],
       };
 
-      // getBackupHistoryのモック設定
+      // getHistoryのモック設定
       vi.mocked(fs.access).mockResolvedValue(undefined);
       vi.mocked(fs.readdir).mockResolvedValue([
         {
@@ -192,16 +197,18 @@ describe('backupService', () => {
       ] as Dirent<NonSharedBuffer>[]);
       vi.mocked(fs.readFile).mockResolvedValue(JSON.stringify(metadata));
 
-      const value = await Effect.runPromise(backupService.getBackup(targetId));
+      const value = await Effect.runPromise(
+        importHistoryService.getImport(targetId),
+      );
       expect(value.id).toBe(targetId);
     });
 
-    it('バックアップが見つからない場合はエラーを返す', async () => {
+    it('取り込みが見つからない場合はエラーを返す', async () => {
       vi.mocked(fs.access).mockResolvedValue(undefined);
       vi.mocked(fs.readdir).mockResolvedValue([]);
 
       const exit = await Effect.runPromiseExit(
-        backupService.getBackup('non-existent-id'),
+        importHistoryService.getImport('non-existent-id'),
       );
 
       expect(Exit.isFailure(exit)).toBe(true);
@@ -209,8 +216,8 @@ describe('backupService', () => {
         const failOpt = Cause.findErrorOption(exit.cause);
         expect(Option.isSome(failOpt)).toBe(true);
         if (Option.isSome(failOpt)) {
-          expect(failOpt.value._tag).toBe('BackupNotFound');
-          expect(getBackupErrorMessage(failOpt.value)).toContain(
+          expect(failOpt.value._tag).toBe('ImportNotFound');
+          expect(getImportHistoryErrorMessage(failOpt.value)).toContain(
             'バックアップが見つかりません',
           );
         }

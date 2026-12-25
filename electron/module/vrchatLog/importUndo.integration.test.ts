@@ -99,11 +99,11 @@ describe('ログの取り込みと、元に戻す処理', () => {
     caller.importLogStoreFiles({
       filePaths: [writeMonths(path.join(env.dirs.downloads, 'old'), months)],
     });
-  const rollbackLatest = async () => {
-    const [latest] = (await caller.getImportBackupHistory()).filter(
+  const undoLatest = async () => {
+    const [latest] = (await caller.getImportHistory()).filter(
       ({ status }) => status === 'completed',
     );
-    await caller.rollbackToBackup({ backupId: latest.id });
+    await caller.undoImport({ importId: latest.id });
   };
 
   /** 記録に出る出来事 */
@@ -154,7 +154,7 @@ describe('ログの取り込みと、元に戻す処理', () => {
     env.writeRawLog([...CURRENT_LINES, ...laterLines]);
     await sync();
 
-    await rollbackLatest();
+    await undoLatest();
 
     expect(env.readLogStoreLines()).toEqual([...CURRENT_LINES, ...laterLines]);
     expect(recordedNames()).toEqual({
@@ -162,7 +162,7 @@ describe('ログの取り込みと、元に戻す処理', () => {
       joined: ['Player1', 'Player2'],
       left: ['Player1'],
     });
-    expect(await caller.getImportBackupHistory()).toMatchObject([
+    expect(await caller.getImportHistory()).toMatchObject([
       { status: 'rolled_back', totalLogLines: OLD_LINES.length },
     ]);
   });
@@ -179,7 +179,7 @@ describe('ログの取り込みと、元に戻す処理', () => {
     ]);
     await importMonths(OLD_MONTHS);
 
-    await rollbackLatest();
+    await undoLatest();
 
     expect(recordedNames()).toEqual({
       ...CURRENT_RECORDS,
@@ -203,17 +203,17 @@ describe('ログの取り込みと、元に戻す処理', () => {
       await rename(from, to);
     });
 
-    await expect(rollbackLatest()).rejects.toThrow(
+    await expect(undoLatest()).rejects.toThrow(
       'ログを書き換えられませんでした',
     );
     expect(env.readLogStoreLines()).toEqual(
       expect.arrayContaining(CURRENT_LINES),
     );
-    expect(await caller.getImportBackupHistory()).toMatchObject([
+    expect(await caller.getImportHistory()).toMatchObject([
       { status: 'completed' },
     ]);
 
-    await rollbackLatest();
+    await undoLatest();
     expect(env.readLogStoreLines()).toEqual(CURRENT_LINES);
     expect(recordedNames()).toEqual(CURRENT_RECORDS);
   });
@@ -238,26 +238,26 @@ describe('ログの取り込みと、元に戻す処理', () => {
     await importMonths(OLD_MONTHS);
     expect(env.readLogStoreLines()).toEqual([...OLD_LINES, ...CURRENT_LINES]);
 
-    await rollbackLatest();
-    await rollbackLatest();
+    await undoLatest();
+    await undoLatest();
     expect(env.readLogStoreLines()).toEqual(CURRENT_LINES);
     expect(recordedNames()).toEqual(CURRENT_RECORDS);
   });
 
   it('増えたものの一覧が壊れていれば、何も変えずに失敗する', async () => {
-    const { backup } = await importMonths(OLD_MONTHS);
+    const { metadata } = await importMonths(OLD_MONTHS);
     nodeFs.writeFileSync(
       path.join(
         env.dirs.userData,
         'backups',
-        backup.exportFolderPath,
+        metadata.exportFolderPath,
         'import-journal.json',
       ),
       '{"version":1,"addedLines":',
     );
     const before = env.readLogStoreLines();
 
-    await expect(rollbackLatest()).rejects.toThrow(
+    await expect(undoLatest()).rejects.toThrow(
       'バックアップを読み込めませんでした',
     );
 
@@ -293,7 +293,7 @@ describe('ログの取り込みと、元に戻す処理', () => {
     ).rejects.toThrow();
 
     nodeFs.rmdirSync(unreadableLog);
-    expect(await caller.getImportBackupHistory()).toEqual([]);
+    expect(await caller.getImportHistory()).toEqual([]);
     await sync();
     expect(recordedNames().worlds).toEqual(['World 1', 'World 2']);
   });
@@ -343,30 +343,30 @@ describe('ログの取り込みと、元に戻す処理', () => {
   it('続けて取り込んだときは、新しい方から順に元に戻せる', async () => {
     const first = await importMonths({ '2019-05': OLD_MONTHS['2019-05'] });
     await importMonths(OLD_MONTHS);
-    expect(await caller.getImportBackupHistory()).toMatchObject([
+    expect(await caller.getImportHistory()).toMatchObject([
       { undoable: true, totalLogLines: OLD_MONTHS['2019-06'].length },
       { undoable: false, totalLogLines: OLD_MONTHS['2019-05'].length },
     ]);
 
     // 古い方の行は新しい取り込みにも入っているので、先には戻せない
     await expect(
-      caller.rollbackToBackup({ backupId: first.backup.id }),
+      caller.undoImport({ importId: first.metadata.id }),
     ).rejects.toThrow('この取り込みは元に戻せません');
     expect(env.readLogStoreLines()).toEqual([...OLD_LINES, ...CURRENT_LINES]);
 
-    await rollbackLatest();
+    await undoLatest();
     expect(env.readLogStoreLines()).toEqual([
       ...OLD_MONTHS['2019-05'],
       ...CURRENT_LINES,
     ]);
-    await caller.rollbackToBackup({ backupId: first.backup.id });
+    await caller.undoImport({ importId: first.metadata.id });
     expect(env.readLogStoreLines()).toEqual(CURRENT_LINES);
     expect(recordedNames()).toEqual(CURRENT_RECORDS);
 
     // 戻し終えた取り込みを、もう一度戻すことはできない
     await importMonths(OLD_MONTHS);
     await expect(
-      caller.rollbackToBackup({ backupId: first.backup.id }),
+      caller.undoImport({ importId: first.metadata.id }),
     ).rejects.toThrow('この取り込みは元に戻せません');
     expect(env.readLogStoreLines()).toEqual([...OLD_LINES, ...CURRENT_LINES]);
   });
@@ -377,7 +377,7 @@ describe('ログの取り込みと、元に戻す処理', () => {
     await importMonths(OLD_MONTHS);
     vi.useRealTimers();
 
-    expect(await caller.getImportBackupHistory()).toMatchObject([
+    expect(await caller.getImportHistory()).toMatchObject([
       { undoable: true, totalLogLines: OLD_MONTHS['2019-06'].length },
       { undoable: false, totalLogLines: OLD_MONTHS['2019-05'].length },
     ]);
@@ -385,34 +385,34 @@ describe('ログの取り込みと、元に戻す処理', () => {
 
   it('いちばん新しい取り込みの履歴が壊れていれば、古い取り込みも元に戻せない', async () => {
     await importMonths({ '2019-05': OLD_MONTHS['2019-05'] });
-    const { backup } = await importMonths(OLD_MONTHS);
+    const { metadata } = await importMonths(OLD_MONTHS);
     nodeFs.writeFileSync(
       path.join(
         env.dirs.userData,
         'backups',
-        backup.exportFolderPath,
+        metadata.exportFolderPath,
         'backup-metadata.json',
       ),
       '{"id":',
     );
 
-    expect(await caller.getImportBackupHistory()).toMatchObject([
+    expect(await caller.getImportHistory()).toMatchObject([
       { undoable: false },
     ]);
   });
 
-  it('バックアップのフォルダが複製されていても、取り込みは 1 件として扱う', async () => {
-    const { backup } = await importMonths(OLD_MONTHS);
+  it('履歴のフォルダが複製されていても、取り込みは 1 件として扱う', async () => {
+    const { metadata } = await importMonths(OLD_MONTHS);
     const folder = path.join(
       env.dirs.userData,
       'backups',
-      backup.exportFolderPath,
+      metadata.exportFolderPath,
     );
     nodeFs.cpSync(folder, `${folder} - コピー`, { recursive: true });
 
-    await rollbackLatest();
+    await undoLatest();
 
-    expect(await caller.getImportBackupHistory()).toMatchObject([
+    expect(await caller.getImportHistory()).toMatchObject([
       { status: 'rolled_back', undoable: false },
     ]);
   });
@@ -426,7 +426,7 @@ describe('ログの取り込みと、元に戻す処理', () => {
     env.writeRawLog([...rawLines, ...laterLines]);
     await sync();
 
-    await rollbackLatest();
+    await undoLatest();
 
     expect(env.readLogStoreLines().toSorted()).toEqual(
       [...CURRENT_LINES, ...rawLines, ...laterLines].toSorted(),
@@ -443,7 +443,7 @@ describe('ログの取り込みと、元に戻す処理', () => {
     await importMonths({ ...OLD_MONTHS, '2025-05': rawLines });
     nodeFs.rmSync(env.dirs.rawLogs, { recursive: true });
 
-    await rollbackLatest();
+    await undoLatest();
     nodeFs.mkdirSync(env.dirs.rawLogs);
 
     expect(env.readLogStoreLines()).toEqual(expect.arrayContaining(rawLines));
@@ -466,7 +466,7 @@ describe('ログの取り込みと、元に戻す処理', () => {
     await sync();
     nodeFs.rmSync(env.dirs.rawLogs, { recursive: true });
 
-    await rollbackLatest();
+    await undoLatest();
     nodeFs.mkdirSync(env.dirs.rawLogs);
 
     expect(env.readLogStoreLines()).toEqual([...CURRENT_LINES, ...rawLines]);
@@ -491,7 +491,7 @@ describe('ログの取り込みと、元に戻す処理', () => {
       '2019-06': splitJoin['2019-06'],
     });
 
-    await rollbackLatest();
+    await undoLatest();
 
     expect(recordedNames().worlds).toEqual(['World 1', 'World 52']);
   });
@@ -503,12 +503,38 @@ describe('ログの取り込みと、元に戻す処理', () => {
       recursive: true,
     });
 
-    await rollbackLatest();
+    await undoLatest();
     nodeFs.rmSync(brokenMonth, { recursive: true });
 
     expect(env.readLogStoreLines()).toEqual(CURRENT_LINES);
     expect(recordedNames()).toEqual(CURRENT_RECORDS);
   });
+
+  // 読めないファイルに同じ出来事の行があるかもしれないので、欠けたまま DB から消さない
+  it.each([
+    ['月に分ける前のファイル', 'logStore.txt'],
+    ['取り込んだ月', '2019-05/logStore-2019-05-20190501000000.txt'],
+    ['次の月', '2019-07/logStore-2019-07.txt'],
+  ])(
+    '%sが読めなければ、何も変えずに失敗し、読めるようになれば元に戻せる',
+    async (_, unreadableFile) => {
+      await importMonths(OLD_MONTHS);
+      const recordsBefore = recordedNames();
+      const unreadablePath = path.join(env.logStoreDir, unreadableFile);
+      nodeFs.mkdirSync(unreadablePath, { recursive: true });
+
+      await expect(undoLatest()).rejects.toThrow(
+        'ログを書き換えられませんでした',
+      );
+      nodeFs.rmdirSync(unreadablePath);
+
+      expect(env.readLogStoreLines()).toEqual([...OLD_LINES, ...CURRENT_LINES]);
+      expect(recordedNames()).toEqual(recordsBefore);
+      await undoLatest();
+      expect(env.readLogStoreLines()).toEqual(CURRENT_LINES);
+      expect(recordedNames()).toEqual(CURRENT_RECORDS);
+    },
+  );
 
   it('VRChat のログを読み直せなければ失敗を伝え、もう一度押すと戻し終える', async () => {
     await importMonths(OLD_MONTHS);
@@ -518,12 +544,12 @@ describe('ログの取り込みと、元に戻す処理', () => {
       'output_log_2025-05-05_00-00-00.txt',
     );
     nodeFs.mkdirSync(unreadableLog);
-    await expect(rollbackLatest()).rejects.toThrow(
+    await expect(undoLatest()).rejects.toThrow(
       'VRChatのログを読み直せませんでした',
     );
     nodeFs.rmdirSync(unreadableLog);
 
-    await rollbackLatest();
+    await undoLatest();
 
     expect(env.readLogStoreLines()).toEqual(CURRENT_LINES);
     expect(recordedNames()).toEqual(CURRENT_RECORDS);
@@ -533,7 +559,7 @@ describe('ログの取り込みと、元に戻す処理', () => {
     writeMonths(env.logStoreDir, { '2019-05': OLD_MONTHS['2019-05'] });
     await importMonths(OLD_MONTHS);
 
-    await rollbackLatest();
+    await undoLatest();
 
     expect(recordedNames()).toEqual({
       worlds: ['World 1', 'World 50'],
@@ -557,7 +583,7 @@ describe('ログの取り込みと、元に戻す処理', () => {
       ],
     });
 
-    await rollbackLatest();
+    await undoLatest();
 
     expect(nodeFs.readFileSync(splitFile, 'utf8')).toBe(splitContent);
     expect(env.readLogStoreLines()).toEqual(
@@ -571,7 +597,7 @@ describe('ログの取り込みと、元に戻す処理', () => {
       vi.restoreAllMocks();
       expect(env.readLogStoreLines()).toEqual(CURRENT_LINES);
       expect(recordedNames()).toEqual(CURRENT_RECORDS);
-      expect(await caller.getImportBackupHistory()).toEqual([]);
+      expect(await caller.getImportHistory()).toEqual([]);
     };
 
     it('取り込むファイルが無い', async () => {
@@ -638,7 +664,7 @@ describe('ログの取り込みと、元に戻す処理', () => {
     expect(env.readLogStoreLines()).toEqual(CURRENT_LINES);
 
     await importMonths(OLD_MONTHS);
-    await rollbackLatest();
+    await undoLatest();
 
     expect(env.readLogStoreLines()).toEqual(CURRENT_LINES);
   });
@@ -654,7 +680,7 @@ describe('ログの取り込みと、元に戻す処理', () => {
     expect(recordedNames()).toEqual(CURRENT_RECORDS);
   });
 
-  it('v0.34.0 以前の版のバックアップは、元に戻せないが、写しを取り込み元として読める', async () => {
+  it('v0.34.0 以前の版の履歴は、元に戻せないが、写しを取り込み元として読める', async () => {
     const folder = 'vrchat-albums-export_2025-05-02_13-00-00';
     const dir = path.join(env.dirs.userData, 'backups', folder);
     writeMonths(dir, OLD_MONTHS);
@@ -672,10 +698,10 @@ describe('ログの取り込みと、元に戻す処理', () => {
       }),
     );
 
-    expect(await caller.getImportBackupHistory()).toMatchObject([
+    expect(await caller.getImportHistory()).toMatchObject([
       { undoable: false },
     ]);
-    await expect(rollbackLatest()).rejects.toThrow();
+    await expect(undoLatest()).rejects.toThrow();
     expect(env.readLogStoreLines()).toEqual(CURRENT_LINES);
 
     await caller.importLogStoreFiles({ filePaths: [dir] });

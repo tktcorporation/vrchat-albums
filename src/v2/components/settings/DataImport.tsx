@@ -44,7 +44,7 @@ const DataImport = memo(() => {
     isLoading: isLoadingHistory,
     error: historyError,
     refetch: refetchHistory,
-  } = trpcReact.vrchatLog.getImportBackupHistory.useQuery();
+  } = trpcReact.vrchatLog.getImportHistory.useQuery();
   // ファイル選択
   const selectFiles = async () => {
     // effect-lint-allow-try-catch: React フロントエンド境界
@@ -137,9 +137,9 @@ const DataImport = memo(() => {
         });
       },
     });
-  // ロールバック実行
-  const { mutate: rollbackToBackup, isPending: isRollingBack } =
-    trpcReact.vrchatLog.rollbackToBackup.useMutation({
+  // 取り込みを元に戻す
+  const { mutate: undoImport, isPending: isUndoing } =
+    trpcReact.vrchatLog.undoImport.useMutation({
       onSettled: refreshAfterChange,
       onSuccess: () => {
         toast({
@@ -158,7 +158,7 @@ const DataImport = memo(() => {
   const handleImport = () => {
     importFiles({ filePaths: selectedPaths });
   };
-  const isBusy = isImporting || isRollingBack;
+  const isBusy = isImporting || isUndoing;
 
   return (
     <>
@@ -248,37 +248,37 @@ const DataImport = memo(() => {
         importHistory.length > 0 && (
           <SettingsSection title={t('settings.import.history')}>
             <SettingsGroup>
-              {importHistory.map((backup) => (
+              {importHistory.map((entry) => (
                 <SettingsItem
-                  key={backup.id}
+                  key={entry.id}
                   label={format(
-                    new Date(backup.importTimestamp),
+                    new Date(entry.importTimestamp),
                     'yyyy/M/d H:mm',
                   )}
                   description={[
-                    backup.sourceFiles
+                    entry.sourceFiles
                       .map((file) => getFilenameFromPath(file))
                       .join(', '),
                     t('settings.import.lines').replace(
                       '{count}',
-                      backup.totalLogLines.toLocaleString(),
+                      entry.totalLogLines.toLocaleString(),
                     ),
                   ]
                     .filter(Boolean)
                     .join('  ')}
                 >
-                  {backup.undoable && (
+                  {entry.undoable && (
                     <Button
                       variant="secondary"
                       size="sm"
-                      onClick={() => rollbackToBackup({ backupId: backup.id })}
+                      onClick={() => undoImport({ importId: entry.id })}
                       disabled={isBusy}
                     >
                       <Undo2 aria-hidden className="size-4" />
                       {t('settings.import.rollback')}
                     </Button>
                   )}
-                  {backup.status === 'rolled_back' && (
+                  {entry.status === 'rolled_back' && (
                     <span className="text-sm text-muted-foreground">
                       {t('settings.import.rolledBack')}
                     </span>
