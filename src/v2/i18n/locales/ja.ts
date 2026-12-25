@@ -182,6 +182,7 @@ const ja: Translations = {
         upToDate: '最新バージョンです',
         downloading: '新しいバージョン {version} をダウンロード中',
         restartToUpdate: '再起動して更新',
+        installing: '更新して開き直します',
         checkFailed: 'アップデートの確認に失敗しました',
         downloadFailed: 'ダウンロードできませんでした',
         retry: 'もう一度試す',

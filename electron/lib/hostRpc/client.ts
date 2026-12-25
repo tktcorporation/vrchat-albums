@@ -19,7 +19,14 @@ interface Pending {
 export interface HostRpcClient {
   readonly shell: HostShell;
   readonly updater: HostUpdater;
-  /** 応答待ちの要求をすべて失敗にし、以後の応答を受け取らない */
+  /**
+   * 処理本体が自分から終わるときに、main との接続を閉じる。
+   *
+   * 閉じた後は、応答待ちの要求にも新しい要求にも、結果を返さない（Promise は決まらないまま残る）。
+   * 残りはプロセスの終了だけなので、待っている側を先へ進ませる理由が無い。失敗として返すと、
+   * 自分を終わらせる操作（`updater.quitAndInstall`）が必ず失敗したことになり、正常な終了がエラーとして記録される。
+   * 処理本体が落ちたときはここを通らず、main が予期しない終了として記録する（`backendProcess/supervisor.ts`）。
+   */
   dispose(): void;
 }
 
@@ -59,7 +66,7 @@ export const createHostRpcClient = (
     ...args: HostRpcArgs<M>
   ): Promise<HostRpcResult<M>> => {
     if (disposed) {
-      return Promise.reject(new Error('Host RPC client is disposed'));
+      return new Promise(() => {});
     }
     const id = nextId;
     nextId += 1;
@@ -106,10 +113,6 @@ export const createHostRpcClient = (
       }
       disposed = true;
       stopListening();
-      const error = new Error('Host RPC connection closed');
-      for (const waiting of pending.values()) {
-        waiting.reject(error);
-      }
       pending.clear();
     },
   };

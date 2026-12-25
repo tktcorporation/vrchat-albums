@@ -8,9 +8,13 @@
  *
  * 終了の手順は、通常の終了（`before-quit`）と更新のインストール（`quitAndInstall`）で同じものを使う。
  * 1. ウィンドウの位置と大きさの保存を処理本体へ頼む（処理本体が設定ファイルを書く）
- * 2. ウィンドウをすべて隠す。画面との接続はこの後で閉じるので、操作できるように見せない
+ * 2. ウィンドウを隠す。画面との接続はこの後で閉じるので、操作できるように見せない。
+ *    更新のインストールでは一覧のウィンドウだけを残す。画面は更新中の表示に替わっている
+ *    （`src/v2/components/UpdateInstallingScreen.tsx`）
  * 3. 処理本体に終了を頼み、DB を閉じて終わるのを待つ
  * 手順は 1 度だけ走り、終わった後の `before-quit` は待たずに通す。
+ * 更新のインストールでは、手順が終わってインストーラが起動した後も、その窓が出るまで一覧のウィンドウを残す
+ * （`INSTALLER_WINDOW_LEAD_MS`）。何も出ていない間があると、アプリが落ちたように見えるため。
  * 手順が始まった後はウィンドウを出さない（`whenRunning`）。出しても画面との接続は閉じていて操作できない。
  *
  * Electron の `app` とウィンドウは引数で受け取る。テストが偽物を渡して手順を確かめるため。
@@ -37,15 +41,30 @@ export interface LifecycleWindow {
   hide(): void;
 }
 
+/**
+ * インストーラを起動してからアプリを終えるまでに、更新中の画面を残す時間。
+ *
+ * インストーラ（NSIS）は、起動から窓を出すまでに 1 秒ほどかかる。窓を出した後、動いているアプリを
+ * 探して強制終了するまでにはさらに 1 秒以上あるので、それより前に終わる長さにする。
+ */
+export const INSTALLER_WINDOW_LEAD_MS = 1_200;
+
+/** 終了の手順を走らせる理由 */
+export type ShutdownReason = 'quit' | 'installUpdate';
+
 export interface AppLifecycleDeps {
   readonly app: LifecycleApp;
   readonly backend: Pick<BackendSupervisor, 'send' | 'stop'>;
   readonly getWindows: () => readonly LifecycleWindow[];
+  /** 更新のインストールの間、更新中の画面を出し続けるウィンドウ。無ければ null */
+  readonly getMainWindow: () => LifecycleWindow | null;
   /** 開いているウィンドウ（一覧と写真）の位置と大きさの保存を処理本体へ頼む */
   readonly saveWindowBounds: () => void;
   /** 設定の「ウィンドウを閉じても常駐する」。ウィンドウをすべて閉じたときに読む */
   readonly isBackgroundEnabled: () => boolean;
   readonly platform: NodeJS.Platform;
+  /** 待ってから関数を呼ぶ。テストが時間を進めずに確かめるための差し替え口。既定は setTimeout */
+  readonly schedule?: (callback: () => void, delayMs: number) => void;
 }
 
 export interface AppLifecycle {
@@ -55,7 +74,7 @@ export interface AppLifecycle {
    * 終了の手順を走らせ、処理本体が終わるまで待つ。何度呼んでも手順は 1 度だけ走る。
    * アプリは終えない（終えるのは呼び出し側。`before-quit` か electron-updater）
    */
-  readonly shutdown: () => Promise<void>;
+  readonly shutdown: (reason: ShutdownReason) => Promise<void>;
   /** 終了の手順が始まっているか */
   readonly isShuttingDown: () => boolean;
   /**
@@ -81,6 +100,13 @@ export const createAppLifecycle = (deps: AppLifecycleDeps): AppLifecycle => {
   let inBackground = false;
   let shutdownPhase: ShutdownPhase = { phase: 'running' };
   let willQuit = false;
+  /** 次の `before-quit` で、インストーラの窓が出るまで終了を待つか */
+  let waitsForInstallerWindow = false;
+  const schedule =
+    deps.schedule ??
+    ((callback: () => void, delayMs: number) => {
+      setTimeout(callback, delayMs);
+    });
 
   const setBackground = (enabled: boolean): void => {
     if (inBackground === enabled) {
@@ -90,17 +116,21 @@ export const createAppLifecycle = (deps: AppLifecycleDeps): AppLifecycle => {
     deps.backend.send({ kind: 'setBackgroundSync', enabled });
   };
 
-  const shutdown = (): Promise<void> =>
+  const shutdown = (reason: ShutdownReason): Promise<void> =>
     match(shutdownPhase)
       .with({ phase: 'stopped' }, () => Promise.resolve())
       .with({ phase: 'stopping' }, ({ done }) => done)
       .with({ phase: 'running' }, () => {
         deps.saveWindowBounds();
+        const kept = reason === 'installUpdate' ? deps.getMainWindow() : null;
         for (const window of deps.getWindows()) {
-          if (!window.isDestroyed()) {
+          if (window !== kept && !window.isDestroyed()) {
             window.hide();
           }
         }
+        // AppImage は新しい版をすぐ起動するので、残っていると二重起動とみなされて新しい版が終わる
+        waitsForInstallerWindow =
+          reason === 'installUpdate' && deps.platform === 'win32';
         const done = deps.backend.stop().then(() => {
           shutdownPhase = { phase: 'stopped' };
         });
@@ -129,10 +159,15 @@ export const createAppLifecycle = (deps: AppLifecycleDeps): AppLifecycle => {
   // 処理本体に DB を閉じさせてから終える。終了の途中で DB への書き込みが切れないようにするため
   deps.app.on('before-quit', (event) => {
     if (shutdownPhase.phase === 'stopped') {
+      if (waitsForInstallerWindow) {
+        waitsForInstallerWindow = false;
+        event.preventDefault();
+        schedule(() => deps.app.quit(), INSTALLER_WINDOW_LEAD_MS);
+      }
       return;
     }
     event.preventDefault();
-    void shutdown().then(() => {
+    void shutdown('quit').then(() => {
       deps.app.quit();
     });
   });

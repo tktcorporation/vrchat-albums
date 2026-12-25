@@ -1,3 +1,6 @@
+import { useMutationState } from '@tanstack/react-query';
+import { getMutationKey } from '@trpc/react-query';
+
 import { trpcReact } from '@/trpc';
 
 import { RELEASES_LATEST_URL } from '../constants/externalLinks';
@@ -26,3 +29,14 @@ export const useAppUpdate = () => {
     openDownloadPage: () => openUrl.mutate(RELEASES_LATEST_URL),
   };
 };
+
+/**
+ * 更新のインストールを始めたか。どの部品から始めても、画面全体で同じ答えになる。
+ *
+ * 始めた後はアプリが必ず終わるので、要求の成否は見ない。
+ */
+export const useIsInstallingUpdate = (): boolean =>
+  useMutationState({
+    filters: { mutationKey: getMutationKey(trpcReact.updater.quitAndInstall) },
+    select: () => true,
+  }).length > 0;

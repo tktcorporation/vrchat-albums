@@ -6,6 +6,7 @@ vi.mock('../../lib/logger', () => ({
 
 import { type HostUpdater, registerHost } from '../../lib/host';
 import { createTestHost } from '../../lib/host/testHost';
+import { createHostRpcClient } from '../../lib/hostRpc/client';
 import { logger } from '../../lib/logger';
 import { eventEmitter } from '../../trpc';
 import { UPDATE_STATUS_CHANNEL, updaterRouter } from './router';
@@ -91,5 +92,43 @@ describe('updaterRouter', () => {
     await caller.quitAndInstall();
 
     expect(quitAndInstall).toHaveBeenCalledTimes(1);
+  });
+
+  it('更新のために処理本体が自分から終わるときは、エラーとして記録しない', async () => {
+    // main は処理本体が終わるまで答えないので、応答待ちのまま接続が閉じる
+    const hostRpc = createHostRpcClient({
+      send: vi.fn(),
+      onMessage: () => () => {},
+    });
+    registerHost({ ...createTestHost(), updater: hostRpc.updater });
+
+    void caller.quitAndInstall();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    hostRpc.dispose();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('更新を始められなかったら、エラーとして記録する', async () => {
+    registerHost(
+      createTestHost({
+        updater: {
+          quitAndInstall: async () => {
+            throw new Error('installer is missing');
+          },
+        },
+      }),
+    );
+
+    await expect(caller.quitAndInstall()).rejects.toThrow(
+      'installer is missing',
+    );
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.stringContaining('installer is missing'),
+      }),
+    );
   });
 });

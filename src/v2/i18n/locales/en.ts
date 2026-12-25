@@ -182,6 +182,7 @@ const en: Translations = {
         upToDate: 'Up to date',
         downloading: 'Downloading version {version}',
         restartToUpdate: 'Restart to update',
+        installing: 'Updating, then reopening',
         checkFailed: 'Failed to check for updates',
         downloadFailed: 'Download failed',
         retry: 'Try again',

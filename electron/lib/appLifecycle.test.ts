@@ -9,6 +9,7 @@ vi.mock('./logger', () => ({
 import {
   type AppLifecycleDeps,
   createAppLifecycle,
+  INSTALLER_WINDOW_LEAD_MS,
   type LifecycleApp,
 } from './appLifecycle';
 import {
@@ -53,6 +54,7 @@ const createFakeWindow = () => ({
 const setup = (overrides: Partial<AppLifecycleDeps> = {}) => {
   const fakeApp = createFakeApp();
   const window = createFakeWindow();
+  const viewer = createFakeWindow();
   const backend = {
     send: vi.fn(),
     stop: vi.fn(() => Promise.resolve()),
@@ -62,7 +64,8 @@ const setup = (overrides: Partial<AppLifecycleDeps> = {}) => {
   const lifecycle = createAppLifecycle({
     app: fakeApp.app,
     backend,
-    getWindows: () => [window],
+    getWindows: () => [window, viewer],
+    getMainWindow: () => window,
     saveWindowBounds,
     isBackgroundEnabled: () => backgroundEnabled,
     platform: 'win32',
@@ -71,6 +74,7 @@ const setup = (overrides: Partial<AppLifecycleDeps> = {}) => {
   return {
     ...fakeApp,
     window,
+    viewer,
     backend,
     saveWindowBounds,
     lifecycle,
@@ -172,8 +176,8 @@ describe('createAppLifecycle', () => {
     expect(window.hide).not.toHaveBeenCalled();
   });
 
-  it('更新のインストールは処理本体を止めてから electron-updater に渡し、その後の before-quit は待たない', async () => {
-    const { beforeQuit, backend, lifecycle } = setup();
+  it('更新のインストールは処理本体を止めてから electron-updater に渡し、AppImage ではその後の before-quit を待たせない', async () => {
+    const { beforeQuit, backend, lifecycle } = setup({ platform: 'linux' });
     const order: string[] = [];
     backend.stop.mockImplementation(async () => {
       order.push('stop');
@@ -192,7 +196,7 @@ describe('createAppLifecycle', () => {
     const updater = createElectronUpdater(
       autoUpdater as unknown as Parameters<typeof createElectronUpdater>[0],
       {
-        prepareQuit: () => lifecycle.shutdown(),
+        prepareQuit: () => lifecycle.shutdown('installUpdate'),
         forceQuit: () => lifecycle.forceQuit(),
         schedule: () => {},
       },
@@ -204,6 +208,34 @@ describe('createAppLifecycle', () => {
 
     expect(order).toEqual(['stop', 'quitAndInstall', 'quit']);
     expect(backend.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('更新のインストールでは一覧のウィンドウだけを残す', async () => {
+    const { window, viewer, lifecycle } = setup();
+
+    await lifecycle.shutdown('installUpdate');
+
+    expect(window.hide).not.toHaveBeenCalled();
+    expect(viewer.hide).toHaveBeenCalledTimes(1);
+  });
+
+  it('Windows では、インストーラの窓が出るまで 1 度だけ終了を待つ', async () => {
+    const scheduled: { run: () => void; delayMs: number }[] = [];
+    const { beforeQuit, quit, lifecycle } = setup({
+      schedule: (run, delayMs) => scheduled.push({ run, delayMs }),
+    });
+    await lifecycle.shutdown('installUpdate');
+
+    // electron-updater がインストーラを起動した後の終了
+    expect(beforeQuit()).toBe(true);
+    expect(quit).not.toHaveBeenCalled();
+    expect(scheduled).toEqual([
+      { run: expect.any(Function), delayMs: INSTALLER_WINDOW_LEAD_MS },
+    ]);
+
+    scheduled[0]?.run();
+    expect(quit).toHaveBeenCalledTimes(1);
+    expect(beforeQuit()).toBe(false);
   });
 
   it('終了の手順が始まったら、ウィンドウを出す操作を実行しない', async () => {
@@ -219,7 +251,7 @@ describe('createAppLifecycle', () => {
     lifecycle.whenRunning(show);
 
     // 処理本体が終わった後も出さない
-    await lifecycle.shutdown();
+    await lifecycle.shutdown('quit');
     lifecycle.whenRunning(show);
     expect(show).toHaveBeenCalledTimes(1);
   });
@@ -246,7 +278,7 @@ describe('更新のインストールの後の強制終了', () => {
 
   /** 終了の手順と electron-updater の偽物をつなぐ。`installs` が false ならインストーラを起動できない */
   const setupInstall = (installs: boolean) => {
-    const env = setup();
+    const env = setup({ platform: 'linux' });
     const autoUpdater = {
       autoDownload: false,
       autoInstallOnAppQuit: false,
@@ -265,7 +297,7 @@ describe('更新のインストールの後の強制終了', () => {
     const updater = createElectronUpdater(
       autoUpdater as unknown as Parameters<typeof createElectronUpdater>[0],
       {
-        prepareQuit: () => env.lifecycle.shutdown(),
+        prepareQuit: () => env.lifecycle.shutdown('installUpdate'),
         forceQuit: () => env.lifecycle.forceQuit(),
       },
       () => {},
@@ -339,6 +371,7 @@ describe('createAppLifecycle と処理本体の起動し直し', () => {
       app: fakeApp.app,
       backend,
       getWindows: () => [],
+      getMainWindow: () => null,
       saveWindowBounds: vi.fn(),
       isBackgroundEnabled: () => true,
       platform: 'linux',
