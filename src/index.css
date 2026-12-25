@@ -93,6 +93,10 @@
     --secondary-foreground: var(--foreground);
     --accent-foreground: var(--foreground);
     --edge: 240 6% 10% / 7%;
+    --rim: 0 0% 100% / 80%;
+    --side-rim: 0 0% 100% / 50%;
+    --square-rim: var(--edge);
+    --sheen: 0 0% 100% / 0%;
     --scrim: 240 6% 10% / 32%;
 
     /*
@@ -126,6 +130,10 @@
     --surface-elevated: 240 4% 13%;
     --surface-raised: 240 4% 27%;
     --edge: 0 0% 100% / 9%;
+    --rim: 0 0% 100% / 34%;
+    --side-rim: 0 0% 100% / 26%;
+    --square-rim: 0 0% 100% / 34%;
+    --sheen: 0 0% 100% / 7%;
     --scrim: 240 6% 3% / 62%;
     --primary: 32 95% 56%;
     --primary-foreground: 240 6% 8%;
@@ -141,6 +149,37 @@
   }
 }
 
+/*
+ * 一覧の、後ろがぼけて透ける地（OS がぼかせるときだけ、src/index.html が印を付ける。ぼかすのは electron/windowSurface.ts）。
+ * 後ろが真っ白でも真っ黒でも読めるように、地に直接載る色を濃くする。
+ */
+@layer base {
+  html[data-glass] {
+    --glass-tint: 60%;
+    --muted-foreground: 240 4% 32%;
+    --ring: 26 90% 35%;
+    --success: 142 72% 26%;
+  }
+  html[data-glass].dark {
+    --glass-tint: 50%;
+    --muted-foreground: 240 4% 78%;
+    --ring: 32 95% 58%;
+    --success: 142 70% 49%;
+    --destructive: 0 80% 80%;
+  }
+  @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+    html[data-glass],
+    html[data-glass].dark {
+      --glass-tint: 100%;
+    }
+  }
+  /* OS が暗い外観だと、ぼかす素材も暗い。明るい地に重ねると濁るので、透かさない。 */
+  @media (prefers-color-scheme: dark) {
+    html[data-glass]:not(.dark) {
+      --glass-tint: 100%;
+    }
+  }
+}
 @layer base {
   * {
     @apply border-border;
@@ -157,7 +196,7 @@
     font-feature-settings:
       'rlig' 1,
       'calt' 1;
-    @apply bg-background;
+    background: hsl(var(--background) / var(--glass-tint, 100%));
   }
   #root {
     height: 100vh;
@@ -226,14 +265,15 @@
   scroll-padding-top: calc(
     var(--album-toolbar-height) + var(--gallery-top-gap)
   );
+  /* 操作バーは地をそのまま見せるので、写真はバーの下端で切る。ぼかしや mask で消すと、スクロールの描画が重くなる。 */
+  clip-path: inset(var(--album-toolbar-height) 0 0);
 }
 
 .album-toolbar {
   height: var(--album-toolbar-height);
 }
 
-/* fixed の検索画面の基準が変わらないよう、ぼかすのは背景の疑似要素だけ。 */
-.album-toolbar::before,
+/* 目盛りの文字はぼかさず、面だけを疑似要素でぼかす。 */
 .album-rail::before {
   content: '';
   position: absolute;
@@ -250,7 +290,6 @@
 
 @supports (backdrop-filter: blur(1px)) {
   @media not (prefers-reduced-transparency: reduce) {
-    .album-toolbar::before,
     .album-rail::before {
       background: hsl(var(--background) / 80%);
       backdrop-filter: blur(24px) saturate(160%);
@@ -259,6 +298,65 @@
       background: hsl(var(--popover) / 84%);
       backdrop-filter: blur(32px) saturate(160%);
     }
+  }
+}
+
+/*
+ * 窓の上端の光。ガラスの板の縁に光が当たったように見せ、窓の上端を背景から浮かせる。
+ * 周りの縁と影と角丸は OS が描く（electron/windowSurface.ts）。角の丸みは OS ごとに違うので、光は角の手前で消す。
+ * 位置の基準（relative など）は、使う側の要素に付ける。
+ */
+.window-rim::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    linear-gradient(
+        to right,
+        transparent 12px,
+        hsl(var(--rim)) 22%,
+        hsl(var(--rim)) 45%,
+        transparent calc(100% - 12px)
+      )
+      top / 100% 1px no-repeat,
+    linear-gradient(hsl(var(--sheen)), transparent);
+}
+/*
+ * macOS の窓の左右と下の光。OS が描く縁だけでは黒い背景の上で 3:1 に届かないので、線を重ねる。
+ * 太さの env() は、信号ボタンが窓の中にある間だけ値を持つ。ほかの OS と全画面では線が消える。
+ */
+body::after {
+  --line: min(1px, env(titlebar-area-width, 0px));
+  --glow:
+    transparent 26px, hsl(var(--side-rim)) 64px,
+    hsl(var(--side-rim)) calc(100% - 64px), transparent calc(100% - 26px);
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--glow)) left / var(--line) 100% no-repeat,
+    linear-gradient(var(--glow)) right / var(--line) 100% no-repeat,
+    linear-gradient(to right, var(--glow)) bottom / 100% var(--line) no-repeat;
+}
+/* Windows 10 は、縁の色を選べず、角も四角い。黒い背景で沈む OS の縁のすぐ内側に、線を一周させる。 */
+html[data-square] body::after {
+  background: none;
+  border: 1px solid hsl(var(--square-rim));
+}
+/* 全画面には窓の縁が無い */
+html[data-fullscreen] {
+  --rim: 0 0% 0% / 0%;
+  --side-rim: var(--rim);
+  --square-rim: var(--rim);
+}
+@media (forced-colors: active) {
+  .window-rim::after,
+  body::after {
+    display: none;
   }
 }
 

@@ -48,12 +48,12 @@ import { WorldImage } from '../components/Visit/WorldImage';
 import { useToast } from '../hooks/use-toast';
 import { usePhotoActions } from '../hooks/usePhotoActions';
 import { useI18n } from '../i18n/store';
+import { isMac, shortcutLabel } from '../lib/platform';
 import { useViewerPanels } from '../stores/viewerPanels';
 import { parseErrorFromTRPC } from '../types/errors';
 import { Filmstrip } from './Filmstrip';
 import { InfoPanel } from './InfoPanel';
 import { PhotoStage } from './PhotoStage';
-import { isMac, shortcutLabel } from './platform';
 import { rememberPhoto } from './rememberPhoto';
 import type { ViewerPhoto, ViewerVisit } from './session';
 import { TrashDialog } from './TrashDialog';
@@ -353,7 +353,11 @@ export const Viewer = ({
     >
       <header
         data-viewer-bar=""
-        className={cn(bar, 'window-drag top-0 h-13 pr-2 pl-3.5')}
+        className={cn(
+          bar,
+          'window-drag top-0 h-13 pr-2 pl-[max(0.875rem,env(titlebar-area-x,0px))]',
+          !isFullScreen && 'window-rim relative',
+        )}
         onMouseDown={keepFocus}
         onDoubleClick={isFullScreen ? undefined : maximizeOnDoubleClick}
       >

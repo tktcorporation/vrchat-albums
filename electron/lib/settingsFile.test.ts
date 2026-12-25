@@ -83,7 +83,8 @@ describe('readSettingsSnapshot', () => {
       termsAccepted: true,
       termsVersion: '1.0.0',
       backgroundFileCreateFlag: false,
-      windowBounds: { x: 1, y: 2, width: 800, height: 600 },
+      // 最大化を覚えない版が保存した値は、最大化していないものとして読む
+      windowBounds: { x: 1, y: 2, width: 800, height: 600, maximized: false },
       viewerWindow: { x: 3, y: 4, width: 900, height: 700, maximized: true },
     });
   });

@@ -38,21 +38,17 @@ export const settingStoreFilePath = (
   name: SettingStoreName,
 ): string => path.join(userDataDir, `${name}.json`);
 
-const WindowBoundsSchema = z.object({
+/** ウィンドウの位置と大きさ。最大化して閉じたときは、最大化する前の値と一緒に覚える */
+export const WindowStateSchema = z.object({
   x: z.number(),
   y: z.number(),
   width: z.number(),
   height: z.number(),
+  // 最大化を覚えない版が保存した値には無い
+  maximized: z.boolean().default(false),
 });
 
-export type WindowBounds = z.infer<typeof WindowBoundsSchema>;
-
-/** 写真のウィンドウの位置と大きさ。最大化して閉じたときは、最大化する前の値と一緒に覚える */
-export const ViewerWindowStateSchema = WindowBoundsSchema.extend({
-  maximized: z.boolean(),
-});
-
-export type ViewerWindowState = z.infer<typeof ViewerWindowStateSchema>;
+export type WindowState = z.infer<typeof WindowStateSchema>;
 
 /**
  * main が読む値だけのスキーマ。項目ごとに検証し、壊れた項目は「未設定」として扱う。
@@ -62,8 +58,8 @@ const SettingsSnapshotSchema = z.object({
   termsAccepted: z.boolean().optional().catch(undefined),
   termsVersion: z.string().optional().catch(undefined),
   backgroundFileCreateFlag: z.boolean().optional().catch(undefined),
-  windowBounds: WindowBoundsSchema.optional().catch(undefined),
-  viewerWindow: ViewerWindowStateSchema.optional().catch(undefined),
+  windowBounds: WindowStateSchema.optional().catch(undefined),
+  viewerWindow: WindowStateSchema.optional().catch(undefined),
 });
 
 /** main が読む設定。未設定の項目は、処理本体の `settingStore` と同じ既定値に倒す */
@@ -71,8 +67,8 @@ export interface SettingsSnapshot {
   readonly termsAccepted: boolean;
   readonly termsVersion: string;
   readonly backgroundFileCreateFlag: boolean;
-  readonly windowBounds: WindowBounds | undefined;
-  readonly viewerWindow: ViewerWindowState | undefined;
+  readonly windowBounds: WindowState | undefined;
+  readonly viewerWindow: WindowState | undefined;
 }
 
 const EMPTY_SNAPSHOT: SettingsSnapshot = {

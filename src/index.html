@@ -3,15 +3,25 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- 写真のウィンドウは、最初の描画から暗くする（src/v2/viewer/ViewerApp.tsx） -->
+    <!--
+      最初の描画から地の色を合わせる。写真のウィンドウは暗くし（src/v2/viewer/ViewerApp.tsx）、
+      一覧は、OS が後ろをぼかせるなら透かす。角の四角い OS では、縁の光を一周させる
+      （electron/windowSurface.ts、色は src/index.css）
+    -->
     <script>
       if (location.hash === '#viewer') {
         document.documentElement.classList.add('dark');
       }
+      if (window.Main?.frame.isGlass) {
+        document.documentElement.dataset.glass = '';
+      }
+      if (window.Main?.frame.isSquare) {
+        document.documentElement.dataset.square = '';
+      }
     </script>
     <title>VRChatAlbums</title>
   </head>
-  <body class="rounded-md">
+  <body>
     <div id="root"></div>
     <script type="module" src="./main.tsx"></script>
   </body>

@@ -16,7 +16,7 @@ import type { MessagePortMain } from 'electron';
 import { match } from 'ts-pattern';
 
 import type { MainToBackendMessage } from '../lib/backendProcess/protocol';
-import type { ViewerWindowState } from '../lib/settingsFile';
+import type { WindowState } from '../lib/settingsFile';
 
 export type InitMessage = Extract<MainToBackendMessage, { kind: 'init' }>;
 type Command = Exclude<MainToBackendMessage, { kind: 'init' }>;
@@ -34,13 +34,8 @@ export interface BackendRuntime {
   readonly closeConnection: (connectionId: string) => void;
   readonly publishUpdateStatus: (status: UpdateStatus) => void;
   readonly setBackgroundSync: (enabled: boolean) => void;
-  readonly setWindowBounds: (bounds: {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-  }) => void;
-  readonly setViewerWindow: (state: ViewerWindowState) => void;
+  readonly setWindowBounds: (bounds: WindowState) => void;
+  readonly setViewerWindow: (state: WindowState) => void;
   /** 動いている処理を止め、DB を閉じる。プロセスは終えない */
   readonly shutdown: () => Promise<void>;
 }

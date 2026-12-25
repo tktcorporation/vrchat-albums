@@ -99,7 +99,7 @@ const EntryScreen = ({
 
 /** ヘッダー（ウィンドウ操作を含む）だけの画面。規約の確認中と同意画面の背景に使う */
 const HeaderOnlyScreen = ({ children }: { children?: ReactNode }) => (
-  <div className="h-screen flex flex-col overflow-hidden">
+  <div className="h-screen flex flex-col overflow-hidden bg-background">
     <AppHeader showGalleryControls={false} />
     {children}
   </div>

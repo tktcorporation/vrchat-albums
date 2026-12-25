@@ -1,4 +1,4 @@
-/** macOS か。キーの表記と、ホイールの標準の動きが変わる。 */
+/** macOS か。キーの表記、ホイールの標準の動き、ウィンドウのボタンを描くかが変わる。 */
 export const isMac = navigator.userAgent.includes('Mac');
 
 /** ツールチップに出すキーの表記 */

@@ -14,7 +14,7 @@ import { trpcReact } from '@/trpc';
 import { useDebounce } from '../hooks/useDebounce';
 import { useThumbnail } from '../hooks/useThumbnailCache';
 import { useI18n } from '../i18n/store';
-import { isMac } from './platform';
+import { isMac } from '../lib/platform';
 import type { ViewerPhoto } from './session';
 import {
   type Frame,

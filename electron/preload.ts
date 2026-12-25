@@ -6,6 +6,7 @@ import '@sentry/electron/preload';
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 
 import { exposeTrpcBridge } from './lib/trpcTransport/preload';
+import { GLASS_ARGUMENT, SQUARE_ARGUMENT } from './lib/windowFrameArguments';
 
 exposeTrpcBridge();
 
@@ -20,12 +21,23 @@ const listen =
     };
   };
 
+// 全画面の間は、窓の縁の光を消す（src/index.css）
+listen<boolean>('window:fullscreen')((isFullScreen) => {
+  document.documentElement.toggleAttribute('data-fullscreen', isFullScreen);
+});
+
 /**
  * ウィンドウの操作と、ドロップされたファイルの場所を調べるための API。
  * レンダラに任意の IPC 送受信を許さないよう、送信先チャンネルを固定した関数だけを公開する。
- * 受け手は electron/appWindow.ts（ウィンドウのボタン）と electron/viewerWindow.ts（写真のウィンドウ）。
+ * 受け手は electron/appWindow.ts（ウィンドウのボタン）、
+ * electron/viewerWindow.ts（写真のウィンドウ）、electron/windowSurface.ts（テーマ）。
  */
 const mainBridge = {
+  /** ウィンドウの描き方（electron/windowSurface.ts）。src/index.html が最初の描画の前に読む */
+  frame: {
+    isGlass: process.argv.includes(GLASS_ARGUMENT),
+    isSquare: process.argv.includes(SQUARE_ARGUMENT),
+  },
   Minimize: () => {
     ipcRenderer.send('minimize');
   },
@@ -34,6 +46,10 @@ const mainBridge = {
   },
   Close: () => {
     ipcRenderer.send('close');
+  },
+  /** 選んだテーマ（system / light / dark）を、OS が描くウィンドウの縁と、ぼかす素材にも使う */
+  setTheme: (theme: string) => {
+    ipcRenderer.send('theme', theme);
   },
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
   /** 写真のウィンドウを開く。開いていれば中身を替える。形は `src/v2/viewer/session.ts` が決める */
@@ -48,7 +64,7 @@ const mainBridge = {
   setViewerFullScreen: (enabled: boolean) => {
     ipcRenderer.send('viewer:set-fullscreen', enabled);
   },
-  onViewerFullScreen: listen<boolean>('viewer:fullscreen'),
+  onViewerFullScreen: listen<boolean>('window:fullscreen'),
   /** 一覧から外した写真の ID。どのウィンドウで外しても、すべてのウィンドウに届く */
   onPhotosRemoved: listen<string[]>('photos-removed'),
 };

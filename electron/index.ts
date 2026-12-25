@@ -29,6 +29,7 @@ import {
 } from './lib/settingsFile';
 import { startTrpcBroker } from './lib/trpcTransport';
 import { announcePhotoRemoved, registerViewerWindow } from './viewerWindow';
+import { registerThemeSource, roundWindowCorners } from './windowSurface';
 
 const hostInfo = createElectronHostInfo(app);
 
@@ -109,7 +110,9 @@ electronUtil.initializeWindowBoundsStore({
   save: (bounds) => backend.send({ kind: 'setWindowBounds', bounds }),
 });
 
+roundWindowCorners();
 registerWindowControls();
+registerThemeSource();
 registerViewerWindow({
   loadState: () => readSettings().viewerWindow,
   saveState: (state) => backend.send({ kind: 'setViewerWindow', state }),
