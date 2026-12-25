@@ -150,7 +150,6 @@ export const appendLoglinesToFileFromLogFilePathList = async (
       includesList: [...FILTER_PATTERNS],
       skipUnterminatedLastLine: true,
       batchSize: 1000, // バッチサイズを指定
-      maxMemoryUsageMB: 500, // メモリ使用量の上限を500MBに制限
       onFilesRead: (filesRead, totalFiles) => {
         progress?.stage(
           'log_append',

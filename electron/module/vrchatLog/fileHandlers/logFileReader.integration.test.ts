@@ -1,6 +1,8 @@
 import * as nodeFs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 
 import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +13,12 @@ import {
   getLogLinesByLogFilePathListStreaming,
   getLogLinesFromLogFile,
 } from './logFileReader';
+
+/** 使われていないメモリを、すぐに片付ける */
+const collectGarbage = (): void => {
+  setFlagsFromString('--expose_gc');
+  runInNewContext('gc')();
+};
 
 /** VRChat が書き込んでいる途中のログを読むときの、最後の行の扱い */
 describe('getLogLinesFromLogFile の skipUnterminatedLastLine', () => {
@@ -64,7 +72,6 @@ describe('複数のログファイルの読み込み', () => {
   });
 
   afterEach(() => {
-    vi.restoreAllMocks();
     nodeFs.rmSync(dir, { recursive: true, force: true });
   });
 
@@ -117,6 +124,28 @@ describe('複数のログファイルの読み込み', () => {
     ]);
   });
 
+  it('要る行を持っていても、ログの残りの部分はメモリに残らない', async () => {
+    const padding = 'x'.repeat(1000);
+    const logFilePathList = [1, 2, 3, 4].map((n) =>
+      addFile(
+        n,
+        Array.from({ length: 10_000 }, (_, i) =>
+          i % 20 === 0 ? `keep this line ${n}-${i}` : `other ${padding}`,
+        ),
+      ),
+    );
+    collectGarbage();
+    const heapBefore = process.memoryUsage().heapUsed;
+
+    const batches = await collect({ logFilePathList });
+    collectGarbage();
+    const heldBytes = process.memoryUsage().heapUsed - heapBefore;
+
+    expect(batches.flat()).toHaveLength(2000);
+    // ログは約 40 MB、要る行は約 50 KB
+    expect(heldBytes).toBeLessThan(10 * 1024 * 1024);
+  });
+
   it('ファイルが無ければ、何も返さない', async () => {
     expect(await collect({ logFilePathList: [] })).toEqual([]);
   });
@@ -125,21 +154,6 @@ describe('複数のログファイルの読み込み', () => {
     await expect(
       collect({ logFilePathList: [addFile(1, ['keep 1']), addUnreadable(2)] }),
     ).rejects.toThrow(VRChatLogFileError);
-  });
-
-  it('メモリの上限を超えたら、読み続けずに失敗する', async () => {
-    const memoryUsage = process.memoryUsage();
-    vi.spyOn(process, 'memoryUsage').mockReturnValue({
-      ...memoryUsage,
-      heapUsed: 200 * 1024 * 1024,
-    });
-
-    await expect(
-      collect({
-        logFilePathList: [addFile(1, ['keep 1'])],
-        maxMemoryUsageMB: 100,
-      }),
-    ).rejects.toThrow('Memory usage exceeded limit');
   });
 });
 

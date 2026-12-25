@@ -276,16 +276,18 @@ describe('ログの取り込みと、元に戻す処理', () => {
       ...CURRENT_LINES,
       ...logLine.worldJoin('2025.05.03 10:00:00', 2),
     ]);
-    vi.spyOn(process, 'memoryUsage').mockReturnValue({
-      ...process.memoryUsage(),
-      heapUsed: 10 * 1024 ** 3,
-    });
+    // ファイルとして開けないログ
+    const unreadableLog = path.join(
+      env.dirs.rawLogs,
+      'output_log_2025-05-04_00-00-00.txt',
+    );
+    nodeFs.mkdirSync(unreadableLog);
 
     await expect(
       importMonths({ '2025-06': logLine.worldJoin('2025.06.01 10:00:00', 3) }),
     ).rejects.toThrow();
 
-    vi.restoreAllMocks();
+    nodeFs.rmdirSync(unreadableLog);
     expect(await caller.getImportBackupHistory()).toEqual([]);
     await sync();
     expect(recordedNames().worlds).toEqual(['World 1', 'World 2']);

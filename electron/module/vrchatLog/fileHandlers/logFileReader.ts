@@ -19,60 +19,13 @@ import { castToVRChatLogLine } from '../model';
 const LINE_FEED = 0x0a;
 
 /**
- * 共通のバッチ処理設定
+ * 読み込んだ元の文字列を抱えない、同じ内容の文字列を作る。
+ *
+ * V8 では、大きい文字列から切り出した行が、元の文字列全体をメモリに残す。要る行はログの中に散らばっているので、
+ * そのまま集めると、VRChat のログの全体がメモリに載る。
  */
-interface BatchConfig {
-  concurrency: number;
-  maxMemoryUsageMB: number;
-}
-
-/**
- * メモリ監視機能
- */
-interface MemoryMonitor {
-  checkMemoryUsage: () => number;
-  checkMemoryLimit: (maxMemoryUsageMB: number) => number;
-}
-
-/**
- * バッチ処理設定を作成
- */
-const createBatchConfig = (props: {
-  concurrency?: number;
-  maxMemoryUsageMB?: number;
-}): BatchConfig => {
-  const concurrency = props.concurrency ?? 5;
-  const maxMemoryUsageMB = props.maxMemoryUsageMB ?? 500;
-
-  return { concurrency, maxMemoryUsageMB };
-};
-
-/** メモリ使用量を MB 単位で返す（createMemoryMonitor 内部で使用） */
-const checkMemoryUsage = () => {
-  const memUsage = process.memoryUsage();
-  return memUsage.heapUsed / 1024 / 1024;
-};
-
-/**
- * メモリ監視ユーティリティを作成
- */
-const createMemoryMonitor = (): MemoryMonitor => {
-  const checkMemoryLimit = (maxMemoryUsageMB: number) => {
-    const currentUsage = checkMemoryUsage();
-    return match(currentUsage > maxMemoryUsageMB)
-      .with(true, () => {
-        throw new Error(
-          `Memory usage exceeded limit: ${currentUsage.toFixed(
-            2,
-          )}MB > ${maxMemoryUsageMB}MB. Processing stopped to prevent system instability.`,
-        );
-      })
-      .with(false, () => currentUsage)
-      .exhaustive();
-  };
-
-  return { checkMemoryUsage, checkMemoryLimit };
-};
+const detachFromSource = (line: string): string =>
+  Buffer.from(line, 'utf8').toString('utf8');
 
 /**
  * ログファイルから指定された文字列を含む行を抽出
@@ -116,7 +69,7 @@ export const getLogLinesFromLogFile = (props: {
               line.includes(include),
             );
             if (isLastLineIncluded) {
-              lines.push(line);
+              lines.push(detachFromSource(line));
             }
           });
 
@@ -204,13 +157,15 @@ const readLogFileBatch = async (props: {
 
 /**
  * 複数のログファイルから指定された文字列を含む行をストリーミングで抽出
- * メモリ効率を考慮し、ジェネレータでバッチごとに結果を返す
+ *
+ * プロセスのメモリの使用量が多くても、読むのをやめない。VRChat は古いログを自分で消すので、
+ * 読まずにいると、その間のログを保存できないまま失う。
+ *
  * @param props.logFilePathList ログファイルパスのリスト
  * @param props.includesList 抽出対象とする文字列のリスト
  * @param props.skipUnterminatedLastLine getLogLinesFromLogFile を参照
  * @param props.concurrency 並列処理数（デフォルト: 5）
  * @param props.batchSize バッチサイズ（デフォルト: 1000行）
- * @param props.maxMemoryUsageMB メモリ使用量の上限（MB、デフォルト: 500）
  * @yields {string[]} バッチサイズごとにまとめられたログ行の配列
  */
 export async function* getLogLinesByLogFilePathListStreaming(props: {
@@ -219,35 +174,23 @@ export async function* getLogLinesByLogFilePathListStreaming(props: {
   skipUnterminatedLastLine?: boolean;
   concurrency?: number;
   batchSize?: number;
-  maxMemoryUsageMB?: number;
   /** concurrency 件を読み終えるたびに、読み終えたファイル数と総ファイル数を受け取る（進捗表示用） */
   onFilesRead?: (filesRead: number, totalFiles: number) => void;
 }): AsyncGenerator<VRChatLogLine[], void, unknown> {
-  const config = createBatchConfig(props);
-  const memoryMonitor = createMemoryMonitor();
+  const concurrency = props.concurrency ?? 5;
   const batchSize = props.batchSize ?? 1000;
   let accumulatedLines: VRChatLogLine[] = [];
   let totalLinesProcessed = 0;
 
   // ファイルバッチごとに処理
-  for (let i = 0; i < props.logFilePathList.length; i += config.concurrency) {
-    // メモリ使用量をチェック
-    const currentMemory = memoryMonitor.checkMemoryLimit(
-      config.maxMemoryUsageMB,
-    );
-    logger.debug(
-      `Processing file batch ${
-        Math.floor(i / config.concurrency) + 1
-      }, memory: ${currentMemory.toFixed(2)}MB`,
-    );
-
+  for (let i = 0; i < props.logFilePathList.length; i += concurrency) {
     const batchResults = await readLogFileBatch({
       logFilePathList: props.logFilePathList,
       includesList: props.includesList,
       skipUnterminatedLastLine: props.skipUnterminatedLastLine,
       onFilesRead: props.onFilesRead,
       offset: i,
-      concurrency: config.concurrency,
+      concurrency,
       onFailure: (_logFilePath, error) => {
         throw error ?? new Error('Unknown effect failure');
       },
@@ -257,23 +200,13 @@ export async function* getLogLinesByLogFilePathListStreaming(props: {
     for (const lines of batchResults) {
       pushAll(accumulatedLines, lines);
 
-      // バッチサイズに達したかメモリ使用量をチェック
       while (accumulatedLines.length >= batchSize) {
         const batch = accumulatedLines.slice(0, batchSize);
         accumulatedLines = accumulatedLines.slice(batchSize);
         totalLinesProcessed += batch.length;
-
-        const memoryUsage = memoryMonitor.checkMemoryUsage();
         logger.debug(
-          `Streaming log lines: yielding batch of ${
-            batch.length
-          } lines (total: ${totalLinesProcessed}, memory: ${memoryUsage.toFixed(
-            2,
-          )}MB)`,
+          `Streaming log lines: yielding batch of ${batch.length} lines (total: ${totalLinesProcessed})`,
         );
-
-        // バッチを返す前にメモリチェック
-        memoryMonitor.checkMemoryLimit(config.maxMemoryUsageMB);
         yield batch;
       }
     }
@@ -282,17 +215,9 @@ export async function* getLogLinesByLogFilePathListStreaming(props: {
   // 残りのログ行をyield
   if (accumulatedLines.length > 0) {
     totalLinesProcessed += accumulatedLines.length;
-    const memoryUsage = memoryMonitor.checkMemoryUsage();
     logger.debug(
-      `Streaming log lines: yielding final batch of ${
-        accumulatedLines.length
-      } lines (total: ${totalLinesProcessed}, memory: ${memoryUsage.toFixed(
-        2,
-      )}MB)`,
+      `Streaming log lines: yielding final batch of ${accumulatedLines.length} lines (total: ${totalLinesProcessed})`,
     );
-
-    // 最終バッチを返す前にメモリチェック
-    memoryMonitor.checkMemoryLimit(config.maxMemoryUsageMB);
     yield accumulatedLines;
   }
 }
