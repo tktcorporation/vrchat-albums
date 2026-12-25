@@ -10,7 +10,7 @@
 
 ログ同期は以下の順序で実行されます：
 
-1. **ログの保存**（`logSync/service.ts` の `appendRawLogs`）: VRChatのログファイル（output_log.txt）から関連するログ行を抽出し、アプリ内のログストアファイル（logStore-YYYY-MM.txt）に保存
+1. **ログの保存**（`logSync/appendRawLogs.ts`）: VRChatのログファイル（output_log.txt）から関連するログ行を抽出し、アプリ内のログストアファイル（logStore-YYYY-MM.txt）に保存
 2. **ログの登録**（`logSync/registerLogs.ts`）: ログの行からワールド参加・プレイヤーの参加と退出を読み取り、データベースに登録
 3. **写真の登録**（`logSync/registerPhotos.ts`）: 写真と、写真に埋め込まれた情報と、写真のファイル名から分かるワールド参加を、データベースに登録
 4. **キャッシュ無効化**: tRPCクエリキャッシュを無効化し、UIを最新データで更新
@@ -90,7 +90,7 @@ const result = await syncLogsInBackground();
 - **トリガー**: アプリ起動時、利用規約への同意後（画面側の流れは `src/v2/entryFlow/` が決める）
 - **判定ロジック**: 既存のワールド参加ログの件数で初回起動を判定
 
-### 4. electronUtil.ts（バックグラウンド処理）
+### 4. logSync/backgroundTimer.ts（バックグラウンド処理）
 
 - **モード**: INCREMENTAL（自動）
 - **トリガー**: 6時間間隔のタイマー
