@@ -129,6 +129,13 @@ describe('logStore のファイルの読み書き', () => {
     );
   });
 
+  it('エディタで保存し直して改行の書き方が変わったファイルにある行も、もう一度書かない', async () => {
+    const saved = '2024.05.01 12:00:00 A\r\n2024.05.02 12:00:00 B\r\n';
+    seed(monthFile('2024-05'), saved);
+    await append(['2024.05.02 12:00:00 B', '2024.05.03 12:00:00 C']);
+    expect(read(monthFile('2024-05'))).toBe(`${saved}2024.05.03 12:00:00 C\n`);
+  });
+
   it('保存した行を、古い月から、分けて書かれた古いファイルも続けて返す', async () => {
     seed(monthFile('2024-06'), '2024.06.01 12:00:00 E\n');
     seed(monthFile('2024-05', '-20240520000000'), '2024.05.03 12:00:00 D\n');
@@ -140,12 +147,14 @@ describe('logStore のファイルの読み書き', () => {
     expect(
       await readStoredLinesSkippingUnreadable({ range: 'all', onFilesRead }),
     ).toEqual({
-      lines: [
-        '2023.01.01 12:00:00 A',
-        '2024.05.01 12:00:00 B',
-        '2024.05.02 12:00:00 C',
-        '2024.05.03 12:00:00 D',
-        '2024.06.01 12:00:00 E',
+      sections: [
+        [
+          '2023.01.01 12:00:00 A',
+          '2024.05.01 12:00:00 B',
+          '2024.05.02 12:00:00 C',
+          '2024.05.03 12:00:00 D',
+          '2024.06.01 12:00:00 E',
+        ],
       ],
       unreadable: [],
       totalFiles: 5,
@@ -163,14 +172,14 @@ describe('logStore のファイルの読み書き', () => {
       seed(monthFile(yearMonth), `${yearMonth}\n`);
     }
 
-    const { lines } = await readStoredLinesSkippingUnreadable({
+    const { sections } = await readStoredLinesSkippingUnreadable({
       range: { fromMonthOf: new Date('2024-01-15T00:00:00') },
     });
 
-    expect(lines).toEqual(['2024-01', '2024-03']);
+    expect(sections).toEqual([['2024-01', '2024-03']]);
   });
 
-  it('読めないファイルがあっても、残りの行を、読めなかったファイルと一緒に返す', async () => {
+  it('読めないファイルがあっても、残りの行を、その前と後で分けて、読めなかったファイルと一緒に返す', async () => {
     for (const yearMonth of ['2024-01', '2024-03']) {
       seed(monthFile(yearMonth), `${yearMonth}\n`);
     }
@@ -178,7 +187,7 @@ describe('logStore のファイルの読み書き', () => {
     nodeFs.mkdirSync(monthFile('2024-02'), { recursive: true });
 
     expect(await readStoredLinesSkippingUnreadable({ range: 'all' })).toEqual({
-      lines: ['2024-01', '2024-03'],
+      sections: [['2024-01'], ['2024-03']],
       unreadable: [{ path: monthFile('2024-02'), cause: expect.any(Error) }],
       totalFiles: 3,
     });
@@ -193,7 +202,7 @@ describe('logStore のファイルの読み書き', () => {
       await readStoredLinesSkippingUnreadable({
         range: { fromMonthOf: new Date('2024-04-01T00:00:00') },
       }),
-    ).toMatchObject({ lines: [], unreadable: [] });
+    ).toMatchObject({ sections: [], unreadable: [] });
   });
 
   it('月に分ける前のファイルがあるのに開けなければ、書き出しに使う読み方は失敗する', async () => {
@@ -225,7 +234,9 @@ describe('logStore のファイルの読み書き', () => {
     seed(monthFile('2024-05'), lines.join('\n'));
 
     expect(
-      (await readStoredLinesSkippingUnreadable({ range: 'all' })).lines,
+      (
+        await readStoredLinesSkippingUnreadable({ range: 'all' })
+      ).sections.flat(),
     ).toEqual(lines);
   });
 
@@ -237,7 +248,9 @@ describe('logStore のファイルの読み書き', () => {
         lineCount,
       ),
     );
-    const { lines } = await readStoredLinesSkippingUnreadable({ range: 'all' });
-    expect(lines).toHaveLength(lineCount);
+    const { sections } = await readStoredLinesSkippingUnreadable({
+      range: 'all',
+    });
+    expect(sections.flat()).toHaveLength(lineCount);
   });
 });

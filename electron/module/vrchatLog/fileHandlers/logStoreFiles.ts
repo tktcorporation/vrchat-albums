@@ -75,6 +75,8 @@ const readFileLines = async (
       data
         .toString('utf8', start, end)
         .split('\n')
+        // 改行の書き方を変えるエディタで保存し直すと、行末に付く。付いたままだと、同じ行を別の行とみなす
+        .map((line) => (line.endsWith('\r') ? line.slice(0, -1) : line))
         .filter((line) => line !== '' && isNeeded(line)),
     );
     start = end;
@@ -86,14 +88,17 @@ const readFileLines = async (
 const READ_CONCURRENCY = 5;
 
 export interface LogStoreFilesContent {
-  /** 読めたファイルの行を、渡した順につなげたもの。空の行は含まない */
-  lines: string[];
+  /**
+   * 読めたファイルの行を、渡した順につなげたもの。読めないファイルがあれば、その前と後で分ける。
+   * つなげて読むと、前のファイルの最後のワールド参加に、後のファイルの別のワールドの名前が付くため。空の行は含まない。
+   */
+  sections: string[][];
   /** 読めなかったファイル。欠けてはいけない使い方では、1 つでもあれば失敗にする */
   unreadable: { path: string; cause: unknown }[];
 }
 
 /**
- * ファイルを渡した順に読み、行をつなげて返す。読めないファイルがあっても、残りを読む。
+ * ファイルを渡した順に読み、行を返す。読めないファイルがあっても、残りを読む。
  *
  * @param options.isNeeded 要る行か。省くとすべての行を返す
  * @param options.onFilesRead 読み始めるときと、何件か読み終えるたびに、読み終えたファイル数と総ファイル数を受け取る
@@ -106,7 +111,9 @@ export const readLogStoreFiles = async (
   } = {},
 ): Promise<LogStoreFilesContent> => {
   const { isNeeded = () => true, onFilesRead } = options;
-  const result: LogStoreFilesContent = { lines: [], unreadable: [] };
+  let section: string[] = [];
+  const sections = [section];
+  const unreadable: LogStoreFilesContent['unreadable'] = [];
   onFilesRead?.(0, filePaths.length);
   for (let i = 0; i < filePaths.length; i += READ_CONCURRENCY) {
     const batch = filePaths.slice(i, i + READ_CONCURRENCY);
@@ -116,16 +123,18 @@ export const readLogStoreFiles = async (
     for (const [index, content] of contents.entries()) {
       match(content)
         .with({ status: 'fulfilled' }, ({ value }) => {
-          pushAll(result.lines, value);
+          pushAll(section, value);
         })
         .with({ status: 'rejected' }, ({ reason }) => {
-          result.unreadable.push({ path: batch[index], cause: reason });
+          unreadable.push({ path: batch[index], cause: reason });
+          section = [];
+          sections.push(section);
         })
         .exhaustive();
     }
     onFilesRead?.(i + batch.length, filePaths.length);
   }
-  return result;
+  return { sections: sections.filter(({ length }) => length > 0), unreadable };
 };
 
 /**
