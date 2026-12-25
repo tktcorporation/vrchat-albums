@@ -1,6 +1,6 @@
 import { ProgressBar } from '@/components/ui/progress';
 
-import appIcon from '../../../assets/icon.svg';
+import appIcon from '../../../assets/icon.svg?inline';
 import { useI18n } from '../i18n/store';
 
 /**
