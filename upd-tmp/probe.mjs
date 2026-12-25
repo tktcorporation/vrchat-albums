@@ -13,17 +13,18 @@ const pd=path.join(process.env.RUNNER_TEMP,'photos','VRChat','2026-12'); fs.mkdi
 for(let i=0;i<8;i++)fs.writeFileSync(path.join(pd,`VRChat_2026-12-23_20-4${i}-10.000_960x540.png`),png(40+i*20,120,200-i*15));
 for(const n of ['vrchat-albums','VRChatAlbums']){const d=path.join(process.env.APPDATA,n);fs.mkdirSync(d,{recursive:true});fs.writeFileSync(path.join(d,'v0-settings.json'),JSON.stringify({termsAccepted:true,termsVersion:'1.3',logFilesDir:path.resolve('upd-tmp/logs'),vrchatPhotoDir:path.dirname(pd),migrationNoticeShown:true}));}
 const exe=path.join(dir,fs.readdirSync(dir).find(f=>/\.exe$/i.test(f)&&!/uninst/i.test(f))); console.log(exe);
-spawn('pwsh',['-NoProfile','-File','upd-tmp/rec.ps1','-Out',out,'-Seconds',process.env.REC??'150'],{stdio:'inherit'});
+spawn('pwsh',['-NoProfile','-File','upd-tmp/rec.ps1','-Out',out,'-Seconds',process.env.REC??'230'],{stdio:'inherit'});
 await sleep(4000);
 const L=(...a)=>{const s=Date.now()+' '+a.join(' ');console.log(s);fs.appendFileSync(out+'/node.txt',s+'\n')};
 const app=spawn(exe,['--remote-debugging-port=9333'],{detached:true,stdio:'ignore'}); app.on('exit',c=>L('app exit',c)); L('start');
 let ws; for(let i=0;i<120&&!ws;i++){await sleep(500);try{const t=(await (await fetch('http://127.0.0.1:9333/json')).json()).find(x=>x.type==='page');if(t){ws=new WebSocket(t.webSocketDebuggerUrl);await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j})}}catch{ws=undefined}}
 let id=0;const wait=new Map();ws.onmessage=e=>{const m=JSON.parse(e.data);wait.get(m.id)?.(m.result?.result?.value)};
 const ev=x=>Promise.race([new Promise(r=>{wait.set(++id,r);ws.send(JSON.stringify({id,method:'Runtime.evaluate',params:{expression:x}}))}),sleep(3000)]);
-let last=''; const t0=Date.now(); let ok=false;
-while(Date.now()-t0<75000){const v=await ev(`[...document.querySelectorAll('[role=progressbar]')].map(e=>e.getAttribute('aria-valuenow')).join()+'|'+[...document.querySelectorAll('button')].map(b=>b.innerText).filter(Boolean).join(',').slice(0,120)`);if(v!==last){L(v);last=v}if(/再起動して更新|Restart to update/i.test(v??'')){ok=true;break}await sleep(200)}
+const BTN="[...document.querySelectorAll('button')].find(b=>/再起動して更新|Restart to update/i.test(b.innerText)||b.querySelector('svg.lucide-download'))";
+let last=''; const t0=Date.now(); let ok=false;let n=1;
+while(Date.now()-t0<100000){const v=await ev(`(()=>{const b=${BTN};return b?'BTN':''})()+[...document.querySelectorAll('[role=progressbar]')].map(e=>e.getAttribute('aria-valuenow')).join()+'|'+[...document.querySelectorAll('button')].map(b=>b.innerText).filter(Boolean).join(',').slice(0,120)`);if(v!==last){L(v);last=v}if(/^BTN/.test(v??'')){ok=true;break}if(process.env.FROM==='0.34.0'&&Date.now()-t0>n*9000){n++;await ev('location.reload()')}await sleep(200)}
 L('ready',ok); await sleep(3000);
-L('click'); await ev(`[...document.querySelectorAll('button')].find(b=>/再起動して更新|Restart to update/i.test(b.innerText))?.click()`);
-await sleep(+(process.env.AFTER??60000)); 
+L('click'); await ev(`${BTN}?.click()`);
+await sleep(+(process.env.AFTER??100000)); 
 for(const n of ['vrchat-albums','VRChatAlbums']){const d=path.join(process.env.APPDATA,n,'logs');if(fs.existsSync(d))fs.cpSync(d,out+'/logs-'+n,{recursive:true})}
 process.exit(0);
