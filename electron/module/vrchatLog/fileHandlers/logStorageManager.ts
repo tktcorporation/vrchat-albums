@@ -114,18 +114,11 @@ export const readStoredLinesSkippingUnreadable = async (props: {
       await listMonthFilesOrStandardOne(datefns.format(month, 'yyyy-MM')),
     );
   }
-  const { sections, unreadable } = await readLogStoreFiles(filePaths, {
+  const content = await readLogStoreFiles(filePaths, {
     isNeeded: props.isNeeded,
     onFilesRead: props.onFilesRead,
   });
-  return {
-    sections,
-    // 開けない場所にあるファイルは、無いものとして扱う。1 つの月のフォルダが壊れただけで、同期を失敗にしないため
-    unreadable: unreadable.filter(({ path: filePath }) =>
-      nodeFs.existsSync(filePath),
-    ),
-    totalFiles: filePaths.length,
-  };
+  return { ...content, totalFiles: filePaths.length };
 };
 
 /**

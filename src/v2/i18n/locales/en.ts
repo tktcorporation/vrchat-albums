@@ -8,6 +8,11 @@ const en: Translations = {
     loading: 'Loading...',
     refresh: 'Refresh',
     syncFailed: 'Could not read the logs',
+    unreadableLogs: {
+      title: 'Some logs could not be read',
+      beforeMonthly: 'Older version',
+      more: '{count} more months',
+    },
     search: {
       open: 'Open search',
       clear: 'Clear search',

@@ -404,7 +404,6 @@ describe.each(LAYOUTS)('保存したログを読む処理: $name', (layout) => {
     const unreadable = layout.unreadable(env.logStoreDir);
     nodeFs.rmSync(unreadable);
     nodeFs.mkdirSync(unreadable);
-    // 読めるログが 1 つも無いと、同期は失敗する
     const latest = logLine.worldJoin('2024.07.01 20:00:00', 7);
     nodeFs.writeFileSync(
       monthFile(env.logStoreDir, '2024-07'),

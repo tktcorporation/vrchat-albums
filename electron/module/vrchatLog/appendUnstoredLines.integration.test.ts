@@ -208,7 +208,7 @@ describe('logStore のファイルの読み書き', () => {
     expect(sections).toEqual([['2024-02', '2024-03'], ['2024-06']]);
   });
 
-  it('月のフォルダを開けなくても、その月を飛ばして、失敗にしない', async () => {
+  it('月のフォルダを開けなければ、その月のファイルを読めなかったものとして返す', async () => {
     vi.setSystemTime(new Date('2024-04-10T00:00:00'));
     // フォルダの場所にファイルを置き、開けなくする
     seed(path.join(logStoreDir, '2024-04'), '');
@@ -217,7 +217,10 @@ describe('logStore のファイルの読み書き', () => {
       await readStoredLinesSkippingUnreadable({
         range: { fromMonthOf: new Date('2024-04-01T00:00:00') },
       }),
-    ).toMatchObject({ sections: [], unreadable: [] });
+    ).toMatchObject({
+      sections: [],
+      unreadable: [{ path: monthFile('2024-04') }],
+    });
   });
 
   it('月に分ける前のファイルがあるのに開けなければ、書き出しに使う読み方は失敗する', async () => {

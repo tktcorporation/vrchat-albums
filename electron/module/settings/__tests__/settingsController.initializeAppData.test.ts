@@ -116,7 +116,7 @@ describe('settingsController.initializeAppData', () => {
       .mockResolvedValue([]);
 
     // syncLogs returns Effect, not Promise
-    mockSyncLogs.mockReturnValue(Effect.succeed({ success: true }));
+    mockSyncLogs.mockReturnValue(Effect.succeed({ unreadableLogFiles: [] }));
     vi.mocked(runWithLogSyncLock).mockImplementation((task) => task(lockStub));
     vi.mocked(beginInitProgressRun).mockImplementation(() => createRunStub(1));
 
@@ -133,13 +133,17 @@ describe('settingsController.initializeAppData', () => {
     initializeAppData = await getInitializeAppDataFunction();
   });
 
-  it('正常な初期化処理が完了する', async () => {
+  it('正常な初期化処理が完了し、読めなかったログを返す', async () => {
     if (!initializeAppData) {
       throw new Error('initializeAppData not initialized');
     }
+    const unreadableLogFiles = [
+      { path: '/logStore/logStore-2024-05.txt', yearMonth: '2024-05' },
+    ];
+    mockSyncLogs.mockReturnValueOnce(Effect.succeed({ unreadableLogFiles }));
     const result = await initializeAppData();
 
-    expect(result).toEqual({ success: true });
+    expect(result).toEqual({ success: true, unreadableLogFiles });
 
     // 各ステップが実行されることを確認
     expect(mockLogger.info).toHaveBeenCalledWith(
@@ -352,7 +356,7 @@ describe('settingsController.initializeAppData', () => {
     }
     const result = await initializeAppData();
 
-    expect(result).toEqual({ success: true });
+    expect(result).toEqual({ success: true, unreadableLogFiles: [] });
     expect(mockLogger.warnWithSentry).toHaveBeenCalledWith({
       message: 'Log sync failed: Some other error',
       details: { errorTag: 'OTHER_ERROR' },
@@ -428,8 +432,8 @@ describe('settingsController.initializeAppData', () => {
     ]);
 
     // 2 回目は即答せず、1 回目の完了を待って同じ結果を受け取る
-    expect(firstResult).toEqual({ success: true });
-    expect(secondResult).toEqual({ success: true });
+    expect(firstResult).toEqual({ success: true, unreadableLogFiles: [] });
+    expect(secondResult).toEqual({ success: true, unreadableLogFiles: [] });
     // 初期化本体は 1 回しか走らない
     expect(mockDbClient.migrateRDBClient).toHaveBeenCalledTimes(1);
     expect(mockSyncLogs).toHaveBeenCalledTimes(1);
@@ -466,7 +470,7 @@ describe('settingsController.initializeAppData', () => {
       throw new Error('initializeAppData not initialized');
     }
     const result = await initializeAppData();
-    expect(result).toEqual({ success: true });
+    expect(result).toEqual({ success: true, unreadableLogFiles: [] });
   });
 
   it('エラー発生後もフラグがリセットされる', async () => {
@@ -488,7 +492,7 @@ describe('settingsController.initializeAppData', () => {
       throw new Error('initializeAppData not initialized');
     }
     const result = await initializeAppData();
-    expect(result).toEqual({ success: true });
+    expect(result).toEqual({ success: true, unreadableLogFiles: [] });
   });
 
   it('初期化はログ同期のセマフォの permit を持ったまま、進捗の実行を開始から終了まで進める', async () => {
@@ -556,7 +560,7 @@ describe('settingsController.initializeAppData', () => {
     const result = await initializeAppData();
 
     // 1 回目の集計が終わっていなくても、ログ同期と終了直前の集計まで進む
-    expect(result).toEqual({ success: true });
+    expect(result).toEqual({ success: true, unreadableLogFiles: [] });
     expect(mockSyncLogs).toHaveBeenCalledTimes(1);
     expect(run.flushStats).toHaveBeenCalledTimes(2);
     expect(vi.mocked(run.end).mock.calls).toEqual([['completed']]);
@@ -575,7 +579,7 @@ describe('settingsController.initializeAppData', () => {
     }
     const result = await initializeAppData();
 
-    expect(result).toEqual({ success: true });
+    expect(result).toEqual({ success: true, unreadableLogFiles: [] });
     expect(vi.mocked(run.end).mock.calls).toEqual([['completed']]);
     expect(mockLogger.error).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -600,7 +604,7 @@ describe('settingsController.initializeAppData', () => {
     await expect(initializeAppData()).rejects.toBeDefined();
     const result = await initializeAppData();
 
-    expect(result).toEqual({ success: true });
+    expect(result).toEqual({ success: true, unreadableLogFiles: [] });
     expect(mockDbClient.migrateRDBClient).toHaveBeenCalledTimes(2);
     expect(beginInitProgressRun).toHaveBeenCalledTimes(2);
     expect(vi.mocked(failedRun.end).mock.calls).toEqual([['error']]);
@@ -645,7 +649,10 @@ describe('settingsController.initializeAppData', () => {
       eventEmitter.on('toast', (message: unknown) => toasts.push(message));
 
       const initialize = await getInitializeAppDataFunction(eventEmitter);
-      await expect(initialize()).resolves.toEqual({ success: true });
+      await expect(initialize()).resolves.toEqual({
+        success: true,
+        unreadableLogFiles: [],
+      });
 
       expect(toasts).toEqual([expect.stringContaining(backupPath)]);
       expect(mockSyncLogs).toHaveBeenCalledWith(
