@@ -189,7 +189,7 @@ describe('ガラスの地', () => {
     return over(cssColor(ground, theme), tint / 100, material);
   };
 
-  // 素材の明るさは、macOS 26 の画面を撮って測った。文字が最も読みにくくなる、テーマと逆の色の背景での値
+  // 素材の明るさは、それぞれの OS の画面を撮って測った。文字が最も読みにくくなる、テーマと逆の色の背景での値
   it.each([
     { name: '明るいテーマ、真っ黒な背景', theme: light, material: '#707070' },
     {
@@ -200,7 +200,7 @@ describe('ガラスの地', () => {
     {
       name: 'Windows の暗いテーマ、真っ白な背景',
       theme: windows,
-      material: '#a0a0a0',
+      material: '#929293',
     },
   ])('$name でも、地に載る色を読める濃さにする', ({ theme, material }) => {
     const color = (name: string) => cssColor(name, theme);
