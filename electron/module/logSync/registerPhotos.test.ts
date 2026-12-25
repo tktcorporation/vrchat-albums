@@ -2,9 +2,11 @@ import { Effect } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createInitProgressRunStub } from '../initProgress/__tests__/initProgressRunStub';
+import type { InitProgressRun } from '../initProgress/emitter';
 import * as vrchatLogService from '../vrchatLog/service';
 import * as vrchatPhotoService from '../vrchatPhoto/vrchatPhoto.service';
-import { LOG_SYNC_MODE } from './mode';
+import { withLogSyncLock } from './lock';
+import { LOG_SYNC_MODE, type LogSyncMode } from './mode';
 import { registerPhotos } from './registerPhotos';
 
 vi.mock('../vrchatLog/service', () => ({
@@ -19,6 +21,9 @@ vi.mock('../vrchatPhotoMetadata/service', () => ({
   extractAndSaveMetadataBatch: vi.fn().mockReturnValue(Effect.succeed(0)),
 }));
 
+const register = (mode: LogSyncMode, progress: InitProgressRun) =>
+  withLogSyncLock((lock) => registerPhotos(lock, mode, progress));
+
 describe('registerPhotos', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -32,10 +37,10 @@ describe('registerPhotos', () => {
     const scan = vi.mocked(vrchatPhotoService.createVRChatPhotoPathIndex);
 
     await Effect.runPromise(
-      registerPhotos(LOG_SYNC_MODE.INCREMENTAL, createInitProgressRunStub()),
+      register(LOG_SYNC_MODE.INCREMENTAL, createInitProgressRunStub()),
     );
     await Effect.runPromise(
-      registerPhotos(LOG_SYNC_MODE.FULL, createInitProgressRunStub()),
+      register(LOG_SYNC_MODE.FULL, createInitProgressRunStub()),
     );
 
     expect(scan.mock.calls.map(([isIncremental]) => isIncremental)).toEqual([
@@ -54,7 +59,7 @@ describe('registerPhotos', () => {
     });
 
     await Effect.runPromise(
-      registerPhotos(LOG_SYNC_MODE.INCREMENTAL, createInitProgressRunStub()),
+      register(LOG_SYNC_MODE.INCREMENTAL, createInitProgressRunStub()),
     );
 
     expect(vrchatLogService.importLogLinesFromPhotoPaths).toHaveBeenCalledWith({
@@ -75,7 +80,7 @@ describe('registerPhotos', () => {
 
     await expect(
       Effect.runPromise(
-        registerPhotos(LOG_SYNC_MODE.INCREMENTAL, createInitProgressRunStub()),
+        register(LOG_SYNC_MODE.INCREMENTAL, createInitProgressRunStub()),
       ),
     ).rejects.toThrow('unexpected');
     expect(
@@ -115,7 +120,7 @@ describe('registerPhotos', () => {
     );
     const run = createInitProgressRunStub('startup');
 
-    await Effect.runPromise(registerPhotos(LOG_SYNC_MODE.INCREMENTAL, run));
+    await Effect.runPromise(register(LOG_SYNC_MODE.INCREMENTAL, run));
 
     const photoIndexCalls = vi
       .mocked(run.stage)
@@ -176,7 +181,7 @@ describe('registerPhotos', () => {
     );
     const run = createInitProgressRunStub('startup');
 
-    await Effect.runPromise(registerPhotos(LOG_SYNC_MODE.INCREMENTAL, run));
+    await Effect.runPromise(register(LOG_SYNC_MODE.INCREMENTAL, run));
 
     const calls = vi
       .mocked(run.stage)
@@ -207,7 +212,7 @@ describe('registerPhotos', () => {
     );
     const run = createInitProgressRunStub('startup');
 
-    await Effect.runPromise(registerPhotos(LOG_SYNC_MODE.INCREMENTAL, run));
+    await Effect.runPromise(register(LOG_SYNC_MODE.INCREMENTAL, run));
 
     expect(
       vi

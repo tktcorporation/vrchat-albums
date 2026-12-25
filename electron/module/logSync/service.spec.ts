@@ -10,13 +10,12 @@ import { appendLoglinesToFileFromLogFilePathList } from '../vrchatLog/vrchatLogC
 import { runWithLogSyncLock } from './lock';
 import { LOG_SYNC_MODE } from './mode';
 import { type RegisteredLogs, registerLogs } from './registerLogs';
+import { registerPhotos } from './registerPhotos';
 import { syncLogs, syncLogsHoldingLock } from './service';
 
 vi.mock('./registerLogs', () => ({ registerLogs: vi.fn() }));
 
-vi.mock('./registerPhotos', () => ({
-  registerPhotos: vi.fn(() => Effect.succeed([])),
-}));
+vi.mock('./registerPhotos', () => ({ registerPhotos: vi.fn() }));
 
 vi.mock('../vrchatLog/vrchatLogController', () => ({
   appendLoglinesToFileFromLogFilePathList: vi.fn(),
@@ -43,6 +42,7 @@ vi.mock('../vrchatPhoto/vrchatPhoto.service', () => ({
 
 const mockAppend = vi.mocked(appendLoglinesToFileFromLogFilePathList);
 const mockRegisterLogs = vi.mocked(registerLogs);
+const mockRegisterPhotos = vi.mocked(registerPhotos);
 
 const NO_REGISTERED_LOGS: RegisteredLogs = {
   createdWorldJoinLogModelList: [],
@@ -64,17 +64,40 @@ describe('syncLogs', () => {
     vi.clearAllMocks();
     syncRun = createInitProgressRunStub('sync');
     vi.mocked(beginInitProgressRun).mockImplementation(() => syncRun);
+    mockRegisterPhotos.mockReturnValue(Effect.succeed([]));
   });
 
-  it('ログを保存した後に登録する', async () => {
-    mockAppend.mockResolvedValue(appendResult);
-    mockRegisterLogs.mockReturnValue(Effect.succeed(NO_REGISTERED_LOGS));
+  it.each([LOG_SYNC_MODE.FULL, LOG_SYNC_MODE.INCREMENTAL])(
+    '%s の同期は、ログを保存し、ログを登録してから、同じモードで写真を登録する',
+    async (mode) => {
+      const callOrder: string[] = [];
+      mockAppend.mockImplementation(async () => {
+        callOrder.push('append');
+        return appendResult;
+      });
+      mockRegisterLogs.mockImplementation(() =>
+        Effect.sync(() => {
+          callOrder.push('registerLogs');
+          return NO_REGISTERED_LOGS;
+        }),
+      );
+      mockRegisterPhotos.mockImplementation(() =>
+        Effect.sync(() => {
+          callOrder.push('registerPhotos');
+          return [];
+        }),
+      );
 
-    await Effect.runPromise(syncLogs(LOG_SYNC_MODE.INCREMENTAL));
+      await Effect.runPromise(syncLogs(mode));
 
-    expect(mockAppend).toHaveBeenCalledTimes(1);
-    expect(mockRegisterLogs).toHaveBeenCalledTimes(1);
-  });
+      expect(callOrder).toEqual(['append', 'registerLogs', 'registerPhotos']);
+      expect(mockRegisterPhotos).toHaveBeenCalledWith(
+        expect.anything(),
+        mode,
+        syncRun,
+      );
+    },
+  );
 
   it('並行呼び出しはセマフォで直列化され append→load の順序が崩れない', async () => {
     // append 中に待機を挟む。直列化されていなければ待機中に2件目の append が割り込み、

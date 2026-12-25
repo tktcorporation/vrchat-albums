@@ -9,6 +9,7 @@ import type { VRChatPhotoPathModel } from '../vrchatPhoto/model/vrchatPhotoPath.
 import * as vrchatPhotoService from '../vrchatPhoto/vrchatPhoto.service';
 import type { PhotoIndexProgress } from '../vrchatPhoto/vrchatPhoto.service';
 import * as metadataService from '../vrchatPhotoMetadata/service';
+import type { LogSyncLock } from './lock';
 import { logStep } from './logStep';
 import { LOG_SYNC_MODE, type LogSyncMode } from './mode';
 
@@ -145,10 +146,12 @@ const registerPhotoMetadata = (
 /**
  * 写真と、写真に埋め込まれた情報と、写真のファイル名から分かるワールド参加を DB に登録する。
  * 差分の同期では、前の同期から変わったフォルダの写真だけを調べる。
+ * ログ同期の 1 段階なので、排他を取った処理だけが呼べる。
  *
  * @returns 新しく登録した写真
  */
 export const registerPhotos = (
+  _lock: LogSyncLock,
   mode: LogSyncMode,
   progress: InitProgressRun,
 ): Effect.Effect<VRChatPhotoPathModel[]> =>

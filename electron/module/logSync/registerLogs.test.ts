@@ -3,7 +3,12 @@ import { Cause, Effect, Exit } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createInitProgressRunStub } from '../initProgress/__tests__/initProgressRunStub';
-import { castToVRChatLogLine } from '../vrchatLog/model';
+import { VRChatLogFileError } from '../vrchatLog/error';
+import {
+  castToVRChatLogLine,
+  VRChatPlayerNameSchema,
+} from '../vrchatLog/model';
+import type { VRChatPlayerJoinLog } from '../vrchatLog/service';
 import * as vrchatLogService from '../vrchatLog/service';
 import type { VRChatPlayerJoinLogModel } from '../VRChatPlayerJoinLogModel/playerJoinInfoLog.model';
 import * as playerJoinLogService from '../VRChatPlayerJoinLogModel/playerJoinLog.service';
@@ -43,7 +48,12 @@ vi.mock('../VRChatPlayerLeaveLogModel/playerLeaveLog.service', () => ({
   findLatestPlayerLeaveLog: vi.fn(),
 }));
 
-// 登録する出来事が無いテストだけなので、callback がトランザクションを使うことは無い
+// 登録そのものは loadLogStore.integration.test.ts が確かめる
+vi.mock(import('../logInfo/logRecords'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  insertLogInfos: () => ({ worldJoins: [], playerJoins: [], playerLeaves: [] }),
+}));
+
 vi.mock('../../lib/dbQueue', () => ({
   getDBQueue: () => ({
     transaction: (callback: (tx: unknown) => unknown) =>
@@ -60,11 +70,9 @@ const APPENDED_LINES = {
   appendedLines: [castToVRChatLogLine('2025.05.02 10:00:00 Log - 行')],
 } satisfies LogSource;
 
-const run = (source: LogSource) =>
+const run = (source: LogSource, progress = createInitProgressRunStub()) =>
   Effect.runPromiseExit(
-    withLogSyncLock((lock) =>
-      registerLogs(lock, source, createInitProgressRunStub()),
-    ),
+    withLogSyncLock((lock) => registerLogs(lock, source, progress)),
   );
 
 /** 保存したログを読み始めた日時。すべて読んだなら undefined */
@@ -155,5 +163,68 @@ describe('registerLogs が読む範囲', () => {
 
       expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true);
     });
+  });
+
+  describe('保存したログに、読めないファイルがあるとき', () => {
+    const error = new VRChatLogFileError({
+      code: 'UNKNOWN',
+      message: 'broken',
+    });
+    const readResult = (successCount: number) =>
+      Effect.succeed({
+        data: [],
+        errors: [{ path: 'logStore-2024-02.txt', error }],
+        totalProcessed: successCount + 1,
+        successCount,
+        errorCount: 1,
+      });
+
+    it('読めたファイルがあれば、読めた分だけで続ける', async () => {
+      vi.mocked(vrchatLogService.loadStoredLogInfos).mockReturnValueOnce(
+        readResult(1),
+      );
+
+      expect(Exit.isSuccess(await run({ kind: 'allStored' }))).toBe(true);
+    });
+
+    it('1 つも読めなければ失敗する', async () => {
+      vi.mocked(vrchatLogService.loadStoredLogInfos).mockReturnValueOnce(
+        readResult(0),
+      );
+
+      expect(await run({ kind: 'allStored' })).toEqual(Exit.fail(error));
+    });
+  });
+
+  it('登録の進捗は、保存したログを読んだら 40% から、読まなければ 0% から始める', async () => {
+    const logInfo: VRChatPlayerJoinLog = {
+      logType: 'playerJoin',
+      joinDate: new Date('2024-02-12'),
+      playerName: VRChatPlayerNameSchema.parse('Player1'),
+      playerId: null,
+    };
+    vi.mocked(vrchatLogService.loadStoredLogInfos).mockReturnValueOnce(
+      Effect.succeed({
+        data: [logInfo],
+        errors: [],
+        totalProcessed: 1,
+        successCount: 1,
+        errorCount: 0,
+      }),
+    );
+    vi.mocked(
+      vrchatLogService.convertLogLinesToWorldAndPlayerJoinLogInfos,
+    ).mockReturnValueOnce({ logInfos: [logInfo], errors: [] });
+    /** 0 件を登録した時点の、登録の進捗 */
+    const insertStart = async (source: LogSource) => {
+      const progress = createInitProgressRunStub();
+      await run(source, progress);
+      return vi
+        .mocked(progress.stage)
+        .mock.calls.find(([, , details]) => details?.unit === 'logs')?.[1];
+    };
+
+    expect(await insertStart({ kind: 'allStored' })).toBe(40);
+    expect(await insertStart(APPENDED_LINES)).toBe(0);
   });
 });

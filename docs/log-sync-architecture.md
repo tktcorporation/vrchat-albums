@@ -58,11 +58,8 @@ await syncLogs(LOG_SYNC_MODE.INCREMENTAL);
 ### バックエンド（Electron）
 
 ```typescript
-import {
-  syncLogs,
-  syncLogsInBackground,
-  LOG_SYNC_MODE,
-} from './module/logSync/service';
+import { LOG_SYNC_MODE } from './module/logSync/mode';
+import { syncLogs, syncLogsInBackground } from './module/logSync/service';
 
 // 明示的な同期
 const result = await syncLogs(LOG_SYNC_MODE.FULL);

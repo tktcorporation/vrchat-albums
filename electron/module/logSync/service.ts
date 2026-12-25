@@ -160,6 +160,7 @@ const runSync = (
 
     // Step 3: 写真を DB に登録
     const createdVRChatPhotoPathModelList = yield* registerPhotos(
+      lock,
       mode,
       progress,
     );

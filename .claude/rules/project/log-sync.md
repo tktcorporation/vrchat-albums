@@ -28,10 +28,6 @@ appendRawLogs → registerLogs → registerPhotos → cache invalidation
 // ✅ 許可: useLogSync フックを使用
 const { syncLogs } = useLogSync();
 await syncLogs();
-
-// ❌ 禁止: 個別関数を直接呼び出し
-await appendRawLogs(lock, true);
-await registerLogs(lock, source, progress);
 ```
 
 ### バックエンド
