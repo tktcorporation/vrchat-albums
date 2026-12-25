@@ -1,4 +1,4 @@
-import { createReadStream, promises as fs } from 'node:fs';
+import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 
 import { Effect } from 'effect';
@@ -50,24 +50,34 @@ export const inReadingOrder = (filePaths: readonly string[]): string[] => {
   return filePaths.toSorted((a, b) => (order(a) < order(b) ? -1 : 1));
 };
 
+/** 1 度に文字列にする量の目安（バイト） */
+const DECODE_SIZE = 1024 * 1024;
+
 /**
- * 1 つのファイルから、要る行だけを集める。途中で読めなくなれば、読めた分を返さずに失敗する。
+ * ファイルから、要る行だけを集める。
  *
- * 少しずつ読むのは、全体を 1 つの文字列にすると、文字列の長さの上限（約 5 億文字）を超えるファイルを読めないため。
+ * 行の切れ目で区切りながら文字列にする。全体を 1 つの文字列にすると、文字列の長さの上限（約 5 億文字）を超える
+ * ファイルを読めず、要らない行もすべてメモリに溜まるため。
  */
 const readFileLines = async (
   filePath: string,
   isNeeded: (line: string) => boolean,
 ): Promise<string[]> => {
+  const data = await fs.readFile(filePath);
   const lines: string[] = [];
-  const isKept = (line: string) => line !== '' && isNeeded(line);
-  let unfinishedLine = '';
-  for await (const chunk of createReadStream(filePath, { encoding: 'utf8' })) {
-    const parts = `${unfinishedLine}${String(chunk)}`.split('\n');
-    unfinishedLine = parts.pop() ?? '';
-    pushAll(lines, parts.filter(isKept));
+  let start = 0;
+  while (start < data.length) {
+    const lineEnd = data.indexOf('\n', start + DECODE_SIZE);
+    const end = lineEnd === -1 ? data.length : lineEnd + 1;
+    pushAll(
+      lines,
+      data
+        .toString('utf8', start, end)
+        .split('\n')
+        .filter((line) => line !== '' && isNeeded(line)),
+    );
+    start = end;
   }
-  pushAll(lines, [unfinishedLine].filter(isKept));
   return lines;
 };
 
