@@ -82,6 +82,7 @@ describe('ログの取り込みと、元に戻す処理', () => {
   });
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
   afterAll(() => {
     env.dispose();
@@ -385,7 +386,6 @@ describe('ログの取り込みと、元に戻す処理', () => {
     await importMonths({ '2019-05': OLD_MONTHS['2019-05'] });
     vi.setSystemTime(Date.now() - 24 * 60 * 60 * 1000);
     await importMonths(OLD_MONTHS);
-    vi.useRealTimers();
 
     expect(await caller.getImportHistory()).toMatchObject([
       { undoable: true, totalLogLines: OLD_MONTHS['2019-06'].length },
@@ -501,6 +501,28 @@ describe('ログの取り込みと、元に戻す処理', () => {
 
     expect(await caller.getImportHistory()).toMatchObject([
       { undoable: false },
+      { undoable: false },
+      { undoable: false },
+    ]);
+  });
+
+  it('PC の時計が戻っていても、壊れた履歴のフォルダを上書きしない', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2025, 5, 2) });
+    await importMonths({ '2019-05': OLD_MONTHS['2019-05'] });
+    vi.setSystemTime(new Date(2025, 5, 1));
+    const { metadata } = await importMonths(OLD_MONTHS);
+    const folder = historyFolder(metadata.exportFolderPath);
+    nodeFs.writeFileSync(path.join(folder, 'backup-metadata.json'), '');
+    const journalPath = path.join(folder, 'import-journal.json');
+    const journal = nodeFs.readFileSync(journalPath, 'utf8');
+
+    await importMonths({
+      '2025-06': logLine.worldJoin('2025.06.01 10:00:00', 3),
+    });
+
+    expect(recordedNames().worlds).toContain('World 3');
+    expect(nodeFs.readFileSync(journalPath, 'utf8')).toBe(journal);
+    expect(await caller.getImportHistory()).toMatchObject([
       { undoable: false },
       { undoable: false },
     ]);

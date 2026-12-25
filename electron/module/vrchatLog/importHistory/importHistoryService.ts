@@ -26,6 +26,9 @@ const JOURNAL_FILE_NAME = 'import-journal.json';
 /** 取り込みごとのフォルダの名前。書き出しのフォルダと同じ形なのは、v0.34.0 以前の版が、取り込む前の記録をここへ書き出していたため */
 const FOLDER_PREFIX = 'vrchat-albums-export_';
 
+const toFolderName = (backupTimestamp: Date): string =>
+  `${FOLDER_PREFIX}${datefns.format(backupTimestamp, 'yyyy-MM-dd_HH-mm-ss-SSS')}`;
+
 const isNotFound = (error: unknown): boolean =>
   match(error)
     .with({ code: 'ENOENT' }, () => true)
@@ -152,17 +155,22 @@ export class ImportHistoryService {
       const now = new Date();
       const [newest] = yield* this.getHistory();
       // 履歴はこの日時の順に並び、元に戻せる 1 件もこの順で決まる。時計が戻っても、必ず最後の取り込みにする
-      const backupTimestamp =
+      let backupTimestamp =
         newest === undefined
           ? now
           : datefns.max([
               now,
               datefns.addMilliseconds(newest.backupTimestamp, 1),
             ]);
+      // 壊れて読めない履歴の日時は上の計算に入らないので、そのフォルダと同じ名前になることがある。上書きしないよう避ける
+      const usedNames = new Set(yield* this.listFolders());
+      while (usedNames.has(toFolderName(backupTimestamp))) {
+        backupTimestamp = datefns.addMilliseconds(backupTimestamp, 1);
+      }
       const metadata: ImportMetadata = {
         id: `backup_${datefns.format(backupTimestamp, 'yyyyMMdd_HHmmss_SSS')}`,
         backupTimestamp,
-        exportFolderPath: `${FOLDER_PREFIX}${datefns.format(backupTimestamp, 'yyyy-MM-dd_HH-mm-ss-SSS')}`,
+        exportFolderPath: toFolderName(backupTimestamp),
         sourceFiles: props.sourceFiles,
         status: 'completed',
         importTimestamp: now,
@@ -175,7 +183,11 @@ export class ImportHistoryService {
 
       const folderPath = this.folderPathOf(metadata.exportFolderPath);
       yield* Effect.tryPromise({
-        try: () => fs.mkdir(folderPath, { recursive: true }),
+        try: async () => {
+          await fs.mkdir(this.historyDir(), { recursive: true });
+          // recursive を付けると、同じ名前のフォルダがあっても成功し、中の履歴を上書きしてしまう
+          await fs.mkdir(folderPath);
+        },
         catch: (e) =>
           new ImportHistoryWriteFailed({
             path: folderPath,
