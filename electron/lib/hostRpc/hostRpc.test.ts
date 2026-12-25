@@ -198,17 +198,20 @@ describe('host RPC', () => {
     await expect(client.shell.getOpenAtLogin()).resolves.toBe(false);
   });
 
-  it('閉じると応答待ちの要求を reject し、以後の呼び出しも reject する', async () => {
+  it('自分から閉じた後は、応答待ちの要求も新しい要求も、成功にも失敗にもしない', async () => {
     const pair = createInMemoryPair();
-    // main は応答しない
+    const reloadWindow = vi.fn(async () => {});
+    serveHostRpc(pair.mainSide, createTestHost({ shell: { reloadWindow } }));
     const client = createHostRpcClient(pair.backendSide);
+    const settled = vi.fn();
 
-    const pending = client.shell.reloadWindow();
+    client.shell.reloadWindow().then(settled, settled);
     client.dispose();
+    client.shell.reloadWindow().then(settled, settled);
+    await flush();
 
-    await expect(pending).rejects.toThrow('Host RPC connection closed');
-    await expect(client.shell.reloadWindow()).rejects.toThrow(
-      'Host RPC client is disposed',
-    );
+    // 閉じる前の要求は main に届いている。閉じた後の要求は送らない
+    expect(reloadWindow).toHaveBeenCalledTimes(1);
+    expect(settled).not.toHaveBeenCalled();
   });
 });

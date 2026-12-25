@@ -14,6 +14,7 @@ import PhotoGallery from './components/PhotoGallery';
 import PathSettings from './components/settings/PathSettings';
 import { StartupTimelineScreen } from './components/startup/StartupTimelineScreen';
 import { TermsModal } from './components/TermsModal';
+import { UpdateInstallingGate } from './components/UpdateInstallingScreen';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { type EntryState, isShownByEntryScreen } from './entryFlow/entryFlow';
 import { useEntryFlow } from './entryFlow/useEntryFlow';
@@ -53,7 +54,9 @@ const AppEntry = () => {
   return (
     <>
       <ToasterWrapper phase={flow.state.phase} />
-      <EntryScreen {...flow} />
+      <UpdateInstallingGate>
+        <EntryScreen {...flow} />
+      </UpdateInstallingGate>
     </>
   );
 };

@@ -10,7 +10,7 @@ interface ProgressProps {
   className?: string;
 }
 
-const progressbarProps = (label: string, value: number) => ({
+const progressbarProps = (label: string, value: number | undefined) => ({
   role: 'progressbar',
   'aria-label': label,
   'aria-valuemin': 0,
@@ -18,8 +18,12 @@ const progressbarProps = (label: string, value: number) => ({
   'aria-valuenow': value,
 });
 
-/** 進み具合を示す細い棒。幅は使う側が決める。 */
-export const ProgressBar = ({ label, value, className }: ProgressProps) => (
+/** 進み具合を示す細い棒。幅は使う側が決める。割合が分からない待ち時間は `value` を省き、帯を流す。 */
+export const ProgressBar = ({
+  label,
+  value,
+  className,
+}: Omit<ProgressProps, 'value'> & Partial<Pick<ProgressProps, 'value'>>) => (
   <div
     {...progressbarProps(label, value)}
     className={cn(
@@ -27,10 +31,14 @@ export const ProgressBar = ({ label, value, className }: ProgressProps) => (
       className,
     )}
   >
-    <div
-      className="h-full rounded-full bg-foreground transition-[width] duration-500 motion-reduce:transition-none forced-colors:bg-[Highlight]"
-      style={{ width: `${value}%` }}
-    />
+    {value === undefined ? (
+      <div className="h-full w-1/3 animate-progress-pending rounded-full bg-foreground motion-reduce:w-full motion-reduce:animate-none motion-reduce:opacity-40 forced-colors:bg-[Highlight]" />
+    ) : (
+      <div
+        className="h-full rounded-full bg-foreground transition-[width] duration-500 motion-reduce:transition-none forced-colors:bg-[Highlight]"
+        style={{ width: `${value}%` }}
+      />
+    )}
   </div>
 );
 

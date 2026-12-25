@@ -219,6 +219,7 @@ export interface Translations {
         upToDate: string;
         downloading: string;
         restartToUpdate: string;
+        installing: string;
         checkFailed: string;
         downloadFailed: string;
         retry: string;
