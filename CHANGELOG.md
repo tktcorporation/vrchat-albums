@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.36.1
+
+### Patch Changes
+
+- [#950](https://github.com/tktcorporation/vrchat-albums/pull/950) [`7299cd8`](https://github.com/tktcorporation/vrchat-albums/commit/7299cd87146a55c59a8a082c18689b5b1fd4a8f4) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 更新のために「再起動して更新」を押したとき、アプリが急に消えて落ちたように見えることがなくなりました。閉じるまでの間は更新中の画面が出て、Windows ではそのままインストーラの窓につながります。使っていないファイルを配布物から外したので、ダウンロードも、入れ替えにかかる時間も短くなりました。
+
+- [#952](https://github.com/tktcorporation/vrchat-albums/pull/952) [`fe53b2e`](https://github.com/tktcorporation/vrchat-albums/commit/fe53b2e266de18a4c4c3751cae5171029f328076) Thanks [@tktcorporation](https://github.com/tktcorporation)! - ダークモードの写真一覧を暗くしました。Windows では、ウィンドウの後ろが黒いときに白っぽく見えなくなります。
+
+- [#946](https://github.com/tktcorporation/vrchat-albums/pull/946) [`ec87071`](https://github.com/tktcorporation/vrchat-albums/commit/ec870710d1a75920fa31c3b23ed403402ef0db8a) Thanks [@tktcorporation](https://github.com/tktcorporation)! - VRChat のログが多いときに、新しい訪問の記録が保存されなかったり、過去のログの取り込みに失敗したりすることがある問題を直しました。
+
+- [#949](https://github.com/tktcorporation/vrchat-albums/pull/949) [`77d49cc`](https://github.com/tktcorporation/vrchat-albums/commit/77d49ccd7402e635ed200e3e6a2f98111cf7cc1d) Thanks [@tktcorporation](https://github.com/tktcorporation)! - ウィンドウの上のバーにあるボタン（閉じる・最大化・最小化・検索・設定など）が押せない不具合を直しました。
+
 ## 0.36.0
 
 ### Minor Changes
