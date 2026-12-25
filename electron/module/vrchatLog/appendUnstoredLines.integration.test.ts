@@ -193,6 +193,21 @@ describe('logStore のファイルの読み書き', () => {
     });
   });
 
+  it('読めないファイルが先頭・末尾・続きにあっても、読めた行を続いている所ごとに分ける', async () => {
+    for (const yearMonth of ['2024-02', '2024-03', '2024-06']) {
+      seed(monthFile(yearMonth), `${yearMonth}\n`);
+    }
+    for (const yearMonth of ['2024-01', '2024-04', '2024-05', '2024-07']) {
+      nodeFs.mkdirSync(monthFile(yearMonth), { recursive: true });
+    }
+
+    const { sections } = await readStoredLinesSkippingUnreadable({
+      range: 'all',
+    });
+
+    expect(sections).toEqual([['2024-02', '2024-03'], ['2024-06']]);
+  });
+
   it('月のフォルダを開けなくても、その月を飛ばして、失敗にしない', async () => {
     vi.setSystemTime(new Date('2024-04-10T00:00:00'));
     // フォルダの場所にファイルを置き、開けなくする

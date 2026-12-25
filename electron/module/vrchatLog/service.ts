@@ -66,9 +66,10 @@ export const loadStoredLogInfos = (
     for (const section of sections) {
       const logLines = section.map(castToVRChatLogLine);
       pushAll(logInfos, parseLogLines(logLines).logInfos);
-      // 未知の [Behaviour] パターンがあれば Sentry に送信して早期検出する
-      detectAndReportUnknownPatterns(logLines);
     }
+
+    // 未知の [Behaviour] パターンがあれば Sentry に送信して早期検出する
+    detectAndReportUnknownPatterns(sections.flat().map(castToVRChatLogLine));
 
     return { logInfos, unreadable, totalFiles };
   });
