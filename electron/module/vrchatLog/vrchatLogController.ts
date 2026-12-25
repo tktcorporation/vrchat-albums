@@ -61,7 +61,6 @@ export interface AppendLoglinesResult {
  *
  * logStoreディレクトリは、VRChatログから抽出した必要な情報のみを保存するディレクトリです。
  * これは月ごとに整理され、`logStore/YYYY-MM/logStore-YYYY-MM.txt`という形式で保存されます。
- * 月ごとのログファイルがサイズ制限（10MB）を超えると、タイムスタンプ付きの新しいファイルが作成されます。
  * このディレクトリはメタデータの保存用ではなく、ログデータ自体の保存用です。
  *
  * @param progress ファイル単位の進捗（log_append）を送る実行。実行に属さない呼び出しでは省く
@@ -152,6 +151,7 @@ export const appendLoglinesToFileFromLogFilePathList = async (
     {
       logFilePathList: logFilePathList,
       includesList: [...FILTER_PATTERNS],
+      skipUnterminatedLastLine: true,
       batchSize: 1000, // バッチサイズを指定
       maxMemoryUsageMB: 500, // メモリ使用量の上限を500MBに制限
       onFilesRead: (filesRead, totalFiles) => {

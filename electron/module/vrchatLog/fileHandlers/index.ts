@@ -13,7 +13,6 @@ export {
   appendLoglinesToFile,
   createDedupCache,
   getLegacyLogStoreFilePath,
-  getLogStoreFilePathForDate,
   getLogStoreFilePathsInRange,
 } from './logStorageManager';
 

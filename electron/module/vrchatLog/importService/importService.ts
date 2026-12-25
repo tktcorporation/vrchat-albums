@@ -9,6 +9,7 @@ import { match, P } from 'ts-pattern';
 
 import { logger } from '../../../lib/logger';
 import { pathExistsAsync } from '../../../lib/pathExists';
+import { pushAll } from '../../../lib/pushAll';
 import { LOG_SYNC_MODE, syncLogs } from '../../logSync/service';
 import {
   backupService,
@@ -380,7 +381,7 @@ export class ImportService {
           }
         }
 
-        allLogLines.push(...validLogLines);
+        pushAll(allLogLines, validLogLines);
         processedFiles.push(filePath);
 
         logger.info(
@@ -409,7 +410,7 @@ export class ImportService {
       }
 
       // 既存のlogStorageManagerを活用して統合
-      // 重複除外、月別振り分け、10MB分割は自動実行
+      // 重複除外と月別の振り分けは appendLoglinesToFile が行う
       // appendLoglinesToFile returns Effect<void, never>, so no error mapping needed
       yield* appendLoglinesToFile({
         logLines: allLogLines,
