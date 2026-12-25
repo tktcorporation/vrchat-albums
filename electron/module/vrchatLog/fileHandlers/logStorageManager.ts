@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import * as datefns from 'date-fns';
 import { Data, Effect } from 'effect';
-import { isMatching, match } from 'ts-pattern';
+import { match } from 'ts-pattern';
 
 import { appendLines } from '../../../lib/appendLines';
 import { toError } from '../../../lib/errorMapping';
@@ -38,11 +38,17 @@ const getLogStoreDir = (): string => {
 const monthLogStoreFilePath = (yearMonth: string): string =>
   path.join(getLogStoreDir(), yearMonth, monthFileName(yearMonth));
 
-/** 月に分ける前の版が書いたファイルのパス。無ければ空 */
-const listLegacyFiles = (): string[] =>
-  [path.join(getLogStoreDir(), LEGACY_FILE_NAME)].filter((filePath) =>
-    nodeFs.existsSync(filePath),
+/** 月に分ける前の版が書いたファイルのパス。無ければ空。あるか分からないときは、読む側が失敗に気付けるよう返す */
+const listLegacyFiles = (): Promise<string[]> => {
+  const filePath = path.join(getLogStoreDir(), LEGACY_FILE_NAME);
+  return nodeFs.promises.access(filePath).then(
+    () => [filePath],
+    (error: unknown) =>
+      match(error)
+        .with({ code: 'ENOENT' }, () => [])
+        .otherwise(() => [filePath]),
   );
+};
 
 /** 1 か月分のログを持つファイルのパスを、読む順に返す */
 const listMonthFiles = async (yearMonth: string): Promise<string[]> => {
@@ -80,13 +86,15 @@ const BEFORE_ALL_LOGS = new Date(2000, 0, 1);
  * 読めないファイルがあっても、残りを読んで続ける。止めると、1 つ壊れただけで、ほかの記録も画面に出せなくなる。
  *
  * @param props.since この日時の月から後だけを読む。省くとすべて（月に分ける前の `logStore.txt` を含む）を読む
+ * @param props.isNeeded 要る行か。要らない行は、ファイルを読むたびに捨てて、メモリに溜めない
  * @param props.onFilesRead 読み始めるときと、何件か読み終えるたびに、読み終えたファイル数と総ファイル数を受け取る
  */
 export const readStoredLinesSince = async (props: {
   since?: Date;
+  isNeeded?: (line: string) => boolean;
   onFilesRead?: (filesRead: number, totalFiles: number) => void;
 }): Promise<LogFilesContent & { totalFiles: number }> => {
-  const filePaths = props.since === undefined ? listLegacyFiles() : [];
+  const filePaths = props.since === undefined ? await listLegacyFiles() : [];
   const end = datefns.endOfMonth(new Date());
   for (
     let month = datefns.startOfMonth(props.since ?? BEFORE_ALL_LOGS);
@@ -98,15 +106,15 @@ export const readStoredLinesSince = async (props: {
       await listMonthFilesLeniently(datefns.format(month, 'yyyy-MM')),
     );
   }
-  const { lines, unreadable } = await readLogFiles(
-    filePaths,
-    props.onFilesRead,
-  );
+  const { lines, unreadable } = await readLogFiles(filePaths, {
+    isNeeded: props.isNeeded,
+    onFilesRead: props.onFilesRead,
+  });
   return {
     lines: lines.map((line) => line.replace(/\r$/, '')),
-    // フォルダの中身を並べられなかった月は、あるか分からない標準のファイルを読みに行く
-    unreadable: unreadable.filter(
-      ({ cause }) => !isMatching({ code: 'ENOENT' }, cause),
+    // 開けない場所にあるファイルは、無いものとして扱う。1 つの月のフォルダが壊れただけで、同期を失敗にしないため
+    unreadable: unreadable.filter(({ path: filePath }) =>
+      nodeFs.existsSync(filePath),
     ),
     totalFiles: filePaths.length,
   };
@@ -259,7 +267,7 @@ const readStoredLines = (yearMonth: string) =>
   readAllLines(() => listMonthFiles(yearMonth));
 
 /** 月に分ける前の版が書いた `logStore.txt` の行。ファイルが無ければ空を返す */
-const readLegacyLines = () => readAllLines(async () => listLegacyFiles());
+const readLegacyLines = () => readAllLines(listLegacyFiles);
 
 /**
  * 渡した月と、その次の月の保存済みの行を、月の順に返す。`logStore.txt` の行も、それぞれの月に入れる。

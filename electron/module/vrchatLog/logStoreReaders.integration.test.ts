@@ -92,7 +92,12 @@ const monthFile = (storeDir: string, yearMonth: string, suffix = '') => {
 const toContent = (lines: readonly string[]) =>
   lines.map((line) => `${line}\n`).join('');
 
-/** 保存のしかた。どれで保存してあっても、読む側から見える内容は同じになる */
+/**
+ * 保存のしかた。どれで保存してあっても、読む側から見える内容は同じになる。
+ *
+ * 差分の同期と、同期の追記は `logStore.txt` を読まない。そこにしか無い行は、差分の同期では登録されず
+ * （`isReadOnSync`）、VRChat のログにもあれば月のファイルにもう一度足される（`isDeduplicatedOnSync`）。
+ */
 const LAYOUTS = [
   {
     name: '月ごとのファイル',
@@ -105,6 +110,7 @@ const LAYOUTS = [
       }
     },
     isReadOnSync: true,
+    isDeduplicatedOnSync: true,
     unreadable: (storeDir: string) => monthFile(storeDir, '2024-05'),
     worldsWithoutUnreadable: ['World 4'],
   },
@@ -127,9 +133,30 @@ const LAYOUTS = [
       }
     },
     isReadOnSync: true,
+    isDeduplicatedOnSync: true,
     unreadable: (storeDir: string) =>
       monthFile(storeDir, '2024-05', '-20240510000000'),
     worldsWithoutUnreadable: ['World 2', 'World 3', 'World 4'],
+  },
+  {
+    name: '版を重ねて、3 つの形が混ざった保存先',
+    write: (storeDir: string) => {
+      const may = STORED['2024-05'];
+      const june = STORED['2024-06'];
+      for (const [filePath, lines] of [
+        [path.join(storeDir, 'logStore.txt'), may.slice(0, 5)],
+        [monthFile(storeDir, '2024-05'), may.slice(5, 8)],
+        [monthFile(storeDir, '2024-05', '-20240520000000'), may.slice(8)],
+        [monthFile(storeDir, '2024-06'), june],
+      ] as const) {
+        nodeFs.writeFileSync(filePath, toContent(lines));
+      }
+    },
+    isReadOnSync: true,
+    isDeduplicatedOnSync: false,
+    unreadable: (storeDir: string) =>
+      monthFile(storeDir, '2024-05', '-20240520000000'),
+    worldsWithoutUnreadable: ['夜の公園', 'World 2', 'World 4'],
   },
   {
     name: '月に分ける前の版の logStore.txt',
@@ -140,8 +167,8 @@ const LAYOUTS = [
         toContent(ALL_LINES),
       );
     },
-    // 差分の同期は、月に分ける前のファイルを読まない
     isReadOnSync: false,
+    isDeduplicatedOnSync: false,
     unreadable: (storeDir: string) => path.join(storeDir, 'logStore.txt'),
     worldsWithoutUnreadable: [],
   },
@@ -286,7 +313,7 @@ describe.each(LAYOUTS)('保存したログを読む処理: $name', (layout) => {
     ]);
     const stored = env.readLogStoreLines();
     expect(new Set(stored)).toEqual(new Set([...ALL_LINES, added]));
-    if (layout.isReadOnSync) {
+    if (layout.isDeduplicatedOnSync) {
       expect(stored).toHaveLength(ALL_LINES.length + 1);
     }
   });
@@ -318,7 +345,7 @@ describe.each(LAYOUTS)('保存したログを読む処理: $name', (layout) => {
     await logCaller.importLogStoreFiles({ filePaths: [source] });
 
     expect((await readShown()).visits).toEqual(SHOWN.visits);
-    expect(env.readLogStoreLines()).toEqual(ALL_LINES);
+    expect(env.readLogStoreLines().toSorted()).toEqual(ALL_LINES.toSorted());
     // 写真は、同期で一覧に入る
     await sync(LOG_SYNC_MODE.FULL);
     expect(await readShown()).toEqual(SHOWN);

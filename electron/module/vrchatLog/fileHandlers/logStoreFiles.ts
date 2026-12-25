@@ -63,12 +63,17 @@ export interface LogFilesContent {
 /**
  * ファイルを渡した順に読み、行をつなげて返す。読めないファイルがあっても、残りを読む。
  *
- * @param onFilesRead 読み始めるときと、何件か読み終えるたびに、読み終えたファイル数と総ファイル数を受け取る
+ * @param options.isNeeded 要る行か。省くとすべての行を返す
+ * @param options.onFilesRead 読み始めるときと、何件か読み終えるたびに、読み終えたファイル数と総ファイル数を受け取る
  */
 export const readLogFiles = async (
   filePaths: readonly string[],
-  onFilesRead?: (filesRead: number, totalFiles: number) => void,
+  options: {
+    isNeeded?: (line: string) => boolean;
+    onFilesRead?: (filesRead: number, totalFiles: number) => void;
+  } = {},
 ): Promise<LogFilesContent> => {
+  const { isNeeded = () => true, onFilesRead } = options;
   const result: LogFilesContent = { lines: [], unreadable: [] };
   onFilesRead?.(0, filePaths.length);
   for (let i = 0; i < filePaths.length; i += READ_CONCURRENCY) {
@@ -81,7 +86,7 @@ export const readLogFiles = async (
         .with({ status: 'fulfilled' }, ({ value }) => {
           pushAll(
             result.lines,
-            value.split('\n').filter((line) => line !== ''),
+            value.split('\n').filter((line) => line !== '' && isNeeded(line)),
           );
         })
         .with({ status: 'rejected' }, ({ reason }) => {

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerHost } from '../../lib/host';
 import { createTestHost } from '../../lib/host/testHost';
 import { readStoredLinesSince } from './fileHandlers';
+import { readAllStoredLines } from './fileHandlers/logStorageManager';
 import { type VRChatLogLine, VRChatLogLineSchema } from './model';
 import { appendLoglinesToFile, createDedupCache } from './service';
 
@@ -176,6 +177,25 @@ describe('logStore のファイルの読み書き', () => {
       unreadable: [{ path: monthFile('2024-02'), cause: expect.any(Error) }],
       totalFiles: 3,
     });
+  });
+
+  it('月のフォルダを開けなくても、その月を飛ばして、失敗にしない', async () => {
+    vi.setSystemTime(new Date('2024-04-10T00:00:00'));
+    // フォルダの場所にファイルを置き、開けなくする
+    seed(path.join(logStoreDir, '2024-04'), '');
+
+    expect(
+      await readStoredLinesSince({ since: new Date('2024-04-01T00:00:00') }),
+    ).toMatchObject({ lines: [], unreadable: [] });
+  });
+
+  it('月に分ける前のファイルがあるのに開けなければ、書き出しに使う読み方は失敗する', async () => {
+    nodeFs.mkdirSync(logStoreDir, { recursive: true });
+    const legacy = path.join(logStoreDir, 'logStore.txt');
+    // 自分を指すリンクは、あるのに開けない
+    nodeFs.symlinkSync(legacy, legacy);
+
+    await expect(Effect.runPromise(readAllStoredLines())).rejects.toThrow();
   });
 
   it('分けて書かれた古いファイルが 1 つ読めなくても、新しい行を保存する', async () => {

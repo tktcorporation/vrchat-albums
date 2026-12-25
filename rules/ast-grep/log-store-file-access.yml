@@ -12,10 +12,10 @@ rule:
   any:
     # 'logStore-YYYY-MM.txt' と 'logStore.txt'
     - kind: string_fragment
-      regex: ^logStore(-|\.txt)
+      regex: (^|/)logStore(-\d|-$|\.txt|/)
     # アプリのデータのフォルダの中の logStore
     - kind: call_expression
-      regex: ^path\.join\([\s\S]*userData[\s\S]*'logStore'
+      regex: ^(\w+\.)?(join|resolve)\([\s\S]*userData[\s\S]*'logStore'
 files:
   - electron/**/*.ts
 ignores:

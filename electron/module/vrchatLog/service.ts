@@ -46,18 +46,22 @@ const LOADED_PATTERNS = [
 /**
  * 保存したログから、出来事を読む。読めないファイルがあっても、読めた分を返す。
  *
- * @param props `readStoredLinesSince` を参照
+ * @param props.since `readStoredLinesSince` を参照
+ * @param props.onFilesRead `readStoredLinesSince` を参照
  */
 export const loadStoredLogInfos = (
-  props: Parameters<typeof readStoredLinesSince>[0],
+  props: Pick<
+    Parameters<typeof readStoredLinesSince>[0],
+    'since' | 'onFilesRead'
+  >,
 ): Effect.Effect<LogInfoPartialSuccessResult> =>
   Effect.promise(async () => {
-    const { lines, unreadable, totalFiles } = await readStoredLinesSince(props);
-    const logLines = lines
-      .filter((line) =>
+    const { lines, unreadable, totalFiles } = await readStoredLinesSince({
+      ...props,
+      isNeeded: (line) =>
         LOADED_PATTERNS.some((pattern) => line.includes(pattern)),
-      )
-      .map(castToVRChatLogLine);
+    });
+    const logLines = lines.map(castToVRChatLogLine);
     const { logInfos } = convertLogLinesToWorldAndPlayerJoinLogInfos(logLines);
 
     // 未知の [Behaviour] パターンがあれば Sentry に送信して早期検出する
