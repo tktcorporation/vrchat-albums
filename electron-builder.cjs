@@ -13,7 +13,7 @@ const config = {
     '!**/*.map',
     '!**/node_modules/**/*.{ts,mts,cts}',
     // workspace のパッケージはディレクトリごと入る。動作に要るのは読み込み口の index.js と .node だけ
-    '!**/node_modules/@vrchat-albums/exif-native/{target,src,tests}/**',
+    '!**/node_modules/@vrchat-albums/exif-native/{target,src,tests,Cargo.toml,Cargo.lock,build.rs}{,/**}',
   ],
   // Chromium 自身の文言（右クリックメニューなど）の言語。アプリが持つ 2 言語だけを入れる
   electronLanguages: ['ja', 'en-US'],

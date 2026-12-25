@@ -19,7 +19,7 @@
  *
  * Electron の `app` とウィンドウは引数で受け取る。テストが偽物を渡して手順を確かめるため。
  */
-import { match } from 'ts-pattern';
+import { match, P } from 'ts-pattern';
 
 import type { BackendSupervisor } from './backendProcess/supervisor';
 
@@ -91,7 +91,10 @@ export interface AppLifecycle {
 type ShutdownPhase =
   | { readonly phase: 'running' }
   | { readonly phase: 'stopping'; readonly done: Promise<void> }
-  | { readonly phase: 'stopped' };
+  // 処理本体が終わった。leadMs は、次の before-quit から実際に終えるまでウィンドウを残す時間
+  | { readonly phase: 'stopped'; readonly leadMs: number }
+  // インストーラの窓が出るのを待っている。この間の before-quit はすべて取り消す
+  | { readonly phase: 'waitingForInstaller' };
 
 /**
  * アプリの状態を持ち、`app` のイベントを購読する。main プロセスで 1 度だけ作る。
@@ -100,8 +103,6 @@ export const createAppLifecycle = (deps: AppLifecycleDeps): AppLifecycle => {
   let inBackground = false;
   let shutdownPhase: ShutdownPhase = { phase: 'running' };
   let willQuit = false;
-  /** 次の `before-quit` で、インストーラの窓が出るまで終了を待つか */
-  let waitsForInstallerWindow = false;
   const schedule =
     deps.schedule ??
     ((callback: () => void, delayMs: number) => {
@@ -118,7 +119,9 @@ export const createAppLifecycle = (deps: AppLifecycleDeps): AppLifecycle => {
 
   const shutdown = (reason: ShutdownReason): Promise<void> =>
     match(shutdownPhase)
-      .with({ phase: 'stopped' }, () => Promise.resolve())
+      .with({ phase: P.union('stopped', 'waitingForInstaller') }, () =>
+        Promise.resolve(),
+      )
       .with({ phase: 'stopping' }, ({ done }) => done)
       .with({ phase: 'running' }, () => {
         deps.saveWindowBounds();
@@ -129,15 +132,23 @@ export const createAppLifecycle = (deps: AppLifecycleDeps): AppLifecycle => {
           }
         }
         // AppImage は新しい版をすぐ起動するので、残っていると二重起動とみなされて新しい版が終わる
-        waitsForInstallerWindow =
-          reason === 'installUpdate' && deps.platform === 'win32';
+        const leadMs =
+          reason === 'installUpdate' && deps.platform === 'win32'
+            ? INSTALLER_WINDOW_LEAD_MS
+            : 0;
         const done = deps.backend.stop().then(() => {
-          shutdownPhase = { phase: 'stopped' };
+          shutdownPhase = { phase: 'stopped', leadMs };
         });
         shutdownPhase = { phase: 'stopping', done };
         return done;
       })
       .exhaustive();
+
+  /** 処理本体が終わった後に、もう何も待たずにアプリを終える */
+  const quitNow = (): void => {
+    shutdownPhase = { phase: 'stopped', leadMs: 0 };
+    deps.app.quit();
+  };
 
   deps.app.on('window-all-closed', () => {
     // macOS はウィンドウを閉じてもアプリを動かし続ける慣習なので、常駐とは扱わない
@@ -158,18 +169,25 @@ export const createAppLifecycle = (deps: AppLifecycleDeps): AppLifecycle => {
 
   // 処理本体に DB を閉じさせてから終える。終了の途中で DB への書き込みが切れないようにするため
   deps.app.on('before-quit', (event) => {
-    if (shutdownPhase.phase === 'stopped') {
-      if (waitsForInstallerWindow) {
-        waitsForInstallerWindow = false;
+    match(shutdownPhase)
+      .with({ phase: 'stopped', leadMs: 0 }, () => {
+        // 取り消さずに終える
+      })
+      .with({ phase: 'stopped' }, ({ leadMs }) => {
         event.preventDefault();
-        schedule(() => deps.app.quit(), INSTALLER_WINDOW_LEAD_MS);
-      }
-      return;
-    }
-    event.preventDefault();
-    void shutdown('quit').then(() => {
-      deps.app.quit();
-    });
+        shutdownPhase = { phase: 'waitingForInstaller' };
+        schedule(quitNow, leadMs);
+      })
+      .with({ phase: 'waitingForInstaller' }, () => {
+        event.preventDefault();
+      })
+      .with({ phase: P.union('running', 'stopping') }, () => {
+        event.preventDefault();
+        void shutdown('quit').then(() => {
+          deps.app.quit();
+        });
+      })
+      .exhaustive();
   });
 
   deps.app.on('will-quit', () => {
@@ -187,7 +205,7 @@ export const createAppLifecycle = (deps: AppLifecycleDeps): AppLifecycle => {
     },
     forceQuit: () => {
       if (!willQuit) {
-        deps.app.quit();
+        quitNow();
       }
     },
   };

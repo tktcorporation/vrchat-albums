@@ -31,12 +31,16 @@ export const useAppUpdate = () => {
 };
 
 /**
- * 更新のインストールを始めたか。どの部品から始めても、画面全体で同じ答えになる。
+ * 更新のインストールを始めて、アプリが終わるのを待っているか。どの部品から始めても、画面全体で同じ答えになる。
  *
- * 始めた後はアプリが必ず終わるので、要求の成否は見ない。
+ * 始められたときの要求は、応答する処理本体が先に終わるので、アプリが終わるまで待ちのまま残る。
+ * 始められずに失敗したときは false に戻る。
  */
 export const useIsInstallingUpdate = (): boolean =>
   useMutationState({
-    filters: { mutationKey: getMutationKey(trpcReact.updater.quitAndInstall) },
+    filters: {
+      mutationKey: getMutationKey(trpcReact.updater.quitAndInstall),
+      status: 'pending',
+    },
     select: () => true,
   }).length > 0;

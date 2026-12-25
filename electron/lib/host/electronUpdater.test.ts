@@ -348,8 +348,11 @@ describe('createElectronUpdater', () => {
         FORCE_QUIT_AFTER_INSTALL_MS,
       ]);
 
+      expect(logger.error).not.toHaveBeenCalled();
+
       scheduled[0]?.callback();
       expect(forceQuit).toHaveBeenCalledTimes(1);
+      expect(logger.error).toHaveBeenCalledTimes(1);
     });
 
     it('インストールを渡した後に error が届いたら、待たずにアプリを終える', async () => {
@@ -363,9 +366,13 @@ describe('createElectronUpdater', () => {
       );
 
       await updater.quitAndInstall();
-      emit('error', new Error('installer not found'));
+      const cause = new Error('installer not found');
+      emit('error', cause);
 
       expect(forceQuit).toHaveBeenCalledTimes(1);
+      expect(logger.error).toHaveBeenCalledWith({
+        message: expect.objectContaining({ cause }),
+      });
     });
 
     it('インストールを頼む前の error（更新の確認の失敗など）ではアプリを終えない', () => {
@@ -381,6 +388,7 @@ describe('createElectronUpdater', () => {
       emit('error', new Error('network down'));
 
       expect(forceQuit).not.toHaveBeenCalled();
+      expect(logger.error).not.toHaveBeenCalled();
     });
   });
 });
