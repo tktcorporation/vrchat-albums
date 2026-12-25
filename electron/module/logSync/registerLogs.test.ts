@@ -75,9 +75,9 @@ const run = (source: LogSource, progress = createInitProgressRunStub()) =>
     withLogSyncLock((lock) => registerLogs(lock, source, progress)),
   );
 
-/** 保存したログを読み始めた日時。すべて読んだなら undefined */
-const readStart = () =>
-  vi.mocked(vrchatLogService.loadStoredLogInfos).mock.calls[0][0].since;
+/** 保存したログのうち、読んだ範囲 */
+const readRange = () =>
+  vi.mocked(vrchatLogService.loadStoredLogInfos).mock.calls[0][0].range;
 
 describe('registerLogs が読む範囲', () => {
   beforeEach(() => {
@@ -97,7 +97,7 @@ describe('registerLogs が読む範囲', () => {
     await run({ kind: 'allStored' });
 
     expect(vrchatLogService.loadStoredLogInfos).toHaveBeenCalledTimes(1);
-    expect(readStart()).toBeUndefined();
+    expect(readRange()).toBe('all');
   });
 
   it('VRChat のログから読んだ行があれば、それを使い、保存したログは読まない', async () => {
@@ -127,7 +127,7 @@ describe('registerLogs が読む範囲', () => {
 
     await run(NO_APPENDED_LINES);
 
-    expect(readStart()).toEqual(latestPlayerJoinDate);
+    expect(readRange()).toEqual({ fromMonthOf: latestPlayerJoinDate });
   });
 
   it('VRChat のログから読んだ行も DB の記録も無ければ、保存したログを 1 年前から読む', async () => {
@@ -135,7 +135,7 @@ describe('registerLogs が読む範囲', () => {
     vi.setSystemTime(now);
     try {
       await run(NO_APPENDED_LINES);
-      expect(readStart()).toEqual(datefns.subYears(now, 1));
+      expect(readRange()).toEqual({ fromMonthOf: datefns.subYears(now, 1) });
     } finally {
       vi.useRealTimers();
     }
