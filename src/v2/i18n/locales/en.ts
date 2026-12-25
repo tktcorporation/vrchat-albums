@@ -168,7 +168,7 @@ const en: Translations = {
       failed: 'Import failed',
       history: 'Import history',
       historyLoadFailed:
-        'Could not load the import history. Check the access permissions of the backup folder.',
+        'Could not load the import history. Check the access permissions of the history folder.',
       rollback: 'Undo',
       rolledBack: 'Undone',
       rollbackDone: 'Restored the state before the import',

@@ -52,6 +52,13 @@ export class ImportNotUndoable extends Data.TaggedError('ImportNotUndoable')<{
   importId: string;
 }> {}
 
+/** 行は取り除いたが、DB の記録を取り除けなかった */
+export class UndoRecordsNotRemoved extends Data.TaggedError(
+  'UndoRecordsNotRemoved',
+)<{
+  message: string;
+}> {}
+
 /** 取り除いた後で、VRChat のログを読み直せなかった */
 export class UndoReloadFailed extends Data.TaggedError('UndoReloadFailed')<{
   message: string;
@@ -66,5 +73,6 @@ export type UndoImportError =
   | ImportHistoryError
   | LogStoreAccessFailed
   | ImportNotUndoable
+  | UndoRecordsNotRemoved
   | UndoReloadFailed
   | UndoStatusNotSaved;

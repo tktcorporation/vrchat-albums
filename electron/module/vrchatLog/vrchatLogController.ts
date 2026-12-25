@@ -91,14 +91,14 @@ export const vrchatLogRouter = () => {
 
   const mapImportHistoryError = reportFailureAsUserFacing({
     logLabel: 'Import history read',
-    userLabel: 'バックアップ履歴の取得',
+    userLabel: '取り込みの履歴の読み込み',
     extractMessage: getImportHistoryErrorMessage,
     emitToast: false,
   });
 
   const mapUndoImportError = reportFailureAsUserFacing({
     logLabel: 'Import undo',
-    userLabel: 'ロールバック',
+    userLabel: '元に戻す処理',
     extractMessage: getUndoImportErrorMessage,
   });
 

@@ -59,7 +59,7 @@ export const getImportErrorMessage = (error: ImportServiceError): string =>
     )
     .with(
       { _tag: 'ImportPreparationFailed' },
-      (e) => `バックアップに失敗しました: ${e.message}`,
+      (e) => `取り込む準備に失敗しました: ${e.message}`,
     )
     .with(
       { _tag: 'ImportFileAccessFailed' },

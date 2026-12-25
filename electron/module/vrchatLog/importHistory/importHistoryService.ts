@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import * as datefns from 'date-fns';
 import { Effect } from 'effect';
 import { match } from 'ts-pattern';
+import { z } from 'zod';
 
 import { toError } from '../../../lib/errorMapping';
 import { getHost } from '../../../lib/host';
@@ -37,21 +38,27 @@ export const getImportHistoryErrorMessage = (
   match(error)
     .with(
       { _tag: 'ImportHistoryWriteFailed' },
-      (e) => `バックアップの保存に失敗しました (${e.path}): ${e.message}`,
+      (e) => `取り込みの履歴を保存できませんでした (${e.path}): ${e.message}`,
     )
     .with(
       { _tag: 'ImportJournalUnreadable' },
-      (e) => `バックアップを読み込めませんでした (${e.path}): ${e.message}`,
+      (e) => `取り込みの履歴を読み込めませんでした (${e.path}): ${e.message}`,
     )
     .with(
       { _tag: 'ImportHistoryReadFailed' },
-      (e) => `バックアップ履歴の取得に失敗しました: ${e.message}`,
+      (e) => `取り込みの履歴を読み込めませんでした: ${e.message}`,
     )
     .with(
       { _tag: 'ImportNotFound' },
-      (e) => `バックアップが見つかりません: ${e.importId}`,
+      (e) => `取り込みの履歴が見つかりません: ${e.importId}`,
     )
     .exhaustive();
+
+/** JSON に書いた日時。日時として読めない文字列は、並べ替えや書式化で例外になる前にここで止める */
+const StoredDateSchema = z
+  .string()
+  .transform((value) => new Date(value))
+  .pipe(z.date());
 
 /**
  * 取り込みの履歴 1 件として、`backup-metadata.json` に保存するもの。
@@ -59,30 +66,53 @@ export const getImportHistoryErrorMessage = (
  * ファイル名とフィールド名は、取り込む前の DB を写して残していた v0.34.0 以前の版が決めたもの。その版の履歴も
  * 読み、その版へ戻しても履歴が読めるよう、名前を変えない。
  */
-export interface ImportMetadata {
-  id: string;
+const ImportMetadataSchema = z.object({
+  id: z.string(),
   /** 履歴に並べる順。元に戻せる 1 件も、この日時がいちばん新しいもの */
-  backupTimestamp: Date;
-  /** 履歴と、増えたものの一覧を置く、backups の中のフォルダの名前 */
-  exportFolderPath: string;
+  backupTimestamp: StoredDateSchema,
+  /**
+   * 履歴と、増えたものの一覧を置く、backups の中のフォルダの名前。
+   * ファイルに書いてあるのは作ったときの名前で、`getHistory` は今の名前に置き換えて返す
+   */
+  exportFolderPath: z.string(),
   /** ユーザーが選んだ取り込み元 */
-  sourceFiles: string[];
+  sourceFiles: z.array(z.string()),
   /** `completed` は、まだ元に戻していない取り込み。取り込む前に書くので、途中で止まった取り込みも含む */
-  status: 'completed' | 'rolled_back';
-  importTimestamp: Date;
+  status: z.enum(['completed', 'rolled_back']),
+  importTimestamp: StoredDateSchema,
   /** 取り込みで増えた行数。v0.34.0 以前の版が作ったものでは、取り込み前の写しの行数 */
-  totalLogLines: number;
+  totalLogLines: z.number(),
   /** 取り込み前の写しのファイル。v0.35.0 からは写しを作らないので空 */
-  exportedFiles: string[];
-}
+  exportedFiles: z.array(z.string()),
+});
+export type ImportMetadata = z.infer<typeof ImportMetadataSchema>;
 
 /** 取り込みごとのフォルダを読んだ結果 */
 type FolderContent =
   | { kind: 'import'; metadata: ImportMetadata }
   /** 履歴に出せないが、取り込んでいるかもしれない */
   | { kind: 'unreadable' }
-  /** 履歴に数えない。何も取り込まずに終わったものか、ほかの取り込みのフォルダの複製 */
-  | { kind: 'ignored' };
+  /** 取り込みの履歴が無い。何も取り込まずに終わったものか、関係の無いフォルダ */
+  | { kind: 'notImport' };
+
+/**
+ * フォルダから読んだ履歴を、取り込みごとに 1 件にし、今のフォルダの名前を入れて返す。
+ *
+ * ユーザーがフォルダを複製すると、同じ取り込みが 2 件に見える。作ったときの名前のものを選び、無ければ（名前を変えたか、
+ * 元を消した）残っているものを使う。数えずに捨てると、それより古い取り込みを先に戻せてしまうため。
+ */
+const pickOnePerImport = (
+  found: ReadonlyMap<string, ImportMetadata>,
+): ImportMetadata[] => {
+  const picked = new Map<string, ImportMetadata>();
+  for (const [folderName, metadata] of found) {
+    const originalName = metadata.exportFolderPath;
+    if (folderName === originalName || !picked.has(originalName)) {
+      picked.set(originalName, { ...metadata, exportFolderPath: folderName });
+    }
+  }
+  return [...picked.values()];
+};
 
 /** 取り込みの履歴の 1 件 */
 export interface ImportHistoryEntry extends ImportMetadata {
@@ -175,7 +205,10 @@ export class ImportHistoryService {
       catch: (e) =>
         new ImportJournalUnreadable({
           path: journalPath,
-          message: toError(e).message,
+          message:
+            e instanceof SyntaxError || e instanceof z.ZodError
+              ? '中身が壊れています'
+              : toError(e).message,
         }),
     });
   }
@@ -196,19 +229,21 @@ export class ImportHistoryService {
    */
   getHistory(): Effect.Effect<ImportHistoryEntry[], ImportHistoryError> {
     return Effect.gen({ self: this }, function* () {
-      const imports: ImportMetadata[] = [];
+      const found = new Map<string, ImportMetadata>();
       const unreadableFolders: string[] = [];
       for (const folderName of yield* this.listFolders()) {
         const content = yield* this.readMetadata(folderName);
         match(content)
-          .with({ kind: 'import' }, ({ metadata }) => imports.push(metadata))
-          .with({ kind: 'unreadable' }, () =>
-            unreadableFolders.push(folderName),
-          )
-          .with({ kind: 'ignored' }, () => {})
+          .with({ kind: 'import' }, ({ metadata }) => {
+            found.set(folderName, metadata);
+          })
+          .with({ kind: 'unreadable' }, () => {
+            unreadableFolders.push(folderName);
+          })
+          .with({ kind: 'notImport' }, () => {})
           .exhaustive();
       }
-      imports.sort((a, b) =>
+      const imports = pickOnePerImport(found).toSorted((a, b) =>
         datefns.compareDesc(a.backupTimestamp, b.backupTimestamp),
       );
 
@@ -220,7 +255,7 @@ export class ImportHistoryService {
     });
   }
 
-  /** 取り込みごとのフォルダの名前を返す。`backups` には、引き継ぐ前の DB の複製など、ほかのものも入っている */
+  /** `backups` の中のフォルダの名前を返す。名前を変えたフォルダも見落とさないよう、名前では選ばない */
   private listFolders(): Effect.Effect<string[], ImportHistoryError> {
     return Effect.gen({ self: this }, function* () {
       const historyDir = this.historyDir();
@@ -228,7 +263,7 @@ export class ImportHistoryService {
         Effect.mapError(
           (checkError) =>
             new ImportHistoryReadFailed({
-              message: `バックアップフォルダにアクセスできません (${historyDir}): ${checkError.code ?? String(checkError.cause)}`,
+              message: `フォルダにアクセスできません (${historyDir}): ${checkError.code ?? String(checkError.cause)}`,
               cause: checkError,
             }),
         ),
@@ -241,10 +276,7 @@ export class ImportHistoryService {
         fs.readdir(historyDir, { withFileTypes: true }),
       );
       return entries
-        .filter(
-          (entry) =>
-            entry.isDirectory() && entry.name.startsWith(FOLDER_PREFIX),
-        )
+        .filter((entry) => entry.isDirectory())
         .map((entry) => entry.name);
     });
   }
@@ -261,22 +293,18 @@ export class ImportHistoryService {
         catch: (e) => e,
       }).pipe(Effect.result);
       if (file._tag === 'Failure') {
+        // 履歴は logStore を変える前に書くので、ファイル自体が無ければ、何も取り込まずに終わっている
+        if (isNotFound(file.failure)) {
+          return { kind: 'notImport' };
+        }
         logger.warn(
           `Failed to read import metadata for ${folderName}: ${String(file.failure)}`,
         );
-        // 履歴は logStore を変える前に書くので、ファイル自体が無ければ、何も取り込まずに終わっている
-        return isNotFound(file.failure)
-          ? { kind: 'ignored' }
-          : { kind: 'unreadable' };
+        return { kind: 'unreadable' };
       }
 
       const parsed = yield* Effect.try({
-        try: () => {
-          const metadata = JSON.parse(file.success) as ImportMetadata;
-          metadata.backupTimestamp = new Date(metadata.backupTimestamp);
-          metadata.importTimestamp = new Date(metadata.importTimestamp);
-          return metadata;
-        },
+        try: () => ImportMetadataSchema.parse(JSON.parse(file.success)),
         catch: toError,
       }).pipe(Effect.result);
       if (parsed._tag === 'Failure') {
@@ -286,12 +314,6 @@ export class ImportHistoryService {
           details: { folderName, metadataPath },
         });
         return { kind: 'unreadable' };
-      }
-
-      // ユーザーがフォルダを複製したものは、同じ取り込みを 2 件に見せるので履歴に入れない
-      if (parsed.success.exportFolderPath !== folderName) {
-        logger.warn(`Skipping copied import folder: ${folderName}`);
-        return { kind: 'ignored' };
       }
       return { kind: 'import', metadata: parsed.success };
     });

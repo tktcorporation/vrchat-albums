@@ -89,7 +89,7 @@ describe('vrchatLogController unit tests - 取り込みと、元に戻す処理'
     it('履歴に無い取り込みを元に戻そうとするとエラーになる', async () => {
       await expect(
         caller.undoImport({ importId: 'non-existent-import-id' }),
-      ).rejects.toThrow('バックアップが見つかりません');
+      ).rejects.toThrow('取り込みの履歴が見つかりません');
     });
   });
 

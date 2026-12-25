@@ -168,7 +168,7 @@ const ja: Translations = {
       failed: '取り込めませんでした',
       history: '取り込みの履歴',
       historyLoadFailed:
-        'インポート履歴を読み込めませんでした。バックアップフォルダのアクセス権限を確認してください',
+        '取り込みの履歴を読み込めませんでした。履歴のフォルダのアクセス権限を確認してください',
       rollback: '元に戻す',
       rolledBack: '元に戻しました',
       rollbackDone: '取り込む前に戻しました',
