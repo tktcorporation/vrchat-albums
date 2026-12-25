@@ -16,7 +16,7 @@ const YEAR_MONTH_PATTERN = /^\d{4}-\d{2}$/u;
  * 保存したログに読めないものがあったことを、どの月かと、ログのフォルダを開くボタンで知らせる関数を返す。
  * 読めないものが無ければ、何も出さない。
  *
- * 渡すのは、月（`YYYY-MM`）か、月に分ける前のファイルの名前。
+ * 渡すのは、月（`YYYY-MM`）か、月に分ける前のファイルの名前か、開けなかったログのフォルダの名前。
  */
 export const useUnreadableLogsNotice = () => {
   const { toast } = useToast();

@@ -100,23 +100,6 @@ export const readStoredLinesSkippingUnreadable = async (props: {
   onFilesRead?: (filesRead: number, totalFiles: number) => void;
 }): Promise<LogStoreFilesContent & { totalFiles: number }> => {
   const { range } = props;
-  const storeDir = getLogStoreDir();
-  const listError = await nodeFs.promises.readdir(storeDir).then(
-    () => null,
-    (error: unknown) =>
-      match(error)
-        .with({ code: 'ENOENT' }, () => null)
-        .otherwise(() => ({ cause: error })),
-  );
-  if (listError !== null) {
-    // 中を見られないので、どの月があるかも分からない。フォルダそのものを 1 件として返す
-    return {
-      sections: [],
-      unreadable: [{ path: storeDir, cause: listError.cause }],
-      totalFiles: 1,
-    };
-  }
-
   const filePaths = range === 'all' ? await listLegacyFiles() : [];
   const end = datefns.endOfMonth(new Date());
   for (
@@ -135,6 +118,21 @@ export const readStoredLinesSkippingUnreadable = async (props: {
     isNeeded: props.isNeeded,
     onFilesRead: props.onFilesRead,
   });
+  if (content.sections.length === 0 && content.unreadable.length > 0) {
+    // フォルダそのものを開けないと、ログの無い月まで読めなかったことになるので、フォルダ 1 件にまとめる
+    const storeDir = getLogStoreDir();
+    const listed = await nodeFs.promises.readdir(storeDir).then(
+      () => ({ ok: true }) as const,
+      (cause: unknown) => ({ ok: false, cause }) as const,
+    );
+    if (!listed.ok) {
+      return {
+        sections: [],
+        unreadable: [{ path: storeDir, cause: listed.cause }],
+        totalFiles: 1,
+      };
+    }
+  }
   return { ...content, totalFiles: filePaths.length };
 };
 

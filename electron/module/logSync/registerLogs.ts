@@ -59,6 +59,7 @@ interface CreatedLogs {
 export interface RegisteredLogs extends CreatedLogs {
   /**
    * 保存したログのうち、読めなかったので登録していないもの。月（`YYYY-MM`）か、月に分ける前のファイルの名前。
+   * ログのフォルダそのものを開けなければ、フォルダの名前だけになる。
    * 保存したログを読まなかった同期では、空になる
    */
   unreadableLogs: string[];
