@@ -1,11 +1,9 @@
 import { useCallback } from 'react';
 
-import { ToastAction } from '@/components/ui/toast';
-import { trpcReact } from '@/trpc';
-
 import { formatYearMonthLabel } from '../components/startup/progressDetail';
 import { useI18n } from '../i18n/store';
 import { useToast } from './use-toast';
+import { useOpenLogStoreAction } from './useOpenLogStoreAction';
 
 /** 名前を出す数。残りは数だけを出す */
 const MAX_NAMES = 3;
@@ -21,8 +19,7 @@ const YEAR_MONTH_PATTERN = /^\d{4}-\d{2}$/u;
 export const useUnreadableLogsNotice = () => {
   const { toast } = useToast();
   const { t, language } = useI18n();
-  const { mutate: openLogStore } =
-    trpcReact.openLogStoreOnExplorer.useMutation();
+  const createOpenAction = useOpenLogStoreAction();
 
   return useCallback(
     (unreadableLogs: readonly string[]) => {
@@ -44,19 +41,14 @@ export const useUnreadableLogsNotice = () => {
           ),
         );
       }
-      const openFolder = t('common.contextMenu.showInExplorer');
       toast({
         variant: 'warning',
         title: t('common.unreadableLogs.title'),
         description: new Intl.ListFormat(language).format(names),
-        action: (
-          <ToastAction altText={openFolder} onClick={() => openLogStore()}>
-            {openFolder}
-          </ToastAction>
-        ),
+        action: createOpenAction(),
         duration: 15_000,
       });
     },
-    [toast, t, language, openLogStore],
+    [toast, t, language, createOpenAction],
   );
 };

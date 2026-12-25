@@ -38,6 +38,10 @@ export interface Translations {
       title: string;
       more: string;
     };
+    logsNotStored: {
+      title: string;
+      description: string;
+    };
     search: {
       open: string;
       clear: string;

@@ -12,6 +12,11 @@ const ja: Translations = {
       title: '読めないログがあります',
       more: 'ほか{count}件',
     },
+    logsNotStored: {
+      title: 'ログを保存できません',
+      description:
+        'ディスクの空き容量と、フォルダの書き込み権限を確認してください',
+    },
     search: {
       open: '検索を開く',
       clear: '検索を解除',

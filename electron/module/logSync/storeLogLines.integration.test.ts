@@ -87,7 +87,7 @@ describe('ログ同期による logStore への保存', () => {
       Object.assign(new Error('resource busy or locked'), { code: 'EBUSY' }),
     );
     await expect(sync()).rejects.toMatchObject({
-      code: 'UNKNOWN',
+      code: 'LOG_STORE_WRITE_FAILED',
       message: 'resource busy or locked',
     });
     expect(joinedPlayerNames()).toEqual([]);

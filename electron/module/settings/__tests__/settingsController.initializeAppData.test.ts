@@ -24,6 +24,7 @@ import { LOG_SYNC_MODE } from '../../logSync/mode';
 import { syncLogsHoldingLock } from '../../logSync/service';
 import * as migrationService from '../../migration/service';
 import * as settingStore from '../../settingStore';
+import { VRChatLogFileError } from '../../vrchatLog/error';
 import * as vrchatWorldJoinLogService from '../../vrchatWorldJoinLog/service';
 
 // モジュールのモック
@@ -338,6 +339,34 @@ describe('settingsController.initializeAppData', () => {
     expect(cause?.errorInfo?.code).toBe(
       ERROR_CODES.VRCHAT_DIRECTORY_SETUP_REQUIRED,
     );
+  });
+
+  it('新しいログを保存できなければ、画面で知らせて起動を続ける', async () => {
+    mockSyncLogs.mockReturnValue(
+      Effect.fail(
+        new VRChatLogFileError({
+          code: 'LOG_STORE_WRITE_FAILED',
+          message: 'ENOSPC: no space left on device, write',
+        }),
+      ),
+    );
+    const eventEmitter = new EventEmitter();
+    const toasts: unknown[] = [];
+    eventEmitter.on('toast', (message: unknown) => toasts.push(message));
+
+    const initialize = await getInitializeAppDataFunction(eventEmitter);
+    await expect(initialize()).resolves.toEqual({
+      success: true,
+      unreadableLogs: [],
+    });
+
+    expect(toasts).toMatchObject([
+      {
+        errorInfo: {
+          code: ERROR_CODES.LOG_STORE_WRITE_FAILED,
+        },
+      },
+    ]);
   });
 
   it('その他のログ同期エラーは警告として記録され処理は継続される', async () => {

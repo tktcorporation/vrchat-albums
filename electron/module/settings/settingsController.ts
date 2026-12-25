@@ -14,6 +14,7 @@ import {
   ERROR_CODES,
   UserFacingError,
 } from '../../lib/errors';
+import { emitErrorToast } from '../../lib/errorToast';
 import { getHost } from '../../lib/host';
 import { logger } from '../../lib/logger';
 import { beginInitProgressRun } from '../initProgress/emitter';
@@ -25,6 +26,7 @@ import {
 } from '../logSync/mode';
 import type { RegisteredLogs } from '../logSync/registerLogs';
 import { syncLogsHoldingLock } from '../logSync/service';
+import { syncErrorToUserFacing } from '../logSync/syncErrorToUserFacing';
 import { getSettingStore } from '../settingStore';
 import * as vrchatWorldJoinLogService from '../vrchatWorldJoinLog/service';
 import {
@@ -345,6 +347,9 @@ const runInitializationHoldingLock = async (
           }`,
           details: { errorTag },
         });
+        // 起動は続けるので、ここで伝えないと、新しいログが入っていないことに気づけない。保存できないまま
+        // VRChat が元のログを消すと、その間の記録は戻せない
+        emitErrorToast(eventEmitter, syncErrorToUserFacing(logSyncError));
       } else {
         // Defect: re-throw して Sentry で捕捉
         const dieOpt = Result.getSuccess(Cause.findDefect(logSyncExit.cause));
