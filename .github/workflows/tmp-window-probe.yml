@@ -1,0 +1,58 @@
+name: tmp window probe
+on:
+  push:
+    branches: ['claude/window-edge-glass-rpwmo3']
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025, v: acrylic }
+          - { os: windows-2025, v: opaque }
+          - { os: windows-2025, v: overlay }
+          - { os: windows-2025, v: v0.35.0 }
+          - { os: windows-11-arm, v: acrylic }
+          - { os: windows-2022, v: win10 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.v == 'v0.35.0' && 'v0.35.0' || github.sha }}
+      - uses: actions/checkout@v4
+        with:
+          path: tool
+      - uses: ./.github/actions/setup-node-and-install
+      - name: Variant
+        shell: bash
+        run: |
+          if [ '${{ matrix.v }}' = opaque ]; then sed -i "s/backgroundMaterial: 'acrylic'/backgroundColor: '#141415'/" electron/windowSurface.ts; fi
+          if [ '${{ matrix.v }}' = overlay ]; then sed -i "s/process.platform === 'darwin' \&\& { titleBarOverlay: true }/process.platform === 'win32' \&\& { titleBarOverlay: { color: '#00000000', symbolColor: '#ffffff', height: 51 } }/" electron/appWindow.ts; fi
+          git diff --stat
+      - name: Build
+        shell: bash
+        env:
+          SENTRY_DSN: ''
+        run: pnpm build:vite && pnpm build:electron
+      - name: Desktop
+        shell: powershell
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Continue
+          Add-Type -Path tool/.probe/win.cs
+          [P]::Scale(1)
+          New-ItemProperty -Path HKLM:\SOFTWARE\Microsoft\Windows\Dwm -Name ForceEffectMode -Value 2 -PropertyType DWord -Force
+          New-ItemProperty -Path 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name EnableTransparency -Value 1 -PropertyType DWord -Force
+          Stop-Process -Name dwm -Force -ErrorAction SilentlyContinue
+          Start-Sleep 5
+      - name: Shoot
+        shell: bash
+        timeout-minutes: 9
+        run: node tool/.probe/app.mjs . out ${{ matrix.v }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.os }}-${{ matrix.v }}
+          path: out
