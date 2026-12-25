@@ -197,8 +197,10 @@ describe('ガラスの地', () => {
       3,
     );
     expect(contrast(color('ring'), ground)).toBeGreaterThanOrEqual(3);
-    expect(contrast(color('success'), ground)).toBeGreaterThanOrEqual(3);
-    expect(contrast(color('destructive'), ground)).toBeGreaterThanOrEqual(3);
+    // 操作バーのボタンの、ポインターを重ねたときの面（button.tsx の ghost）
+    const hovered = over(color('foreground'), 0.06, ground);
+    expect(contrast(color('success'), hovered)).toBeGreaterThanOrEqual(3);
+    expect(contrast(color('destructive'), hovered)).toBeGreaterThanOrEqual(3);
   });
 
   // OS は、窓のいちばん外の 1px に白を重ねる。濃さは macOS 26 の画面で測った。

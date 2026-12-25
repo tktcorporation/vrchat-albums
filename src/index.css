@@ -158,14 +158,14 @@
     --glass-tint: 60%;
     --muted-foreground: 240 4% 32%;
     --ring: 26 90% 35%;
-    --success: 142 72% 27%;
+    --success: 142 72% 26%;
   }
   html[data-glass].dark {
     --glass-tint: 50%;
     --muted-foreground: 240 4% 78%;
     --ring: 32 95% 58%;
-    --success: 142 70% 48%;
-    --destructive: 0 80% 77%;
+    --success: 142 70% 49%;
+    --destructive: 0 80% 80%;
   }
   @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
     html[data-glass],
