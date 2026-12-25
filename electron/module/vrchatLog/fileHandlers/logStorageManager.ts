@@ -2,7 +2,7 @@ import * as nodeFs from 'node:fs';
 import path from 'node:path';
 
 import * as datefns from 'date-fns';
-import { Effect, Semaphore } from 'effect';
+import { Data, Effect } from 'effect';
 import { match } from 'ts-pattern';
 
 import { appendLines } from '../../../lib/appendLines';
@@ -10,6 +10,7 @@ import { toError } from '../../../lib/errorMapping';
 import { getHost } from '../../../lib/host';
 import { logger } from '../../../lib/logger';
 import { pushAll } from '../../../lib/pushAll';
+import { replaceFile } from '../../../lib/replaceFile';
 import type { VRChatLogLine, VRChatLogStoreFilePath } from '../model';
 import {
   VRChatLogStoreFilePathRegex,
@@ -27,17 +28,6 @@ import {
  */
 export const getLogStoreDir = (): string => {
   return path.join(getHost().info.paths.userData, 'logStore');
-};
-
-/**
- * logStoreディレクトリを初期化
- * ディレクトリが存在しない場合は作成する
- */
-export const initLogStoreDir = (): void => {
-  const logStoreDir = getLogStoreDir();
-  if (!nodeFs.existsSync(logStoreDir)) {
-    nodeFs.mkdirSync(logStoreDir, { recursive: true });
-  }
 };
 
 /** その月の行を足すファイルのパス */
@@ -59,7 +49,6 @@ export const getLegacyLogStoreFilePath =
 
 /**
  * 1 か月分のログを持つファイルのパスを、読む順（標準の名前、タイムスタンプ付きの古い順）に返す。
- * フォルダの中身を並べられないときも、名前が決まっている標準のファイルは返す。
  *
  * 書き込み先は標準の名前の 1 つだけ。タイムスタンプ付き（`logStore-YYYY-MM-<日時>.txt`）は、
  * 10MB を超えた月を分けて書く版のアプリが残したもので、同じ月の一部として読む。
@@ -73,11 +62,7 @@ const listMonthLogStoreFiles = async (yearMonth: string): Promise<string[]> => {
       match(error)
         .with({ code: 'ENOENT' }, () => [])
         .otherwise(() => {
-          logger.warnWithSentry({
-            message: `Failed to list logStore files of ${yearMonth}`,
-            stack: toError(error),
-          });
-          return [path.basename(standardFilePath)];
+          throw error;
         }),
     );
   return fileNames
@@ -90,6 +75,18 @@ const listMonthLogStoreFiles = async (yearMonth: string): Promise<string[]> => {
       return a.localeCompare(b);
     });
 };
+
+/** フォルダの中身を並べられないときも、名前が決まっている標準のファイルは返す */
+const listMonthLogStoreFilesLeniently = (
+  yearMonth: string,
+): Promise<string[]> =>
+  listMonthLogStoreFiles(yearMonth).catch((error: unknown) => {
+    logger.warnWithSentry({
+      message: `Failed to list logStore files of ${yearMonth}`,
+      stack: toError(error),
+    });
+    return [monthLogStoreFilePath(yearMonth)];
+  });
 
 /**
  * 指定された日付範囲のログストアファイルのパスを取得
@@ -110,7 +107,7 @@ export const getLogStoreFilePathsInRange = async (
   ) {
     pushAll(
       logFilePaths,
-      await listMonthLogStoreFiles(datefns.format(month, 'yyyy-MM')),
+      await listMonthLogStoreFilesLeniently(datefns.format(month, 'yyyy-MM')),
     );
   }
   return logFilePaths.map((p) => VRChatLogStoreFilePathSchema.parse(p));
@@ -135,16 +132,21 @@ const yearMonthOf = (logLine: string): string => {
     : datefns.format(new Date(), 'yyyy-MM');
 };
 
+const splitLines = (content: string): string[] =>
+  content.split('\n').filter((line) => line !== '');
+
 /**
- * 1 か月分の保存済みの行をすべて読む。
+ * 1 か月分の保存済みの行をすべて読む。追記のときの重複の判定に使う。
  *
  * 読めないファイルがあっても、そのファイルの行を除いて続ける。ここで止めると、分けて書かれた古いファイルが
  * 1 つ壊れただけで新しいログを保存できなくなり、VRChat が元のログを消した時点で失う。続けた場合に起きるのは
- * 同じ行の重複で、後から取り除ける
+ * 同じ行の重複だけで、保存した行は失わない
  */
-const readStoredLines = async (yearMonth: string): Promise<Set<string>> => {
+const readStoredLinesLeniently = async (
+  yearMonth: string,
+): Promise<Set<string>> => {
   const storedLines = new Set<string>();
-  for (const filePath of await listMonthLogStoreFiles(yearMonth)) {
+  for (const filePath of await listMonthLogStoreFilesLeniently(yearMonth)) {
     const content = await nodeFs.promises
       .readFile(filePath, 'utf8')
       .catch((error: unknown) => {
@@ -154,66 +156,162 @@ const readStoredLines = async (yearMonth: string): Promise<Set<string>> => {
         });
         return '';
       });
-    for (const line of content.split('\n')) {
-      if (line !== '') {
-        storedLines.add(line);
-      }
+    for (const line of splitLines(content)) {
+      storedLines.add(line);
     }
   }
   return storedLines;
 };
 
-/**
- * 追記を 1 つずつ行うためのセマフォ。取り込みはログ同期の排他（`logSync/service.ts`）の外で追記するので、
- * 裏の同期と同じ月のファイルへ同時に書きうる。重なると、互いの行の途中へ書き込んで両方が壊れる。
- */
-const appendMutex = Effect.runSync(Semaphore.make(1));
+/** ログ行を月（`YYYY-MM`）ごとに分けたもの */
+export type LogLinesByMonth = ReadonlyMap<string, readonly VRChatLogLine[]>;
+
+const groupByMonth = (logLines: readonly VRChatLogLine[]): LogLinesByMonth => {
+  const linesByMonth = new Map<string, VRChatLogLine[]>();
+  for (const logLine of logLines) {
+    const yearMonth = yearMonthOf(logLine);
+    const monthLines = linesByMonth.get(yearMonth) ?? [];
+    monthLines.push(logLine);
+    linesByMonth.set(yearMonth, monthLines);
+  }
+  return linesByMonth;
+};
+
+/** まだ保存していない行だけを返す。渡した行どうしの重複も 1 つにする */
+const excludeStored = (
+  lines: readonly VRChatLogLine[],
+  storedLines: ReadonlySet<string>,
+): VRChatLogLine[] => [
+  ...new Set(lines.filter((line) => !storedLines.has(line))),
+];
+
+/** 月ごとの行を、その月のファイルの末尾に足す。既存のファイルは書き換えも分割もしない */
+export const appendLinesByMonth = (
+  linesByMonth: LogLinesByMonth,
+): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    for (const [yearMonth, lines] of linesByMonth) {
+      const filePath = monthLogStoreFilePath(yearMonth);
+      yield* Effect.promise(() =>
+        nodeFs.promises.mkdir(path.dirname(filePath), { recursive: true }),
+      );
+      yield* appendLines(filePath, lines);
+    }
+  });
 
 /**
  * まだ保存していないログ行を、その月のファイルに足す。
  *
- * VRChat は古いログを自分で消すので、ここで保存した行は失うと作り直せない。既存のファイルには
- * 追記だけを行い、書き換えも分割もしない。書き込みの失敗は defect として投げる。ログ同期はそこで止まって
- * DB の登録へ進まず、DB の最新の日時が変わらないので、次の同期が同じ行をもう一度足しに来る。
+ * VRChat は古いログを自分で消すので、ここで保存した行は失うと作り直せない。書き込みの失敗は defect として
+ * 投げる。ログ同期はそこで止まって DB の登録へ進まず、DB の最新の日時が変わらないので、次の同期が同じ行を
+ * もう一度足しに来る。
+ *
+ * 同じ月への追記が重なると互いの行を壊すので、ログ同期の排他（`logSync/service.ts` の syncMutex）の中で呼ぶ。
  *
  * @param props.dedupCache 重複判定キャッシュ（省略時は毎回ファイルを読み込む）
  */
 export const appendLoglinesToFile = (props: {
-  logLines: VRChatLogLine[];
+  logLines: readonly VRChatLogLine[];
   dedupCache?: DedupCache;
 }): Effect.Effect<void> =>
-  appendMutex.withPermits(1)(
-    Effect.gen(function* () {
-      const linesByMonth = new Map<string, VRChatLogLine[]>();
-      for (const logLine of props.logLines) {
-        const yearMonth = yearMonthOf(logLine);
-        const monthLines = linesByMonth.get(yearMonth) ?? [];
-        monthLines.push(logLine);
-        linesByMonth.set(yearMonth, monthLines);
+  Effect.gen(function* () {
+    const dedupCache = props.dedupCache ?? createDedupCache();
+    for (const [yearMonth, lines] of groupByMonth(props.logLines)) {
+      const storedLines =
+        dedupCache.get(yearMonth) ??
+        (yield* Effect.promise(() => readStoredLinesLeniently(yearMonth)));
+      dedupCache.set(yearMonth, storedLines);
+
+      const newLines = excludeStored(lines, storedLines);
+      if (newLines.length === 0) {
+        continue;
       }
+      yield* appendLinesByMonth(new Map([[yearMonth, newLines]]));
+      for (const line of newLines) {
+        storedLines.add(line);
+      }
+    }
+  });
 
-      const dedupCache = props.dedupCache ?? createDedupCache();
-      for (const [yearMonth, lines] of linesByMonth) {
-        const storedLines =
-          dedupCache.get(yearMonth) ??
-          (yield* Effect.promise(() => readStoredLines(yearMonth)));
-        dedupCache.set(yearMonth, storedLines);
+/** logStore のファイルを読めない、または書き換えられない */
+export class LogStoreAccessFailed extends Data.TaggedError(
+  'LogStoreAccessFailed',
+)<{
+  message: string;
+  cause: unknown;
+}> {}
 
-        const newLines = [
-          ...new Set(lines.filter((line) => !storedLines.has(line))),
-        ];
-        if (newLines.length === 0) {
-          continue;
-        }
+const accessLogStore = <A>(
+  task: () => Promise<A>,
+): Effect.Effect<A, LogStoreAccessFailed> =>
+  Effect.tryPromise({
+    try: task,
+    catch: (cause) =>
+      new LogStoreAccessFailed({ message: toError(cause).message, cause }),
+  });
 
-        const filePath = monthLogStoreFilePath(yearMonth);
-        yield* Effect.promise(() =>
-          nodeFs.promises.mkdir(path.dirname(filePath), { recursive: true }),
+/**
+ * 渡した行のうち、まだ保存していない行を月ごとに返す。
+ *
+ * 結果は、取り込みを元に戻すときに取り除く行になる。保存済みの行が混ざると元に戻したときに失うので、
+ * 読めないファイルが 1 つでもあれば失敗する。
+ */
+export const findUnstoredLines = (
+  logLines: readonly VRChatLogLine[],
+): Effect.Effect<LogLinesByMonth, LogStoreAccessFailed> =>
+  Effect.gen(function* () {
+    const unstored = new Map<string, readonly VRChatLogLine[]>();
+    for (const [yearMonth, lines] of groupByMonth(logLines)) {
+      const storedLines = new Set<string>();
+      for (const filePath of yield* accessLogStore(() =>
+        listMonthLogStoreFiles(yearMonth),
+      )) {
+        const content = yield* accessLogStore(() =>
+          nodeFs.promises.readFile(filePath, 'utf8'),
         );
-        yield* appendLines(filePath, newLines);
-        for (const line of newLines) {
+        for (const line of splitLines(content)) {
           storedLines.add(line);
         }
       }
-    }),
-  );
+      const newLines = excludeStored(lines, storedLines);
+      if (newLines.length > 0) {
+        unstored.set(yearMonth, newLines);
+      }
+    }
+    return unstored;
+  });
+
+/**
+ * 保存済みのログから、渡した行だけを取り除く。残りの行は、順番も内容も変えない。
+ *
+ * 月のファイルを 1 つずつ置き換える。途中で落ちても残す行は必ずどちらかの内容に入っていて、
+ * もう一度呼べば続きから取り除ける。ログ同期の排他の中で呼ぶ。
+ */
+export const removeLogLines = (
+  linesByMonth: LogLinesByMonth,
+): Effect.Effect<void, LogStoreAccessFailed> =>
+  Effect.gen(function* () {
+    for (const [yearMonth, lines] of linesByMonth) {
+      const removing: ReadonlySet<string> = new Set(lines);
+      for (const filePath of yield* accessLogStore(() =>
+        listMonthLogStoreFiles(yearMonth),
+      )) {
+        const content = yield* accessLogStore(() =>
+          nodeFs.promises.readFile(filePath, 'utf8'),
+        );
+        const stored = content.split('\n');
+        const remaining = stored.filter((line) => !removing.has(line));
+        if (remaining.length !== stored.length) {
+          yield* replaceFile(filePath, remaining.join('\n')).pipe(
+            Effect.mapError(
+              (error) =>
+                new LogStoreAccessFailed({
+                  message: error.message,
+                  cause: error,
+                }),
+            ),
+          );
+        }
+      }
+    }
+  });

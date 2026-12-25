@@ -6,26 +6,21 @@
 
 import { Data } from 'effect';
 
+import type { LogStoreAccessFailed } from '../fileHandlers/logStorageManager';
+
 // --- Backup errors ---
 
-/** バックアップ用エクスポートに失敗 */
-export class BackupExportFailed extends Data.TaggedError('BackupExportFailed')<{
-  message: string;
-}> {}
-
-/** バックアップメタデータの書き込みに失敗 */
-export class BackupMetadataWriteFailed extends Data.TaggedError(
-  'BackupMetadataWriteFailed',
-)<{
+/** バックアップのファイルの書き込みに失敗 */
+export class BackupWriteFailed extends Data.TaggedError('BackupWriteFailed')<{
   path: string;
   message: string;
 }> {}
 
-/** バックアップメタデータの更新に失敗 */
-export class BackupMetadataUpdateFailed extends Data.TaggedError(
-  'BackupMetadataUpdateFailed',
+/** 取り込みで増えたものの一覧を読めない */
+export class BackupJournalUnreadable extends Data.TaggedError(
+  'BackupJournalUnreadable',
 )<{
-  backupId: string;
+  path: string;
   message: string;
 }> {}
 
@@ -44,69 +39,38 @@ export class BackupNotFound extends Data.TaggedError('BackupNotFound')<{
 
 /** バックアップエラーの Union 型 */
 export type BackupServiceError =
-  | BackupExportFailed
-  | BackupMetadataWriteFailed
-  | BackupMetadataUpdateFailed
+  | BackupWriteFailed
+  | BackupJournalUnreadable
   | BackupHistoryReadFailed
   | BackupNotFound;
 
 // --- Rollback errors ---
 
-/** ロールバック用バックアップディレクトリが見つからない */
-export class RollbackBackupDirNotFound extends Data.TaggedError(
-  'RollbackBackupDirNotFound',
+/** 元に戻せない取り込みが指定された */
+export class RollbackNotUndoable extends Data.TaggedError(
+  'RollbackNotUndoable',
 )<{
-  path: string;
+  backupId: string;
 }> {}
 
-/** ロールバック用メタデータが見つからない */
-export class RollbackMetadataNotFound extends Data.TaggedError(
-  'RollbackMetadataNotFound',
-)<{
-  path: string;
-}> {}
-
-/** 有効な月別データが見つからない */
-export class RollbackNoValidMonthData extends Data.TaggedError(
-  'RollbackNoValidMonthData',
-)<{
-  path: string;
-}> {}
-
-/** ロールバックの検証に失敗 */
-export class RollbackValidationFailed extends Data.TaggedError(
-  'RollbackValidationFailed',
+/** 取り除いた後で、VRChat のログを読み直せなかった */
+export class RollbackReloadFailed extends Data.TaggedError(
+  'RollbackReloadFailed',
 )<{
   message: string;
 }> {}
 
-/** ロールバックの復帰に失敗 */
-export class RollbackRestoreFailed extends Data.TaggedError(
-  'RollbackRestoreFailed',
-)<{
-  message: string;
-}> {}
-
-/** ロールバックでディレクトリが1つも復帰されなかった */
-export class RollbackNoDirsRestored extends Data.TaggedError(
-  'RollbackNoDirsRestored',
-)<{
-  message: string;
-}> {}
-
-/** ロールバック後のDB再構築に失敗 */
-export class RollbackDbRebuildFailed extends Data.TaggedError(
-  'RollbackDbRebuildFailed',
+/** 元に戻し終えたが、履歴に記録できなかった */
+export class RollbackStatusNotSaved extends Data.TaggedError(
+  'RollbackStatusNotSaved',
 )<{
   message: string;
 }> {}
 
 /** ロールバックエラーの Union 型 */
 export type RollbackServiceError =
-  | RollbackBackupDirNotFound
-  | RollbackMetadataNotFound
-  | RollbackNoValidMonthData
-  | RollbackValidationFailed
-  | RollbackRestoreFailed
-  | RollbackNoDirsRestored
-  | RollbackDbRebuildFailed;
+  | BackupServiceError
+  | LogStoreAccessFailed
+  | RollbackNotUndoable
+  | RollbackReloadFailed
+  | RollbackStatusNotSaved;

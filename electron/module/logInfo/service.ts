@@ -16,34 +16,21 @@ import type { InitProgressDetails } from '../initProgress/schema';
 import type { VRChatLogFileError } from '../vrchatLog/error';
 import type { VRChatLogError } from '../vrchatLog/errors';
 import type { VRChatLogLine, VRChatLogStoreFilePath } from '../vrchatLog/model';
-import type {
-  VRChatPlayerJoinLog,
-  VRChatPlayerLeaveLog,
-  VRChatWorldJoinLog,
-} from '../vrchatLog/service';
 import * as vrchatLogService from '../vrchatLog/service';
 import type { VRChatPhotoPathModel } from '../vrchatPhoto/model/vrchatPhotoPath.model';
 import * as vrchatPhotoService from '../vrchatPhoto/vrchatPhoto.service';
 import type { PhotoIndexProgress } from '../vrchatPhoto/vrchatPhoto.service';
 import * as metadataService from '../vrchatPhotoMetadata/service';
-import {
-  insertVRChatPlayerJoinLogs,
-  type VRChatPlayerJoinLogModel,
-} from '../VRChatPlayerJoinLogModel/playerJoinInfoLog.model';
+import type { VRChatPlayerJoinLogModel } from '../VRChatPlayerJoinLogModel/playerJoinInfoLog.model';
 import * as playerJoinLogService from '../VRChatPlayerJoinLogModel/playerJoinLog.service';
-import {
-  insertVRChatPlayerLeaveLogs,
-  type VRChatPlayerLeaveLogModel,
-} from '../VRChatPlayerLeaveLogModel/playerLeaveLog.model';
+import type { VRChatPlayerLeaveLogModel } from '../VRChatPlayerLeaveLogModel/playerLeaveLog.model';
 import * as playerLeaveLogService from '../VRChatPlayerLeaveLogModel/playerLeaveLog.service';
 import * as worldJoinLogService from '../vrchatWorldJoinLog/service';
-import {
-  insertVRChatWorldJoinLogs,
-  type VRChatWorldJoinLogModel,
-} from '../vrchatWorldJoinLog/VRChatWorldJoinLogModel/s_model';
+import type { VRChatWorldJoinLogModel } from '../vrchatWorldJoinLog/VRChatWorldJoinLogModel/s_model';
 import { findVRChatWorldJoinLogFromPhotoList } from '../vrchatWorldJoinLogFromPhoto/service';
 import { LogInfoError } from './error';
 import { type LogInfoServiceError, LogInfoUnknownError } from './errors';
+import { insertLogInfos } from './logRecords';
 
 /**
  * log_load ステージの進捗のうち、ログストアファイルの読み込みに割り当てる割合（%）。
@@ -553,32 +540,11 @@ export function loadLogInfoIndexFromVRChatLog({
             const batchNumber = Math.floor(i / BATCH_SIZE) + 1;
             const batch = newLogs.slice(i, i + BATCH_SIZE);
 
-            const worldJoinLogBatch = batch.filter(
-              (log): log is VRChatWorldJoinLog => log.logType === 'worldJoin',
-            );
-            const playerJoinLogBatch = batch.filter(
-              (log): log is VRChatPlayerJoinLog => log.logType === 'playerJoin',
-            );
-            const playerLeaveLogBatch = batch.filter(
-              (log): log is VRChatPlayerLeaveLog =>
-                log.logType === 'playerLeave',
-            );
-
-            results.createdWorldJoinLogModelList.push(
-              ...insertVRChatWorldJoinLogs(tx, worldJoinLogBatch),
-            );
-            results.createdPlayerJoinLogModelList.push(
-              ...insertVRChatPlayerJoinLogs(tx, playerJoinLogBatch),
-            );
+            const inserted = insertLogInfos(tx, batch);
+            results.createdWorldJoinLogModelList.push(...inserted.worldJoins);
+            results.createdPlayerJoinLogModelList.push(...inserted.playerJoins);
             results.createdPlayerLeaveLogModelList.push(
-              ...insertVRChatPlayerLeaveLogs(
-                tx,
-                playerLeaveLogBatch.map((logInfo) => ({
-                  leaveDateTime: logInfo.leaveDate,
-                  playerName: logInfo.playerName,
-                  playerId: logInfo.playerId ?? null,
-                })),
-              ),
+              ...inserted.playerLeaves,
             );
 
             reportLogsInserted(i + batch.length);

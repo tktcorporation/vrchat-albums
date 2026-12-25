@@ -172,7 +172,6 @@ const en: Translations = {
       rollback: 'Undo',
       rolledBack: 'Undone',
       rollbackDone: 'Restored the state before the import',
-      rollbackDoneDetail: 'Restart the app to see the change',
       rollbackFailed: 'Could not undo the import',
     },
     info: {

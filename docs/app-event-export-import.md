@@ -49,7 +49,7 @@ This document describes the planned enhancement for supporting VRChat applicatio
 ### Export/Import Process
 
 - Export: Currently exports world joins, player joins, and player leaves
-- Import: Parses supported patterns and stores them in the database
+- Import: Stores every line in the logStore and registers the supported patterns in the database. See `docs/log-sync-architecture.md` for how an import is undone
 - App events (start/version) are filtered but not processed (TODO)
 - `HandleApplicationQuit` lines are kept in the logStore but not parsed into events
 
