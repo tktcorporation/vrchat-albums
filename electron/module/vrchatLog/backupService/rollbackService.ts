@@ -3,7 +3,7 @@ import { match } from 'ts-pattern';
 
 import { toError } from '../../../lib/errorMapping';
 import { logger } from '../../../lib/logger';
-import { deleteLogRecords, toLogRecordKey } from '../../logInfo/logRecords';
+import { replaceLogRecords } from '../../logInfo/logRecords';
 import {
   isRawLogMissing,
   reloadRawLogsHoldingLock,
@@ -84,15 +84,9 @@ export class RollbackService {
         const remainingLines = (yield* readAllStoredLines()).map(({ line }) =>
           castToVRChatLogLine(line),
         );
-        const remainingRecords = new Set(
-          convertLogLinesToWorldAndPlayerJoinLogInfos(
-            remainingLines,
-          ).logInfos.map((logInfo) => JSON.stringify(toLogRecordKey(logInfo))),
-        );
-        yield* deleteLogRecords(
-          journal.addedRecords.filter(
-            (key) => !remainingRecords.has(JSON.stringify(key)),
-          ),
+        yield* replaceLogRecords(
+          journal.addedRecords,
+          convertLogLinesToWorldAndPlayerJoinLogInfos(remainingLines).logInfos,
         ).pipe(
           // DBQueueError は Error ではない値なので、defect にする前に Error に変換する
           Effect.catch((error) => Effect.die(toError(error))),

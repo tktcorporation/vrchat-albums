@@ -110,20 +110,17 @@ export function syncLogs(
 }
 
 /**
- * permit を既に持っている呼び出し元（起動時の初期化、ログの取り込み）からログ同期を行う。
+ * permit を既に持っている呼び出し元（起動時の初期化）からログ同期を行う。
  *
  * @param _lock permit を持っていることの証明にだけ使う値
- * @param progress 進捗の送り先。呼び出し元の実行を渡すと、開始も終了もしない。省くと、単独の同期と同じく
- *   自分の実行を開始・終了する
+ * @param progress 進捗を送る、呼び出し元の実行。ここでは開始も終了もしない
  */
 export function syncLogsHoldingLock(
   _lock: LogSyncLock,
   mode: LogSyncMode,
-  progress?: InitProgressRun,
+  progress: InitProgressRun,
 ): Effect.Effect<LogSyncResults, SyncLogsError> {
-  return progress === undefined
-    ? withOwnSyncRun(mode)
-    : runSync(mode, progress);
+  return runSync(mode, progress);
 }
 
 /**

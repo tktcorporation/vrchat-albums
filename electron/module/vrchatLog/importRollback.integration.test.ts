@@ -450,7 +450,9 @@ describe('ログの取り込みと、元に戻す処理', () => {
     ];
     // VRChat が書く行は `Debug`、v0.34.0 以前の版が DB から書き出した行は `Log`
     const rawLines = importedLines.map((line) =>
-      line.replace('Log        -', 'Debug      -'),
+      line
+        .replace('Log        -', 'Debug      -')
+        .replace('World 2', 'World 2 (raw)'),
     );
     await importMonths({ ...OLD_MONTHS, '2025-05': importedLines });
     env.writeRawLog(rawLines);
@@ -462,7 +464,7 @@ describe('ログの取り込みと、元に戻す処理', () => {
 
     expect(env.readLogStoreLines()).toEqual([...CURRENT_LINES, ...rawLines]);
     expect(recordedNames()).toEqual({
-      worlds: ['World 1', 'World 2'],
+      worlds: ['World 1', 'World 2 (raw)'],
       joined: ['Player1', 'Player3'],
       left: ['Player1'],
     });

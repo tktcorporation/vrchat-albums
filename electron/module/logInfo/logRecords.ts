@@ -166,9 +166,14 @@ export const findUnregistered = (
     );
   });
 
-/** 出来事を 1 つのトランザクションで DB から消す。既に無いものは飛ばす */
-export const deleteLogRecords = (
+/**
+ * 出来事を DB から消し、logInfos から読めるものだけを登録し直す。
+ *
+ * 消すだけにして残すものを飛ばすと、消す側の行から登録したワールド名やユーザー ID が残る。
+ */
+export const replaceLogRecords = (
   keys: readonly LogRecordKey[],
+  logInfos: readonly LogInfo[],
 ): Effect.Effect<void, DBQueueError> =>
   getDBQueue().transaction((tx) => {
     for (const key of keys) {
@@ -177,4 +182,11 @@ export const deleteLogRecords = (
         .where(and(eq(name, key.name), eq(at, key.at)))
         .run();
     }
-  }, 'logRecords.delete');
+    const deleted = new Set(keys.map((key) => JSON.stringify(key)));
+    insertLogInfos(
+      tx,
+      logInfos.filter((logInfo) =>
+        deleted.has(JSON.stringify(toLogRecordKey(logInfo))),
+      ),
+    );
+  }, 'logRecords.replace');
