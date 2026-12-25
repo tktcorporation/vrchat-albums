@@ -1,0 +1,65 @@
+name: upd-tmp
+on:
+  push:
+    branches: [claude/project-thread-jdlkxv]
+    paths: ['upd-tmp/**']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      SENTRY_DSN: ''
+      NODE_ENV: production
+    strategy:
+      fail-fast: false
+      matrix:
+        unelevated: ['0']
+        from: ['0.36.0', '0.36.1']
+        delay: ['0', '1', '3', '6', '10', '15', 'leave']
+        defender: ['on']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Download
+        shell: bash
+        run: |
+          b=https://github.com/tktcorporation/vrchat-albums/releases
+          mkdir old next
+          curl -sfL -o old/setup.exe $b/download/v${{ matrix.from }}/VRChatAlbums-Setup-${{ matrix.from }}.exe
+          if [ "${{ matrix.from }}" = 0.36.1 ]; then
+            cp old/setup.exe next/VRChatAlbums-Setup-0.36.1.exe
+            curl -sfL $b/download/v0.36.1/latest.yml | sed '1s/0.36.1/0.36.2/' > next/latest.yml; cat next/latest.yml
+          fi
+      - name: Install
+        shell: pwsh
+        run: Start-Process (Resolve-Path old\setup.exe) -ArgumentList '/S' -Wait
+      - name: Defender
+        shell: pwsh
+        run: |
+          if ('${{ matrix.defender }}' -eq 'on') {
+            Get-MpPreference | Select-Object -ExpandProperty ExclusionPath -ErrorAction SilentlyContinue | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
+            Set-MpPreference -DisableRealtimeMonitoring $false
+          } else { Set-MpPreference -DisableRealtimeMonitoring $true }
+          Start-Sleep 5
+          Get-MpComputerStatus | Format-List RealTimeProtectionEnabled,OnAccessProtectionEnabled
+      - name: Update from the app
+        shell: pwsh
+        run: node upd-tmp/probe.mjs
+        env:
+          FEED: ${{ matrix.from == '0.36.1' && 'next' || '' }}
+          DELAY: ${{ matrix.delay }}
+          UNELEVATED: ${{ matrix.unelevated }}
+      - name: Version
+        if: always()
+        shell: pwsh
+        run: |
+          Get-ChildItem $env:LOCALAPPDATA\Programs\vrchat-albums\*.exe | ForEach-Object { "VER $($_.Name) $($_.VersionInfo.ProductVersion)" }
+          Get-Content $env:APPDATA\*\logs\*.log -ErrorAction SilentlyContinue | Select-String '\[(error|warn)\]' | Select-Object -First 20
+      - name: Report
+        if: always()
+        shell: pwsh
+        run: ./upd-tmp/report.ps1 -Out (Resolve-Path shots)
