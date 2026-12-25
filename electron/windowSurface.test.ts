@@ -189,7 +189,11 @@ describe('ガラスの地', () => {
   ])('$name でも、地に載る色を読める濃さにする', ({ theme, material }) => {
     const color = (name: string) => cssColor(name, theme);
     const [tint] = cssNumbers('glass-tint', String.raw`(\d+)%`, theme);
-    const ground = over(color('background'), tint / 100, material);
+    const ground = over(
+      color(theme === dark ? 'glass-ground' : 'background'),
+      tint / 100,
+      material,
+    );
     // 検索欄の、ポインターを重ねたときの面（SearchCombobox.tsx）
     const field = over(color('foreground'), 0.08, ground);
     expect(contrast(color('foreground'), ground)).toBeGreaterThanOrEqual(5);
@@ -201,6 +205,15 @@ describe('ガラスの地', () => {
     const hovered = over(color('foreground'), 0.06, ground);
     expect(contrast(color('success'), hovered)).toBeGreaterThanOrEqual(3);
     expect(contrast(color('destructive'), hovered)).toBeGreaterThanOrEqual(3);
+  });
+
+  // 素材の明るさは、Windows 11 の画面を撮って測った
+  it('黒い背景では、Windows のガラスを不透明な地より明るくしない', () => {
+    const [tint] = cssNumbers('glass-tint', String.raw`(\d+)%`, dark);
+    const ground = over(cssColor('glass-ground', dark), tint / 100, '#363637');
+    expect(luminance(ground)).toBeLessThanOrEqual(
+      luminance(cssColor('background', dark)),
+    );
   });
 
   // OS は、窓のいちばん外の 1px に白を重ねる。濃さは macOS 26 の画面で測った。

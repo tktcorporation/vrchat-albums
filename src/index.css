@@ -160,8 +160,11 @@
     --ring: 26 90% 35%;
     --success: 142 72% 26%;
   }
+  /* Windows のぼかす素材は、後ろが真っ黒でも灰色まで明るくなる。黒に近い色を濃く重ね、不透明な地と同じ暗さに戻す。 */
   html[data-glass].dark {
-    --glass-tint: 50%;
+    --glass-ground: 240 6% 2%;
+    --glass-tint: 70%;
+    --sheen: 0 0% 100% / 4%;
     --muted-foreground: 240 4% 78%;
     --ring: 32 95% 58%;
     --success: 142 70% 49%;
@@ -170,6 +173,7 @@
   @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
     html[data-glass],
     html[data-glass].dark {
+      --glass-ground: var(--background);
       --glass-tint: 100%;
     }
   }
@@ -196,7 +200,9 @@
     font-feature-settings:
       'rlig' 1,
       'calt' 1;
-    background: hsl(var(--background) / var(--glass-tint, 100%));
+    background: hsl(
+      var(--glass-ground, var(--background)) / var(--glass-tint, 100%)
+    );
   }
   #root {
     height: 100vh;
