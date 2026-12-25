@@ -32,15 +32,6 @@ export { BaseValueObject }; // Re-export for backward compatibility
 import { isValidVRChatWorldInstanceId } from '../../lib/vrchatIdValidation.js';
 
 /**
- * VRChatのログ行の保存先（標準形式）
- * 例: logStore-2024-05.txt
- */
-class VRChatLogStoreFilePath extends BaseValueObject<
-  'VRChatLogStoreFilePath',
-  string
-> {}
-
-/**
  * VRChatワールドインスタンスID
  */
 class VRChatWorldInstanceId extends BaseValueObject<
@@ -48,23 +39,7 @@ class VRChatWorldInstanceId extends BaseValueObject<
   string
 > {}
 
-export type { VRChatLogStoreFilePath, VRChatWorldInstanceId };
-
-export const VRChatLogStoreFilePathRegex =
-  /(logStore-\d{4}-\d{2}(?:-\d{14})?\.txt$|logStore\.txt$)/;
-export const VRChatLogStoreFilePathSchema = z
-  .string()
-  .superRefine((value, ctx) => {
-    if (!VRChatLogStoreFilePathRegex.test(value)) {
-      ctx.addIssue({
-        code: 'custom',
-        message: `Invalid log store file path. Expected format: 'logStore-YYYY-MM.txt', 'logStore-YYYY-MM-YYYYMMDDHHMMSS.txt', or 'logStore.txt'. Received: "${value}"`,
-      });
-    }
-  })
-  .transform((value) => {
-    return new VRChatLogStoreFilePath(value);
-  });
+export type { VRChatWorldInstanceId };
 
 export const VRChatWorldInstanceIdSchema = z
   .string()

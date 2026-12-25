@@ -3,16 +3,12 @@
  */
 
 // ログファイル読み込み
-export {
-  getLogLinesByLogFilePathListStreaming,
-  getLogLinesByLogFilePathListWithPartialSuccess,
-} from './logFileReader';
+export { getLogLinesByLogFilePathListStreaming } from './logFileReader';
 // ログストレージ管理
 export {
   appendLoglinesToFile,
   createDedupCache,
-  getLegacyLogStoreFilePath,
-  getLogStoreFilePathsInRange,
+  readStoredLinesSince,
 } from './logStorageManager';
 
 // 写真からのログインポート

@@ -9,13 +9,11 @@ import { pushAll } from '../../../lib/pushAll';
 import * as fs from '../../../lib/wrappedFs';
 import type { VRChatLogFilePath } from '../../vrchatLogFileDir/model';
 import { VRChatLogFileError } from '../error';
-import type { VRChatLogLine, VRChatLogStoreFilePath } from '../model';
+import type { VRChatLogLine } from '../model';
 import { castToVRChatLogLine } from '../model';
-import type { PartialSuccessResult } from '../types/partialSuccess';
-import { createPartialSuccessResult } from '../types/partialSuccess';
 
 /**
- * VRChatログファイルの読み込み機能
+ * VRChat が書いたログファイルの読み込み。保存したログ（logStore）は `logStorageManager.ts` で読む
  */
 
 const LINE_FEED = 0x0a;
@@ -26,7 +24,6 @@ const LINE_FEED = 0x0a;
 interface BatchConfig {
   concurrency: number;
   maxMemoryUsageMB: number;
-  maxLinesInMemory: number;
 }
 
 /**
@@ -46,9 +43,8 @@ const createBatchConfig = (props: {
 }): BatchConfig => {
   const concurrency = props.concurrency ?? 5;
   const maxMemoryUsageMB = props.maxMemoryUsageMB ?? 500;
-  const maxLinesInMemory = Math.floor((maxMemoryUsageMB * 1024 * 1024) / 200); // 1行約200バイトと仮定
 
-  return { concurrency, maxMemoryUsageMB, maxLinesInMemory };
+  return { concurrency, maxMemoryUsageMB };
 };
 
 /** メモリ使用量を MB 単位で返す（createMemoryMonitor 内部で使用） */
@@ -88,7 +84,7 @@ const createMemoryMonitor = (): MemoryMonitor => {
  * @returns 抽出されたログ行の配列
  */
 export const getLogLinesFromLogFile = (props: {
-  logFilePath: VRChatLogFilePath | VRChatLogStoreFilePath;
+  logFilePath: VRChatLogFilePath;
   includesList: string[];
   skipUnterminatedLastLine?: boolean;
 }): Effect.Effect<string[], VRChatLogFileError> => {
@@ -163,14 +159,14 @@ export const getLogLinesFromLogFile = (props: {
  * @returns ファイルごとの行の配列（logFilePathList と同じ順）
  */
 const readLogFileBatch = async (props: {
-  logFilePathList: (VRChatLogFilePath | VRChatLogStoreFilePath)[];
+  logFilePathList: VRChatLogFilePath[];
   includesList: string[];
   skipUnterminatedLastLine?: boolean;
   onFilesRead?: (filesRead: number, totalFiles: number) => void;
   offset: number;
   concurrency: number;
   onFailure: (
-    logFilePath: VRChatLogFilePath | VRChatLogStoreFilePath,
+    logFilePath: VRChatLogFilePath,
     error: VRChatLogFileError | undefined,
   ) => void;
 }): Promise<VRChatLogLine[][]> => {
@@ -207,90 +203,6 @@ const readLogFileBatch = async (props: {
 };
 
 /**
- * 複数のログファイルから指定された文字列を含む行を抽出（部分的な成功を許容）
- * エラーが発生しても処理を継続し、成功した部分のデータを返す
- * @param props.logFilePathList ログファイルパスのリスト
- * @param props.includesList 抽出対象とする文字列のリスト
- * @param props.concurrency 並列処理数（デフォルト: 5）
- * @param props.maxMemoryUsageMB メモリ使用量の目安（MB、デフォルト: 500）。超えそうな行数になったら警告を残し、読むのは続ける
- * @returns 部分的な成功結果（成功したデータとエラー情報）
- */
-export const getLogLinesByLogFilePathListWithPartialSuccess = async (props: {
-  logFilePathList: (VRChatLogFilePath | VRChatLogStoreFilePath)[];
-  includesList: string[];
-  concurrency?: number;
-  maxMemoryUsageMB?: number;
-  /** concurrency 件を読み終えるたびに、読み終えたファイル数と総ファイル数を受け取る（進捗表示用） */
-  onFilesRead?: (filesRead: number, totalFiles: number) => void;
-}): Promise<
-  PartialSuccessResult<
-    VRChatLogLine[],
-    { path: string; error: VRChatLogFileError }
-  >
-> => {
-  const config = createBatchConfig(props);
-  const memoryMonitor = createMemoryMonitor();
-  const logLineList: VRChatLogLine[] = [];
-  const errors: { path: string; error: VRChatLogFileError }[] = [];
-
-  // バッチ処理で並列数を制限
-  for (let i = 0; i < props.logFilePathList.length; i += config.concurrency) {
-    const batchResults = await readLogFileBatch({
-      logFilePathList: props.logFilePathList,
-      includesList: props.includesList,
-      onFilesRead: props.onFilesRead,
-      offset: i,
-      concurrency: config.concurrency,
-      onFailure: (logFilePath, error) => {
-        if (error) {
-          errors.push({ path: logFilePath.value, error });
-        }
-      },
-    });
-
-    // バッチの結果を統合
-    for (const lines of batchResults) {
-      pushAll(logLineList, lines);
-
-      // メモリ使用量をチェックし、上限に近づいたら警告
-      if (logLineList.length > config.maxLinesInMemory) {
-        const usedMB = memoryMonitor.checkMemoryUsage();
-        logger.warn(
-          `Log lines in memory: ${logLineList.length} (Memory: ${usedMB.toFixed(
-            2,
-          )}MB). Consider processing in smaller batches.`,
-        );
-      }
-    }
-  }
-
-  const totalFiles = props.logFilePathList.length;
-  const successCount = totalFiles - errors.length;
-
-  logger.info(
-    `Loaded ${logLineList.length} log lines from ${successCount}/${totalFiles} files ` +
-      `(${errors.length} errors, Memory: ${memoryMonitor
-        .checkMemoryUsage()
-        .toFixed(2)}MB)`,
-  );
-
-  return match(errors.length > 0)
-    .with(true, () => {
-      logger.warnWithSentry({
-        message: `Failed to process ${errors.length} log files`,
-        details: {
-          errors: errors.map((e) => ({ path: e.path, code: e.error.code })),
-        },
-      });
-      return createPartialSuccessResult(logLineList, errors, totalFiles);
-    })
-    .with(false, () =>
-      createPartialSuccessResult(logLineList, errors, totalFiles),
-    )
-    .exhaustive();
-};
-
-/**
  * 複数のログファイルから指定された文字列を含む行をストリーミングで抽出
  * メモリ効率を考慮し、ジェネレータでバッチごとに結果を返す
  * @param props.logFilePathList ログファイルパスのリスト
@@ -302,7 +214,7 @@ export const getLogLinesByLogFilePathListWithPartialSuccess = async (props: {
  * @yields {string[]} バッチサイズごとにまとめられたログ行の配列
  */
 export async function* getLogLinesByLogFilePathListStreaming(props: {
-  logFilePathList: (VRChatLogFilePath | VRChatLogStoreFilePath)[];
+  logFilePathList: VRChatLogFilePath[];
   includesList: string[];
   skipUnterminatedLastLine?: boolean;
   concurrency?: number;

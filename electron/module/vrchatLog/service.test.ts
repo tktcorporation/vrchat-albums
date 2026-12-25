@@ -1,44 +1,8 @@
-import * as nodeFs from 'node:fs';
-import * as path from 'node:path';
-
 import * as datefns from 'date-fns';
-import { beforeEach, describe, expect, it, test, vi } from 'vitest';
+import { describe, expect, test } from 'vitest';
 
-import { registerHost } from '../../lib/host';
-import { createTestHost } from '../../lib/host/testHost';
 import { VRChatLogLineSchema } from './model';
-import { filterLogLinesByDate, getLegacyLogStoreFilePath } from './service';
-
-// node:fsのモック
-vi.mock('node:fs', async (importOriginal) => ({
-  ...(await importOriginal<typeof nodeFs>()),
-  existsSync: vi.fn().mockReturnValue(false),
-}));
-
-describe('vrchatLog service', () => {
-  const mockUserDataPath = '/mock/user/data';
-  const legacyLogPath = path.join(mockUserDataPath, 'logStore', 'logStore.txt');
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    registerHost(createTestHost({ paths: { userData: mockUserDataPath } }));
-  });
-
-  describe('getLegacyLogStoreFilePath', () => {
-    it('should return null when legacy file does not exist', async () => {
-      vi.mocked(nodeFs.existsSync).mockReturnValue(false);
-      const result = await getLegacyLogStoreFilePath();
-      expect(result).toBeNull();
-    });
-
-    it('should return path when legacy file exists', async () => {
-      vi.mocked(nodeFs.existsSync).mockReturnValue(true);
-      const result = await getLegacyLogStoreFilePath();
-      expect(result).not.toBeNull();
-      expect(result?.value).toBe(legacyLogPath);
-    });
-  });
-});
+import { filterLogLinesByDate } from './service';
 
 describe('filterLogLinesByDate', () => {
   test('正しくログを日付でフィルタリングする', () => {

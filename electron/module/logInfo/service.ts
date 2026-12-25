@@ -14,7 +14,7 @@ import { logger } from '../../lib/logger';
 import type { InitProgressRun } from '../initProgress/emitter';
 import type { InitProgressDetails } from '../initProgress/schema';
 import type { VRChatLogFileError } from '../vrchatLog/error';
-import type { VRChatLogLine, VRChatLogStoreFilePath } from '../vrchatLog/model';
+import type { VRChatLogLine } from '../vrchatLog/model';
 import * as vrchatLogService from '../vrchatLog/service';
 import type { VRChatPhotoPathModel } from '../vrchatPhoto/model/vrchatPhotoPath.model';
 import * as vrchatPhotoService from '../vrchatPhoto/vrchatPhoto.service';
@@ -144,27 +144,13 @@ interface LogProcessingResults {
 }
 
 /**
- * 処理対象となるVRChatのログファイルパスを取得する
- * @param excludeOldLogLoad trueの場合、DBに保存されている最新のログ日時以降のログのみを処理します。
- *                           falseの場合、2000年1月1日からすべてのログを処理します。
+ * 差分の同期で、保存したログを読み始める日時。DB にある最新の記録の日時で、DB が空なら 1 年前。
  */
-function _getLogStoreFilePathsImpl(
-  excludeOldLogLoad: boolean,
-): Effect.Effect<VRChatLogStoreFilePath[], LogInfoServiceError> {
-  return Effect.tryPromise({
+const findReadStart = (): Effect.Effect<Date, LogInfoServiceError> =>
+  Effect.tryPromise({
     try: async () => {
-      const startTime = performance.now();
-      let startDate: Date;
-      const logStoreFilePaths: VRChatLogStoreFilePath[] = [];
-
-      if (excludeOldLogLoad) {
-        const findLatestStartTime = performance.now();
-        // DBに保存されている最新のログ日時を取得
-        const [
-          latestWorldJoinDateResult,
-          latestPlayerJoinDateResult,
-          latestPlayerLeaveDate,
-        ] = await Promise.all([
+      const [latestWorldJoin, latestPlayerJoin, latestPlayerLeave] =
+        await Promise.all([
           // DBHelperError は Error ではない値なので、reject されたときにメッセージとスタックが残るよう Error に変換する
           Effect.runPromise(
             worldJoinLogService
@@ -174,81 +160,20 @@ function _getLogStoreFilePathsImpl(
           Effect.runPromise(playerJoinLogService.findLatestPlayerJoinLog()),
           playerLeaveLogService.findLatestPlayerLeaveLog(),
         ]);
-        const findLatestEndTime = performance.now();
-        logger.debug(
-          `_getLogStoreFilePaths: Find latest logs took ${
-            findLatestEndTime - findLatestStartTime
-          } ms`,
-        );
-
-        const latestWorldJoinDate = latestWorldJoinDateResult;
-        const latestPlayerJoinDate = latestPlayerJoinDateResult?.joinDateTime;
-
-        // 最新の日時をフィルタリングしてソート
-        const dates = [
-          latestWorldJoinDate?.joinDateTime,
-          latestPlayerJoinDate,
-          latestPlayerLeaveDate?.leaveDateTime,
-        ]
-          .filter((d): d is Date => d instanceof Date) // Date型のみをフィルタリング
-          .toSorted(datefns.compareAsc);
-        logger.debug(
-          `_getLogStoreFilePaths: latest dates: ${dates.map((d) => d.toISOString()).join(', ')}`,
-        );
-
-        // 最新の日付を取得、なければ1年前
-        startDate = dates.at(-1) ?? datefns.subYears(new Date(), 1);
-      } else {
-        // すべてのログを読み込む場合は、非常に古い日付から
-        startDate = datefns.parseISO('2000-01-01');
-        const getLegacyPathStartTime = performance.now();
-        // 旧形式のログファイルも追加 (excludeOldLogLoadがfalseの場合のみ)
-        const legacyLogStoreFilePath =
-          await vrchatLogService.getLegacyLogStoreFilePath();
-        const getLegacyPathEndTime = performance.now();
-        logger.debug(
-          `_getLogStoreFilePaths: Get legacy log path took ${
-            getLegacyPathEndTime - getLegacyPathStartTime
-          } ms`,
-        );
-        if (legacyLogStoreFilePath) {
-          logStoreFilePaths.push(legacyLogStoreFilePath);
-        }
-      }
-
-      const getPathsInRangeStartTime = performance.now();
-      // 日付範囲内のすべてのログファイルパスを取得して追加
-      const pathsInRange = await vrchatLogService.getLogStoreFilePathsInRange(
-        startDate,
-        new Date(),
-      );
-      const getPathsInRangeEndTime = performance.now();
-      logger.debug(
-        `_getLogStoreFilePaths: Get paths in range took ${
-          getPathsInRangeEndTime - getPathsInRangeStartTime
-        } ms`,
-      );
-      logStoreFilePaths.push(...pathsInRange);
-
-      const endTime = performance.now();
-      logger.debug(`_getLogStoreFilePaths took ${endTime - startTime} ms`);
-
-      return logStoreFilePaths;
+      const dates = [
+        latestWorldJoin?.joinDateTime,
+        latestPlayerJoin?.joinDateTime,
+        latestPlayerLeave?.leaveDateTime,
+      ]
+        .filter((date): date is Date => date instanceof Date)
+        .toSorted(datefns.compareAsc);
+      return dates.at(-1) ?? datefns.subYears(new Date(), 1);
     },
     catch: (error) =>
-      error instanceof LogInfoError
-        ? new LogInfoUnknownError({ message: error.message })
-        : new LogInfoUnknownError({
-            message: error instanceof Error ? error.message : String(error),
-          }),
+      new LogInfoUnknownError({
+        message: error instanceof Error ? error.message : String(error),
+      }),
   });
-}
-
-function _getLogStoreFilePaths(
-  excludeOldLogLoad: boolean,
-): Effect.Effect<VRChatLogStoreFilePath[], LogInfoServiceError> {
-  return _getLogStoreFilePathsImpl(excludeOldLogLoad);
-}
 
 /**
  * VRChatのログファイルからログ情報をロードしてデータベースに保存する
@@ -262,9 +187,9 @@ function _getLogStoreFilePaths(
  *    - 写真フォルダが存在しない場合はスキップします（正常系）
  *    - 写真フォルダが存在する場合のみ、ログ情報を保存します
  *
- * 2. ログファイルの日付範囲を決定: ( _getLogStoreFilePaths に移動 )
- *    - excludeOldLogLoad = true: DBに保存されている最新のログ日時以降のログファイルのみ
- *    - excludeOldLogLoad = false: すべてのログファイル（2000年1月1日以降）
+ * 2. 保存したログを読む範囲を決定:
+ *    - excludeOldLogLoad = true: DBに保存されている最新のログ日時の月以降のみ
+ *    - excludeOldLogLoad = false: すべて
  *
  * 3. ログのフィルタリング:
  *    - excludeOldLogLoad = true の場合:
@@ -356,21 +281,10 @@ export function loadLogInfoIndexFromVRChatLog({
         `Parse pre-loaded log lines took ${parseEndTime - parseStartTime} ms`,
       );
     } else {
-      // 1. 処理対象となるログファイルパスを取得
-      const getLogPathsStartTime = performance.now();
-      const logStoreFilePaths = yield* _getLogStoreFilePaths(excludeOldLogLoad);
-      const getLogPathsEndTime = performance.now();
-      logger.debug(
-        `Get log store file paths took ${
-          getLogPathsEndTime - getLogPathsStartTime
-        } ms`,
-      );
+      const since = excludeOldLogLoad ? yield* findReadStart() : undefined;
       logger.info(
-        `loadLogInfoIndexFromVRChatLog excludeOldLogLoad: ${String(excludeOldLogLoad)} target: ${logStoreFilePaths.map((path) => path.value).join(', ')}`,
+        `start stored log read: since ${since?.toISOString() ?? 'the beginning'}`,
       );
-
-      // 3. ログファイルからログ情報を取得（部分的な成功を許容）
-      logger.info(`start log file read: ${logStoreFilePaths.length} files`);
       const reportFilesRead = (filesRead: number, totalFiles: number) => {
         progress?.stage(
           'log_load',
@@ -380,14 +294,13 @@ export function loadLogInfoIndexFromVRChatLog({
           { current: filesRead, total: totalFiles, unit: 'files' },
         );
       };
-      reportFilesRead(0, logStoreFilePaths.length);
       const getLogInfoStartTime = performance.now();
-      // この関数は never エラーなので常に成功
-      const logInfoListFromLogFile =
-        yield* vrchatLogService.getVRChaLogInfoByLogFilePathListWithPartialSuccess(
-          logStoreFilePaths,
-          { onFilesRead: reportFilesRead },
-        );
+      const logInfoListFromLogFile = yield* vrchatLogService.loadStoredLogInfos(
+        {
+          since,
+          onFilesRead: reportFilesRead,
+        },
+      );
       insertProgressBase = LOG_LOAD_READ_SHARE_PERCENT;
       const getLogInfoEndTime = performance.now();
       logger.info(

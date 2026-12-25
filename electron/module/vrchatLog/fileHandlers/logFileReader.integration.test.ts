@@ -9,7 +9,6 @@ import { VRChatLogFilePathSchema } from '../../vrchatLogFileDir/model';
 import { VRChatLogFileError } from '../error';
 import {
   getLogLinesByLogFilePathListStreaming,
-  getLogLinesByLogFilePathListWithPartialSuccess,
   getLogLinesFromLogFile,
 } from './logFileReader';
 
@@ -141,34 +140,6 @@ describe('複数のログファイルの読み込み', () => {
         maxMemoryUsageMB: 100,
       }),
     ).rejects.toThrow('Memory usage exceeded limit');
-  });
-
-  it('一部だけの成功を許す読み方では、読めた分と、読めなかったファイルを返す', async () => {
-    const unreadable = addUnreadable(2);
-    const onFilesRead = vi.fn();
-
-    const result = await getLogLinesByLogFilePathListWithPartialSuccess({
-      logFilePathList: [
-        addFile(1, ['keep 1', 'other']),
-        unreadable,
-        addFile(3, ['keep 2']),
-      ],
-      includesList: ['keep'],
-      concurrency: 2,
-      onFilesRead,
-    });
-
-    expect(result).toMatchObject({
-      data: ['keep 1', 'keep 2'],
-      errors: [{ path: unreadable.value, error: { code: 'UNKNOWN' } }],
-      totalProcessed: 3,
-      successCount: 2,
-      errorCount: 1,
-    });
-    expect(onFilesRead.mock.calls).toEqual([
-      [2, 3],
-      [3, 3],
-    ]);
   });
 });
 
