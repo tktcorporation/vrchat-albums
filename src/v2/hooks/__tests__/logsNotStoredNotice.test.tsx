@@ -39,7 +39,7 @@ vi.mock('@/trpc', () => ({
 
 import { Toaster } from '@/components/ui/toaster';
 
-import { ToasterWrapper } from '../../components/ToasterWrapper';
+import { ToasterWrapper } from '../../entryFlow/ToasterWrapper';
 import { ERROR_CATEGORIES, ERROR_CODES } from '../../types/errors';
 import { LOG_SYNC_MODE, useLogSync } from '../useLogSync';
 

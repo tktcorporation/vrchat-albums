@@ -225,7 +225,7 @@ export const getFileData = async (
 };
 ```
 
-## Frontend Error Display (`src/v2/components/ToasterWrapper.tsx`)
+## Frontend Error Display (`src/v2/entryFlow/ToasterWrapper.tsx`)
 
 - The `ToasterWrapper` component subscribes to toast events emitted from the main process (`eventEmitter.on('toast', ...)`).
 - Additionally, when a tRPC query/mutation fails, the `onError` callbacks (e.g., in `useMutation`, `useQuery`) receive the error object formatted by the `errorFormatter`. The `message` property of this error object is typically used with `toast()` from `useToast` to display notifications.
