@@ -3,12 +3,16 @@ import { Effect } from 'effect';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import * as client from '../../lib/db/client';
+import type { LogSyncLock } from '../logSync/lock';
 import {
   OptionalVRChatPlayerIdSchema,
   VRChatPlayerNameSchema,
 } from '../vrchatLog/model';
 import { insertVRChatPlayerJoinLogs } from '../VRChatPlayerJoinLogModel/playerJoinInfoLog.model';
 import { getFrequentPlayerNames } from './service';
+
+/** 1 件ずつ順に動くテストでは、書き込みが重ならない */
+const lockStub = {} as LogSyncLock;
 
 // Remove unused imports
 
@@ -79,7 +83,7 @@ describe('logInfo service', () => {
         },
       ];
 
-      insertVRChatPlayerJoinLogs(client.getDB(), playerJoinLogList);
+      insertVRChatPlayerJoinLogs(lockStub, client.getDB(), playerJoinLogList);
 
       const result = await Effect.runPromise(getFrequentPlayerNames(3));
 
@@ -216,7 +220,7 @@ describe('logInfo service', () => {
         },
       ];
 
-      insertVRChatPlayerJoinLogs(client.getDB(), playerJoinLogList);
+      insertVRChatPlayerJoinLogs(lockStub, client.getDB(), playerJoinLogList);
 
       // 上位2名のみ取得
       const result = await Effect.runPromise(getFrequentPlayerNames(2));
@@ -278,7 +282,7 @@ describe('logInfo service', () => {
         },
       ];
 
-      insertVRChatPlayerJoinLogs(client.getDB(), playerJoinLogList);
+      insertVRChatPlayerJoinLogs(lockStub, client.getDB(), playerJoinLogList);
 
       const result = await Effect.runPromise(getFrequentPlayerNames(3));
 
@@ -331,6 +335,7 @@ describe('logInfo service', () => {
       ];
 
       const createdEntries = insertVRChatPlayerJoinLogs(
+        lockStub,
         client.getDB(),
         playerJoinLogList,
       );

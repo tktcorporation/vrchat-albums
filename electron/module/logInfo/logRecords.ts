@@ -28,19 +28,22 @@ export type LogInfo =
 
 /** 出来事を種類ごとのテーブルに登録し、新しく登録した行を返す。登録済みの出来事は飛ばす */
 export const insertLogInfos = (
-  _lock: LogSyncLock,
+  lock: LogSyncLock,
   executor: DBExecutor,
   logInfos: readonly LogInfo[],
 ) => ({
   worldJoins: insertVRChatWorldJoinLogs(
+    lock,
     executor,
     logInfos.filter((log) => log.logType === 'worldJoin'),
   ),
   playerJoins: insertVRChatPlayerJoinLogs(
+    lock,
     executor,
     logInfos.filter((log) => log.logType === 'playerJoin'),
   ),
   playerLeaves: insertVRChatPlayerLeaveLogs(
+    lock,
     executor,
     logInfos
       .filter((log) => log.logType === 'playerLeave')

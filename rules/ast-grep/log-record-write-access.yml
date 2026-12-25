@@ -6,21 +6,17 @@ message: |
 note: |
   ログ同期・取り込み・元に戻す処理が同時に書き換えると、記録が欠けたり、取り消す記録を取り違えたりします。
   書き換えは electron/module/logInfo/logRecords.ts の関数で行います。排他を取った処理だけが持つ LogSyncLock を
-  受け取るので、排他の外からは呼べません。
+  受け取るので、排他の外から呼ぶと型検査で止まります。
   参照: electron/module/logSync/lock.ts
 rule:
-  any:
-    - pattern: insertVRChatWorldJoinLogs($$$)
-    - pattern: insertVRChatPlayerJoinLogs($$$)
-    - pattern: insertVRChatPlayerLeaveLogs($$$)
-    - kind: call_expression
-      all:
-        - has:
-            field: function
-            regex: \.(insert|update|delete)$
-        - has:
-            field: arguments
-            regex: ^\(\s*(\w+\.)?vrchat(WorldJoin|PlayerJoin|PlayerLeave)Logs\s*,?\s*\)$
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        regex: \.(insert|update|delete)$
+    - has:
+        field: arguments
+        regex: ^\(\s*(\w+\.)?vrchat(WorldJoin|PlayerJoin|PlayerLeave)Logs\s*,?\s*\)$
 files:
   - electron/**/*.ts
 ignores:

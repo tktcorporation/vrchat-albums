@@ -4,6 +4,7 @@ import { parseISO } from 'date-fns';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import * as client from '../../lib/db/client';
+import type { LogSyncLock } from '../logSync/lock';
 import {
   OptionalVRChatPlayerIdSchema,
   VRChatPlayerNameSchema,
@@ -16,13 +17,16 @@ import { insertVRChatWorldJoinLogs } from '../vrchatWorldJoinLog/VRChatWorldJoin
 import { createVRChatWorldJoinLogFromPhoto } from '../vrchatWorldJoinLogFromPhoto/service';
 import { logInfoRouter } from './logInfoCointroller';
 
+/** 1 件ずつ順に動くテストでは、書き込みが重ならない */
+const lockStub = {} as LogSyncLock;
+
 /** テスト用にワールド参加ログを 1 件作る */
 const createWorldJoin = (
   worldSuffix: string,
   worldName: string,
   joinDate: Date,
 ) =>
-  insertVRChatWorldJoinLogs(client.getDB(), [
+  insertVRChatWorldJoinLogs(lockStub, client.getDB(), [
     {
       logType: 'worldJoin' as const,
       worldId: VRChatWorldIdSchema.parse(
@@ -36,7 +40,7 @@ const createWorldJoin = (
 
 /** テスト用にプレイヤー参加ログを 1 件作る */
 const createPlayerJoin = (playerName: string, joinDate: Date) =>
-  insertVRChatPlayerJoinLogs(client.getDB(), [
+  insertVRChatPlayerJoinLogs(lockStub, client.getDB(), [
     {
       logType: 'playerJoin' as const,
       playerId: OptionalVRChatPlayerIdSchema.parse(null),
@@ -83,7 +87,7 @@ describe('SessionInfoBatch world change behavior', () => {
     const player3JoinTime = parseISO('2024-01-01T10:40:00Z');
 
     // World A に参加
-    insertVRChatWorldJoinLogs(client.getDB(), [
+    insertVRChatWorldJoinLogs(lockStub, client.getDB(), [
       {
         logType: 'worldJoin' as const,
         worldId: VRChatWorldIdSchema.parse(
@@ -96,7 +100,7 @@ describe('SessionInfoBatch world change behavior', () => {
     ]);
 
     // World A でプレイヤーが参加
-    insertVRChatPlayerJoinLogs(client.getDB(), [
+    insertVRChatPlayerJoinLogs(lockStub, client.getDB(), [
       {
         logType: 'playerJoin' as const,
         playerId: OptionalVRChatPlayerIdSchema.parse(
@@ -116,7 +120,7 @@ describe('SessionInfoBatch world change behavior', () => {
     ]);
 
     // World B に参加（World A から退出）
-    insertVRChatWorldJoinLogs(client.getDB(), [
+    insertVRChatWorldJoinLogs(lockStub, client.getDB(), [
       {
         logType: 'worldJoin' as const,
         worldId: VRChatWorldIdSchema.parse(
@@ -129,7 +133,7 @@ describe('SessionInfoBatch world change behavior', () => {
     ]);
 
     // World B でプレイヤーが参加
-    insertVRChatPlayerJoinLogs(client.getDB(), [
+    insertVRChatPlayerJoinLogs(lockStub, client.getDB(), [
       {
         logType: 'playerJoin' as const,
         playerId: OptionalVRChatPlayerIdSchema.parse(
@@ -186,7 +190,7 @@ describe('SessionInfoBatch world change behavior', () => {
     const playerZJoinTime = parseISO('2024-01-02T10:10:00Z');
 
     // 3つのワールドに順番に参加
-    insertVRChatWorldJoinLogs(client.getDB(), [
+    insertVRChatWorldJoinLogs(lockStub, client.getDB(), [
       {
         logType: 'worldJoin' as const,
         worldId: VRChatWorldIdSchema.parse(
@@ -198,7 +202,7 @@ describe('SessionInfoBatch world change behavior', () => {
       },
     ]);
 
-    insertVRChatPlayerJoinLogs(client.getDB(), [
+    insertVRChatPlayerJoinLogs(lockStub, client.getDB(), [
       {
         logType: 'playerJoin' as const,
         playerId: OptionalVRChatPlayerIdSchema.parse(
@@ -209,7 +213,7 @@ describe('SessionInfoBatch world change behavior', () => {
       },
     ]);
 
-    insertVRChatWorldJoinLogs(client.getDB(), [
+    insertVRChatWorldJoinLogs(lockStub, client.getDB(), [
       {
         logType: 'worldJoin' as const,
         worldId: VRChatWorldIdSchema.parse(
@@ -221,7 +225,7 @@ describe('SessionInfoBatch world change behavior', () => {
       },
     ]);
 
-    insertVRChatPlayerJoinLogs(client.getDB(), [
+    insertVRChatPlayerJoinLogs(lockStub, client.getDB(), [
       {
         logType: 'playerJoin' as const,
         playerId: OptionalVRChatPlayerIdSchema.parse(
@@ -232,7 +236,7 @@ describe('SessionInfoBatch world change behavior', () => {
       },
     ]);
 
-    insertVRChatWorldJoinLogs(client.getDB(), [
+    insertVRChatWorldJoinLogs(lockStub, client.getDB(), [
       {
         logType: 'worldJoin' as const,
         worldId: VRChatWorldIdSchema.parse(
@@ -244,7 +248,7 @@ describe('SessionInfoBatch world change behavior', () => {
       },
     ]);
 
-    insertVRChatPlayerJoinLogs(client.getDB(), [
+    insertVRChatPlayerJoinLogs(lockStub, client.getDB(), [
       {
         logType: 'playerJoin' as const,
         playerId: OptionalVRChatPlayerIdSchema.parse(

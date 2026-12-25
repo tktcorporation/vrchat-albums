@@ -22,6 +22,8 @@ const syncMutex = Effect.runSync(Semaphore.make(1));
  * logStore のファイルや、ログから作った DB の行を書き換える関数は、必ずこれを受け取る。書き換えが重なると、
  * 互いの行を壊したり、取り込みを元に戻すときに消す行を取り違えたりするため。受け取った値は、task が終わった後に使わない。
  *
+ * 例外は、調査用の SQL コンソール（`debug/debugController.ts`）だけ。打った SQL をそのまま流すので、排他を取らない。
+ *
  * permit は再入できないため、permit を持ったまま `syncLogs` を呼ぶと待ち続けてしまう。
  * その場合は `syncLogsHoldingLock` を使う。
  */

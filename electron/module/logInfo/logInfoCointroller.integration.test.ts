@@ -10,8 +10,12 @@ import {
 } from 'vitest';
 
 import * as client from '../../lib/db/client';
+import type { LogSyncLock } from '../logSync/lock';
 import { VRChatPlayerNameSchema } from '../vrchatLog/model';
 import { insertVRChatPlayerJoinLogs } from '../VRChatPlayerJoinLogModel/playerJoinInfoLog.model';
+
+/** 1 件ずつ順に動くテストでは、書き込みが重ならない */
+const lockStub = {} as LogSyncLock;
 
 describe('getFrequentPlayerNames tRPC endpoint integration tests', () => {
   beforeAll(async () => {
@@ -94,7 +98,7 @@ describe('getFrequentPlayerNames tRPC endpoint integration tests', () => {
       },
     ];
 
-    insertVRChatPlayerJoinLogs(client.getDB(), testData);
+    insertVRChatPlayerJoinLogs(lockStub, client.getDB(), testData);
 
     // logInfoRouter をインポートしてテスト
     const { logInfoRouter } = await import('./logInfoCointroller');
@@ -168,7 +172,7 @@ describe('getFrequentPlayerNames tRPC endpoint integration tests', () => {
       },
     ];
 
-    insertVRChatPlayerJoinLogs(client.getDB(), testData);
+    insertVRChatPlayerJoinLogs(lockStub, client.getDB(), testData);
 
     const { logInfoRouter } = await import('./logInfoCointroller');
     const router = logInfoRouter();
@@ -246,7 +250,7 @@ describe('getFrequentPlayerNames tRPC endpoint integration tests', () => {
       },
     ];
 
-    insertVRChatPlayerJoinLogs(client.getDB(), testData);
+    insertVRChatPlayerJoinLogs(lockStub, client.getDB(), testData);
 
     const { logInfoRouter } = await import('./logInfoCointroller');
     const router = logInfoRouter();
