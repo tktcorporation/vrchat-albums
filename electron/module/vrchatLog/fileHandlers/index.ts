@@ -4,7 +4,6 @@
 
 // ログファイル読み込み
 export {
-  getLogLinesByLogFilePathList,
   getLogLinesByLogFilePathListStreaming,
   getLogLinesByLogFilePathListWithPartialSuccess,
 } from './logFileReader';

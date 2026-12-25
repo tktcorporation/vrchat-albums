@@ -1,5 +1,5 @@
 import { insertInChunks } from '../../lib/db/chunkedInsert';
-import { type DBExecutor, getDB } from '../../lib/db/client';
+import type { DBExecutor } from '../../lib/db/client';
 import { vrchatPlayerLeaveLogs } from '../../lib/db/schema';
 
 /**
@@ -38,9 +38,3 @@ export const insertVRChatPlayerLeaveLogs = (
         .all(),
   );
 };
-
-/** 既定の DB に `insertVRChatPlayerLeaveLogs` を実行する */
-export const createVRChatPlayerLeaveLogs = async (
-  leaveLogList: Parameters<typeof insertVRChatPlayerLeaveLogs>[1],
-): Promise<VRChatPlayerLeaveLogModel[]> =>
-  insertVRChatPlayerLeaveLogs(getDB(), leaveLogList);

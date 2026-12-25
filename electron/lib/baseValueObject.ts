@@ -10,7 +10,7 @@
  * class UserId extends BaseValueObject<'UserId', string> {}
  * ```
  *
- * @see electron/lib/pathObject.ts - パス操作用ValueObjectの例
+ * @see electron/lib/pathObject.ts - 写真パス用ValueObjectの例
  */
 export abstract class BaseValueObject<T extends string, K> {
   readonly value: K;

@@ -14,7 +14,6 @@ import { logger } from '../../lib/logger';
 import type { InitProgressRun } from '../initProgress/emitter';
 import type { InitProgressDetails } from '../initProgress/schema';
 import type { VRChatLogFileError } from '../vrchatLog/error';
-import type { VRChatLogError } from '../vrchatLog/errors';
 import type { VRChatLogLine, VRChatLogStoreFilePath } from '../vrchatLog/model';
 import * as vrchatLogService from '../vrchatLog/service';
 import type { VRChatPhotoPathModel } from '../vrchatPhoto/model/vrchatPhotoPath.model';
@@ -322,7 +321,7 @@ export function loadLogInfoIndexFromVRChatLog({
   progress?: InitProgressRun;
 } = {}): Effect.Effect<
   LogProcessingResults,
-  VRChatLogFileError | VRChatLogError | LogInfoError | LogInfoServiceError
+  VRChatLogFileError | LogInfoError | LogInfoServiceError
 > {
   return Effect.gen(function* () {
     const totalStartTime = performance.now();
@@ -400,7 +399,7 @@ export function loadLogInfoIndexFromVRChatLog({
         const errorSummary = `Failed to process ${logInfoListFromLogFile.errorCount} log files out of ${logInfoListFromLogFile.totalProcessed}`;
         const errorDetails = logInfoListFromLogFile.errors.map((e) => ({
           path: e.path,
-          code: '_tag' in e.error ? e.error._tag : e.error.code,
+          code: e.error.code,
         }));
 
         logger.warnWithSentry({

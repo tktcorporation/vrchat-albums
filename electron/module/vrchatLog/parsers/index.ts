@@ -66,35 +66,12 @@ const extractFailure = <E>(exit: Exit.Exit<unknown, E>): E | null => {
 export const convertLogLinesToWorldAndPlayerJoinLogInfos = (
   logLines: VRChatLogLine[],
 ): ParseResult => {
-  // TODO: アプリイベントの処理は今後実装
-  // | VRChatAppStartLog
-  // | VRChatAppExitLog
-  const logInfos: (
-    | VRChatWorldJoinLog
-    | VRChatPlayerJoinLog
-    | VRChatPlayerLeaveLog
-  )[] =
-    // TODO: アプリイベントの処理は今後実装
-    // | VRChatAppStartLog
-    // | VRChatAppExitLog
-    [];
-
+  const logInfos: ParseResult['logInfos'] = [];
   const errors: ParseErrorInfo[] = [];
 
   for (const [index, l] of logLines.entries()) {
-    // TODO: アプリイベントの処理は今後実装
-    // // アプリ開始ログ (VRC Analytics Initialized)
-    // const appStartInfo = extractAppStartInfoFromLog(l);
-    // if (appStartInfo) {
-    //   logInfos.push(appStartInfo);
-    // }
-
-    // アプリ終了ログ (VRCApplication: HandleApplicationQuit)
-    // 生のログ行は logStore に保存されるが、イベントとしては解釈しない
-    // const appExitInfo = extractAppExitInfoFromLog(l);
-    // if (appExitInfo) {
-    //   logInfos.push(appExitInfo);
-    // }
+    // アプリの起動・終了の行（LOG_PATTERNS.APP_START / APP_EXIT）は、
+    // 生のログ行として logStore に保存するだけで、イベントとしては解釈しない
 
     // ワールド参加ログ
     if (isWorldIdLine(l)) {
@@ -303,17 +280,10 @@ export const convertLogLinesToWorldAndPlayerJoinLogInfos = (
   };
 };
 
-// TODO: アプリイベントのパーサーは今後実装
-// export {
-//   extractAppStartInfoFromLog,
-//   extractAppExitInfoFromLog,
-//   extractAppVersionInfoFromLog,
-// } from './appEventParser';
 export { filterLogLinesByDate } from './baseParser';
 export type {
   VRChatPlayerJoinLog,
   VRChatPlayerLeaveLog,
 } from './playerActionParser';
-export { extractPlayerJoinInfoFromLog } from './playerActionParser';
 // 型定義の再エクスポート
 export type { VRChatWorldJoinLog } from './worldJoinParser';

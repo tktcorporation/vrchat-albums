@@ -1,19 +1,34 @@
-import path from 'node:path';
-
-import { Effect } from 'effect';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import * as client from '../../../lib/db/client';
 import {
-  type getSettingStore,
-  initSettingStoreForTest,
-} from '../../settingStore';
-import {
-  getVRChaLogInfoFromLogPath,
-  type VRChatWorldJoinLog,
-} from '../../vrchatLog/service';
-import { getValidVRChatLogFileDir } from '../../vrchatLogFileDir/service';
+  VRChatWorldIdSchema,
+  VRChatWorldInstanceIdSchema,
+  VRChatWorldNameSchema,
+} from '../../vrchatLog/model';
+import type { VRChatWorldJoinLog } from '../../vrchatLog/service';
 import * as model from './s_model';
+
+const worldJoinLogList: VRChatWorldJoinLog[] = [
+  {
+    logType: 'worldJoin',
+    worldId: VRChatWorldIdSchema.parse(
+      'wrld_00000000-0000-0000-0000-000000000001',
+    ),
+    worldName: VRChatWorldNameSchema.parse('World 1'),
+    worldInstanceId: VRChatWorldInstanceIdSchema.parse('10001'),
+    joinDate: new Date('2024-01-01T10:00:00Z'),
+  },
+  {
+    logType: 'worldJoin',
+    worldId: VRChatWorldIdSchema.parse(
+      'wrld_00000000-0000-0000-0000-000000000002',
+    ),
+    worldName: VRChatWorldNameSchema.parse('World 2'),
+    worldInstanceId: VRChatWorldInstanceIdSchema.parse('10002'),
+    joinDate: new Date('2024-01-02T10:00:00Z'),
+  },
+];
 
 describe('module/logInfo/s_model', () => {
   beforeAll(async () => {
@@ -23,27 +38,11 @@ describe('module/logInfo/s_model', () => {
     client.__cleanupTestRDBClient();
   });
   it('has a model', async () => {
-    const storedVRChatLogFilesDirPath = {
-      value: path.join(process.cwd(), 'debug', 'logs'),
-    };
-    initSettingStoreForTest({
-      getLogFilesDir: () => storedVRChatLogFilesDirPath.value,
-    } as unknown as ReturnType<typeof getSettingStore>);
-    const logFilesDirPath = await Effect.runPromise(getValidVRChatLogFileDir());
-
-    const logInfoList = await Effect.runPromise(
-      getVRChaLogInfoFromLogPath(logFilesDirPath.path),
-    );
-
-    const worldJoinLogList = logInfoList.filter(
-      (logInfo): logInfo is VRChatWorldJoinLog =>
-        logInfo.logType === 'worldJoin',
-    );
-
-    await model.createVRChatWorldJoinLog(worldJoinLogList);
+    const created = await model.createVRChatWorldJoinLog(worldJoinLogList);
+    expect(created).toHaveLength(2);
   });
   it('findAllVRChatWorldJoinLogList', async () => {
     const result = await model.findAllVRChatWorldJoinLogList();
-    expect(result.length).toBeGreaterThan(0);
+    expect(result.map((log) => log.worldName)).toEqual(['World 2', 'World 1']);
   });
 });

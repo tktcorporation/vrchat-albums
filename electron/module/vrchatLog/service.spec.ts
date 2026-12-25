@@ -2,14 +2,14 @@ import { Effect, Exit } from 'effect';
 import { describe, expect, it } from 'vitest';
 
 import { VRChatLogLineSchema } from './model';
-import * as service from './service';
+import { extractPlayerJoinInfoFromLog } from './parsers/playerActionParser';
 
 describe('extractPlayerJoinInfoFromLog', () => {
   it('should extract player join info with player ID', () => {
     const logLine = VRChatLogLineSchema.parse(
       '2025.01.07 23:25:34 Log        -  [Behaviour] OnPlayerJoined プレイヤーA (usr_8862b082-dbc8-4b6d-8803-e834f833b498)',
     );
-    const value = Effect.runSync(service.extractPlayerJoinInfoFromLog(logLine));
+    const value = Effect.runSync(extractPlayerJoinInfoFromLog(logLine));
     expect(value.logType).toBe('playerJoin');
     expect(value.playerName).toBe('プレイヤーA');
     expect(value.playerId).toBe('usr_8862b082-dbc8-4b6d-8803-e834f833b498');
@@ -20,7 +20,7 @@ describe('extractPlayerJoinInfoFromLog', () => {
     const logLine = VRChatLogLineSchema.parse(
       '2025.01.07 23:25:34 Log        -  [Behaviour] OnPlayerJoined プレイヤーB',
     );
-    const value = Effect.runSync(service.extractPlayerJoinInfoFromLog(logLine));
+    const value = Effect.runSync(extractPlayerJoinInfoFromLog(logLine));
     expect(value.logType).toBe('playerJoin');
     expect(value.playerName).toBe('プレイヤーB');
     expect(value.playerId).toBe(null);
@@ -31,9 +31,7 @@ describe('extractPlayerJoinInfoFromLog', () => {
     const logLine = VRChatLogLineSchema.parse(
       '2025.01.07 23:25:34 Log        -  Invalid log format',
     );
-    const exit = Effect.runSyncExit(
-      service.extractPlayerJoinInfoFromLog(logLine),
-    );
+    const exit = Effect.runSyncExit(extractPlayerJoinInfoFromLog(logLine));
     expect(Exit.isFailure(exit)).toBe(true);
   });
 });
