@@ -356,7 +356,7 @@ describe('createElectronUpdater', () => {
     });
 
     it('インストールを渡した後に error が届いたら、待たずにアプリを終える', async () => {
-      const { autoUpdater, emit } = createFakeAutoUpdater();
+      const { fake, autoUpdater, emit } = createFakeAutoUpdater();
       const forceQuit = vi.fn();
       const updater = createElectronUpdater(
         autoUpdater,
@@ -373,6 +373,8 @@ describe('createElectronUpdater', () => {
       expect(logger.error).toHaveBeenCalledWith({
         message: expect.objectContaining({ cause }),
       });
+      // 終了のときの自動インストールで、同じ失敗を繰り返さない
+      expect(fake.autoInstallOnAppQuit).toBe(false);
     });
 
     it('インストールを頼む前の error（更新の確認の失敗など）ではアプリを終えない', () => {

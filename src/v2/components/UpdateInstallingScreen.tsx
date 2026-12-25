@@ -1,6 +1,9 @@
+import type { ReactNode } from 'react';
+
 import { ProgressBar } from '@/components/ui/progress';
 
 import appIcon from '../../../assets/icon.svg?inline';
+import { useIsInstallingUpdate } from '../hooks/useAppUpdate';
 import { useI18n } from '../i18n/store';
 
 /**
@@ -10,7 +13,7 @@ import { useI18n } from '../i18n/store';
  * 押したボタンごと画面が替わるので、見出しへフォーカスを移して読み上げさせる。
  * 出ている間に処理本体との接続が閉じるので、処理本体には問い合わせない。
  */
-export const UpdateInstallingScreen = () => {
+const UpdateInstallingScreen = () => {
   const { t } = useI18n();
   const label = t('settings.info.update.installing');
 
@@ -28,3 +31,11 @@ export const UpdateInstallingScreen = () => {
     </main>
   );
 };
+
+/**
+ * 更新のインストールを始めたら、`children` の画面を更新中の画面に替える。
+ *
+ * 始めた後は処理本体との接続が閉じていくので、操作できる画面を残さない。始められなければ元の画面に戻す。
+ */
+export const UpdateInstallingGate = ({ children }: { children: ReactNode }) =>
+  useIsInstallingUpdate() ? <UpdateInstallingScreen /> : children;

@@ -14,8 +14,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { trpcReact } from '@/trpc';
 
 import type { AppRouter } from '../../../electron/api';
-import { useAppUpdate, useIsInstallingUpdate } from '../hooks/useAppUpdate';
-import { UpdateInstallingScreen } from './UpdateInstallingScreen';
+import { useAppUpdate } from '../hooks/useAppUpdate';
+import { UpdateInstallingGate } from './UpdateInstallingScreen';
 
 const RestartButton = () => {
   const { restartToUpdate } = useAppUpdate();
@@ -26,11 +26,7 @@ const RestartButton = () => {
   );
 };
 
-/** アプリ全体と同じ切り替え。始める部品とは別の部品が、更新中かどうかを読む */
-const Shell = () =>
-  useIsInstallingUpdate() ? <UpdateInstallingScreen /> : <RestartButton />;
-
-const renderShell = (link: TRPCLink<AppRouter>) => {
+const renderGate = (link: TRPCLink<AppRouter>) => {
   const queryClient = new QueryClient();
   render(
     <trpcReact.Provider
@@ -38,7 +34,9 @@ const renderShell = (link: TRPCLink<AppRouter>) => {
       queryClient={queryClient}
     >
       <QueryClientProvider client={queryClient}>
-        <Shell />
+        <UpdateInstallingGate>
+          <RestartButton />
+        </UpdateInstallingGate>
       </QueryClientProvider>
     </trpcReact.Provider>,
   );
@@ -49,7 +47,7 @@ afterEach(cleanup);
 describe('更新のインストール中の画面', () => {
   it('インストールを始めたら画面全体が替わり、見出しへフォーカスが移る', async () => {
     // 正常に始まったときは、処理本体が終わるので応答が返らない
-    renderShell(() => () => observable(() => {}));
+    renderGate(() => () => observable(() => {}));
     fireEvent.click(screen.getByRole('button'));
 
     const heading = await screen.findByRole('heading');
@@ -61,7 +59,7 @@ describe('更新のインストール中の画面', () => {
 
   it('始められなかったら、元の画面に戻る', async () => {
     let fail: () => void = () => {};
-    renderShell(
+    renderGate(
       () =>
         ({ op }) =>
           observable((observer) => {

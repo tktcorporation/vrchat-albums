@@ -14,12 +14,11 @@ import PhotoGallery from './components/PhotoGallery';
 import PathSettings from './components/settings/PathSettings';
 import { StartupTimelineScreen } from './components/startup/StartupTimelineScreen';
 import { TermsModal } from './components/TermsModal';
-import { UpdateInstallingScreen } from './components/UpdateInstallingScreen';
+import { UpdateInstallingGate } from './components/UpdateInstallingScreen';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { type EntryState, isShownByEntryScreen } from './entryFlow/entryFlow';
 import { useEntryFlow } from './entryFlow/useEntryFlow';
 import { useToast } from './hooks/use-toast';
-import { useIsInstallingUpdate } from './hooks/useAppUpdate';
 import { useInitProgress } from './hooks/useInitProgress';
 import { useLoadingState } from './hooks/useLoadingState';
 import { useI18n } from './i18n/store';
@@ -52,15 +51,12 @@ function App() {
 /** 起動の流れの段階を、画面と通知の両方へ渡す。 */
 const AppEntry = () => {
   const flow = useEntryFlow();
-  const isInstallingUpdate = useIsInstallingUpdate();
-  // 始めた後は処理本体との接続が閉じていくので、操作できる画面を残さない
-  if (isInstallingUpdate) {
-    return <UpdateInstallingScreen />;
-  }
   return (
     <>
       <ToasterWrapper phase={flow.state.phase} />
-      <EntryScreen {...flow} />
+      <UpdateInstallingGate>
+        <EntryScreen {...flow} />
+      </UpdateInstallingGate>
     </>
   );
 };

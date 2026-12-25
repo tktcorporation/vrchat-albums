@@ -38,7 +38,7 @@ export const FORCE_QUIT_AFTER_INSTALL_MS = 10_000;
 
 /** 更新のインストールのときに、殻がアプリの終了をどう扱うか */
 export interface UpdaterQuitControl {
-  /** 処理本体を終わらせ、その後の終了の手順で待ち直さないようにする */
+  /** 処理本体を終わらせ、その後の終了の手順で処理本体を待ち直さないようにする */
   readonly prepareQuit: () => Promise<void>;
   /** アプリを終える。既に終わり始めていれば何もしない */
   readonly forceQuit: () => void;
@@ -145,6 +145,8 @@ export const createElectronUpdater = (
         cause: error,
       }),
     });
+    // 有効のままだと、electron-updater は終了のときにもう一度インストールを試し、同じ失敗を繰り返す
+    autoUpdater.autoInstallOnAppQuit = false;
     quitControl.forceQuit();
   });
 
