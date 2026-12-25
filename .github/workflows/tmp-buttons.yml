@@ -24,7 +24,7 @@ jobs:
         run: |
           if (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) { Set-DisplayResolution -Width 1920 -Height 1080 -Force }
           Add-Type -Path playwright/win-mouse.cs
-          [WinMouse]::SetScale(1)
+          if ('${{ matrix.os }}' -ne 'windows-11-arm') { [WinMouse]::SetScale(1) } else { Set-NetFirewallProfile -All -NotifyOnListen False }
           Set-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced SnapAssist 0
       - run: pnpm exec playwright test window-buttons --reporter=list --retries=0
       - if: failure()

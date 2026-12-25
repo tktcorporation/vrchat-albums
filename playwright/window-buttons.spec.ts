@@ -24,7 +24,7 @@ import {
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HIT = { content: 1, drag: 2 };
 const ARROW = { left: 0x25, right: 0x27 };
-const NORMAL = { x: 90, y: 60, width: 1000, height: 640 };
+const NORMAL = { x: 12, y: 40, width: 1000, height: 640 };
 
 type Kind = 'list' | 'viewer';
 type Action = 'normal' | 'maximize' | 'focus' | 'restore' | 'cover' | 'uncover';
@@ -123,7 +123,7 @@ const act = (kind: Kind, action?: Action) =>
         window.restore();
       }
       if (what === 'cover') {
-        new BrowserWindow({ title: 'cover', x: 0, y: 760, height: 90 }).focus();
+        new BrowserWindow({ title: 'cover', x: 0, y: 690, height: 90 }).focus();
       } else if (what === 'uncover') {
         cover?.destroy();
       }
