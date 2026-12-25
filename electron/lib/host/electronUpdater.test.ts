@@ -390,6 +390,7 @@ describe('createElectronUpdater', () => {
         { ...noPrepare, forceQuit },
         noop,
         true,
+        true,
       );
 
       await updater.quitAndInstall();
