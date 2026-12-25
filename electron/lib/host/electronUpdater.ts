@@ -29,16 +29,16 @@ export type AutoUpdaterSource = Pick<
  * インストールを electron-updater に渡してから、アプリが終わるのを待つ上限。
  *
  * electron-updater はインストーラを起動できたときだけ、すぐ（次のイベントループの周回で）アプリを終える。
- * 起動できなかったときは何もしないので、処理本体を止めてウィンドウを隠したアプリが残る。
- * 正常なら終了は 1 秒もかからず始まる（処理本体はこの時点で止まっていて、終了の手順は待たない）ので、
- * 遅いディスクでのインストーラの起動を見込んでも十分に長く、利用者が「消えたのに動いている」状態に
- * 気づく前に収まる長さにする。
+ * 起動できなかったときは何もしないので、処理本体の止まったアプリが、更新中の画面を出したまま残る。
+ * 正常なら 2 秒ほどで終わる（処理本体はこの時点で止まっていて、Windows でインストーラの窓を待つ
+ * `INSTALLER_WINDOW_LEAD_MS` だけが加わる）ので、遅いディスクでのインストーラの起動を見込んでも
+ * 十分に長い。
  */
 export const FORCE_QUIT_AFTER_INSTALL_MS = 10_000;
 
 /** 更新のインストールのときに、殻がアプリの終了をどう扱うか */
 export interface UpdaterQuitControl {
-  /** 処理本体を終わらせ、その後の終了の手順で待ち直さないようにする */
+  /** 処理本体を終わらせ、その後の終了の手順で処理本体を待ち直さないようにする */
   readonly prepareQuit: () => Promise<void>;
   /** アプリを終える。既に終わり始めていれば何もしない */
   readonly forceQuit: () => void;
@@ -59,11 +59,12 @@ export interface UpdaterQuitControl {
  * 利用者がアプリを終えたときの自動インストール（`autoInstallOnAppQuit`）は `quit` のときに走り、
  * そのときには通常の終了の手順で処理本体は終わっている。
  *
- * @param autoUpdater electron-updater の `autoUpdater`。テストは偽物を渡す
  * インストーラを起動できなかったとき（`error` が届く、または `FORCE_QUIT_AFTER_INSTALL_MS` の間に
- * アプリが終わらない）は `forceQuit` でアプリを終える。処理本体は止まり、ウィンドウは隠れているので、
- * 残しても利用者は何もできない。次の起動で更新は改めて見つかる。
+ * アプリが終わらない）は `forceQuit` でアプリを終える。処理本体は止まっているので、残しても利用者は
+ * 何もできない。次の起動で更新は改めて見つかる。このとき処理本体にはもう失敗を返せないので、
+ * ここでエラーとして記録する。
  *
+ * @param autoUpdater electron-updater の `autoUpdater`。テストは偽物を渡す
  * @param quitControl インストールの前後のアプリの終了の扱い
  * @param onStatusChange 更新の状態が変わるたびに、新しい状態を受け取る
  * @param canAutoInstall 自動ダウンロードと終了時の自動インストールを有効にするか
@@ -135,10 +136,18 @@ export const createElectronUpdater = (
   // 確認・ダウンロード・インストールの失敗が、区別なくここに届く。
   // ダウンロードの失敗を画面に出す判断は、確認の結果に付く Promise で行う
   autoUpdater.on('error', (error) => {
-    logger.warn(`アップデート処理中にエラーが発生しました: ${error.message}`);
-    if (installRequested) {
-      quitControl.forceQuit();
+    if (!installRequested) {
+      logger.warn(`アップデート処理中にエラーが発生しました: ${error.message}`);
+      return;
     }
+    logger.error({
+      message: new Error('Failed to start the update installer', {
+        cause: error,
+      }),
+    });
+    // 有効のままだと、electron-updater は終了のときにもう一度インストールを試し、同じ失敗を繰り返す
+    autoUpdater.autoInstallOnAppQuit = false;
+    quitControl.forceQuit();
   });
 
   return {
@@ -158,9 +167,9 @@ export const createElectronUpdater = (
       await quitControl.prepareQuit();
       installRequested = true;
       schedule(() => {
-        logger.warn(
-          'アップデートのインストールを始めた後もアプリが終わらないため、終了します',
-        );
+        logger.error({
+          message: new Error('App did not quit after starting the update'),
+        });
         quitControl.forceQuit();
       }, FORCE_QUIT_AFTER_INSTALL_MS);
       autoUpdater.quitAndInstall();

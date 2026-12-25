@@ -63,7 +63,7 @@ const backend = createBackendSupervisor({
   updater: createElectronUpdater(
     autoUpdater,
     {
-      prepareQuit: () => lifecycle.shutdown(),
+      prepareQuit: () => lifecycle.shutdown('installUpdate'),
       forceQuit: () => lifecycle.forceQuit(),
     },
     (status) => backend.send({ kind: 'updateStatus', status }),
@@ -89,6 +89,7 @@ const lifecycle = createAppLifecycle({
   app,
   backend,
   getWindows: () => BrowserWindow.getAllWindows(),
+  getMainWindow: electronUtil.getWindow,
   saveWindowBounds: electronUtil.saveOpenWindowBounds,
   isBackgroundEnabled: () => readSettings().backgroundFileCreateFlag,
   platform: process.platform,

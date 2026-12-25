@@ -9,13 +9,17 @@ vi.mock('./logger', () => ({
 import {
   type AppLifecycleDeps,
   createAppLifecycle,
+  INSTALLER_WINDOW_LEAD_MS,
   type LifecycleApp,
 } from './appLifecycle';
 import {
   type BackendChildProcess,
   createBackendSupervisor,
 } from './backendProcess/supervisor';
-import { createElectronUpdater } from './host/electronUpdater';
+import {
+  createElectronUpdater,
+  FORCE_QUIT_AFTER_INSTALL_MS,
+} from './host/electronUpdater';
 import { createTestHost } from './host/testHost';
 
 /** `app` の偽物。購読を記録し、テストからイベントを起こせる */
@@ -53,6 +57,7 @@ const createFakeWindow = () => ({
 const setup = (overrides: Partial<AppLifecycleDeps> = {}) => {
   const fakeApp = createFakeApp();
   const window = createFakeWindow();
+  const viewer = createFakeWindow();
   const backend = {
     send: vi.fn(),
     stop: vi.fn(() => Promise.resolve()),
@@ -62,7 +67,8 @@ const setup = (overrides: Partial<AppLifecycleDeps> = {}) => {
   const lifecycle = createAppLifecycle({
     app: fakeApp.app,
     backend,
-    getWindows: () => [window],
+    getWindows: () => [window, viewer],
+    getMainWindow: () => window,
     saveWindowBounds,
     isBackgroundEnabled: () => backgroundEnabled,
     platform: 'win32',
@@ -71,6 +77,7 @@ const setup = (overrides: Partial<AppLifecycleDeps> = {}) => {
   return {
     ...fakeApp,
     window,
+    viewer,
     backend,
     saveWindowBounds,
     lifecycle,
@@ -172,8 +179,8 @@ describe('createAppLifecycle', () => {
     expect(window.hide).not.toHaveBeenCalled();
   });
 
-  it('更新のインストールは処理本体を止めてから electron-updater に渡し、その後の before-quit は待たない', async () => {
-    const { beforeQuit, backend, lifecycle } = setup();
+  it('更新のインストールは処理本体を止めてから electron-updater に渡し、AppImage ではその後の before-quit を待たせない', async () => {
+    const { beforeQuit, backend, lifecycle } = setup({ platform: 'linux' });
     const order: string[] = [];
     backend.stop.mockImplementation(async () => {
       order.push('stop');
@@ -192,7 +199,7 @@ describe('createAppLifecycle', () => {
     const updater = createElectronUpdater(
       autoUpdater as unknown as Parameters<typeof createElectronUpdater>[0],
       {
-        prepareQuit: () => lifecycle.shutdown(),
+        prepareQuit: () => lifecycle.shutdown('installUpdate'),
         forceQuit: () => lifecycle.forceQuit(),
         schedule: () => {},
       },
@@ -204,6 +211,36 @@ describe('createAppLifecycle', () => {
 
     expect(order).toEqual(['stop', 'quitAndInstall', 'quit']);
     expect(backend.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('更新のインストールでは一覧のウィンドウだけを残す', async () => {
+    const { window, viewer, lifecycle } = setup();
+
+    await lifecycle.shutdown('installUpdate');
+
+    expect(window.hide).not.toHaveBeenCalled();
+    expect(viewer.hide).toHaveBeenCalledTimes(1);
+  });
+
+  it('Windows では、インストーラの窓が出るまで終了を待ち、待つ間の別の終了でも早まらない', async () => {
+    const scheduled: { run: () => void; delayMs: number }[] = [];
+    const { beforeQuit, quit, lifecycle } = setup({
+      schedule: (run, delayMs) => scheduled.push({ run, delayMs }),
+    });
+    await lifecycle.shutdown('installUpdate');
+
+    // electron-updater がインストーラを起動した後の終了
+    expect(beforeQuit()).toBe(true);
+    // 待つ間に、トレイの「終了」などで重ねて届いた終了
+    expect(beforeQuit()).toBe(true);
+    expect(quit).not.toHaveBeenCalled();
+    expect(scheduled).toEqual([
+      { run: expect.any(Function), delayMs: INSTALLER_WINDOW_LEAD_MS },
+    ]);
+
+    scheduled[0]?.run();
+    expect(quit).toHaveBeenCalledTimes(1);
+    expect(beforeQuit()).toBe(false);
   });
 
   it('終了の手順が始まったら、ウィンドウを出す操作を実行しない', async () => {
@@ -219,7 +256,7 @@ describe('createAppLifecycle', () => {
     lifecycle.whenRunning(show);
 
     // 処理本体が終わった後も出さない
-    await lifecycle.shutdown();
+    await lifecycle.shutdown('quit');
     lifecycle.whenRunning(show);
     expect(show).toHaveBeenCalledTimes(1);
   });
@@ -236,63 +273,72 @@ describe('createAppLifecycle', () => {
   });
 });
 
-describe('更新のインストールの後の強制終了', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+describe.each(['win32', 'linux'] as const)(
+  '更新のインストールの後の終了（%s）',
+  (platform) => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
 
-  /** 終了の手順と electron-updater の偽物をつなぐ。`installs` が false ならインストーラを起動できない */
-  const setupInstall = (installs: boolean) => {
-    const env = setup();
-    const autoUpdater = {
-      autoDownload: false,
-      autoInstallOnAppQuit: false,
-      on: vi.fn(),
-      checkForUpdates: vi.fn(),
-      quitAndInstall: vi.fn(() => {
-        if (!installs) {
-          return;
-        }
-        // electron-updater はインストーラを起動できたらアプリを終える。終了は確定まで進む
+    /** 終了の手順と electron-updater の偽物をつなぐ。`installs` が false ならインストーラを起動できない */
+    const setupInstall = (installs: boolean) => {
+      const env = setup({ platform });
+      const startedAt = Date.now();
+      /** アプリが終わった時刻。インストールを頼んでからのミリ秒 */
+      const quitAt: number[] = [];
+      env.quit.mockImplementation(() => {
         if (!env.beforeQuit()) {
           env.emit('will-quit');
+          quitAt.push(Date.now() - startedAt);
         }
-      }),
+      });
+      const autoUpdater = {
+        autoDownload: false,
+        autoInstallOnAppQuit: false,
+        on: vi.fn(),
+        checkForUpdates: vi.fn(),
+        quitAndInstall: vi.fn(() => {
+          if (installs) {
+            env.quit();
+          }
+        }),
+      };
+      const updater = createElectronUpdater(
+        autoUpdater as unknown as Parameters<typeof createElectronUpdater>[0],
+        {
+          prepareQuit: () => env.lifecycle.shutdown('installUpdate'),
+          forceQuit: () => env.lifecycle.forceQuit(),
+        },
+        () => {},
+        true,
+      );
+      return { updater, quitAt };
     };
-    const updater = createElectronUpdater(
-      autoUpdater as unknown as Parameters<typeof createElectronUpdater>[0],
-      {
-        prepareQuit: () => env.lifecycle.shutdown(),
-        forceQuit: () => env.lifecycle.forceQuit(),
-      },
-      () => {},
-      true,
-    );
-    return { ...env, updater };
-  };
 
-  it('インストーラが起動してアプリが終わり始めたら、強制終了しない', async () => {
-    const { updater, quit } = setupInstall(true);
+    it('インストーラが起動したら 1 度だけ終わる', async () => {
+      const { updater, quitAt } = setupInstall(true);
 
-    await updater.quitAndInstall();
-    await vi.runAllTimersAsync();
+      await updater.quitAndInstall();
+      await vi.runAllTimersAsync();
 
-    expect(quit).not.toHaveBeenCalled();
-  });
+      expect(quitAt).toEqual([
+        platform === 'win32' ? INSTALLER_WINDOW_LEAD_MS : 0,
+      ]);
+    });
 
-  it('インストーラが起動せずアプリが残ったら、待ちの上限で終える', async () => {
-    const { updater, quit } = setupInstall(false);
+    it('インストーラが起動せずアプリが残ったら、待ちの上限で終える', async () => {
+      const { updater, quitAt } = setupInstall(false);
 
-    await updater.quitAndInstall();
-    expect(quit).not.toHaveBeenCalled();
-    await vi.runAllTimersAsync();
+      await updater.quitAndInstall();
+      await vi.runAllTimersAsync();
 
-    expect(quit).toHaveBeenCalledTimes(1);
-  });
-});
+      expect(quitAt).toEqual([FORCE_QUIT_AFTER_INSTALL_MS]);
+    });
+  },
+);
 
 /** utilityProcess の偽物。init の中身を読むためだけに使う */
 class FakeChild extends EventEmitter {
@@ -339,6 +385,7 @@ describe('createAppLifecycle と処理本体の起動し直し', () => {
       app: fakeApp.app,
       backend,
       getWindows: () => [],
+      getMainWindow: () => null,
       saveWindowBounds: vi.fn(),
       isBackgroundEnabled: () => true,
       platform: 'linux',

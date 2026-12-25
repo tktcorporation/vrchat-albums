@@ -4,7 +4,19 @@
  */
 const config = {
   asar: true,
-  files: ['main', 'src/out'],
+  // 更新のたびに、インストーラは全ファイルを消して書き直す。大きさがそのまま、更新でアプリが閉じている時間になるので、
+  // 動作に要らないものを入れない
+  files: [
+    'main',
+    'src/out',
+    // ソースマップはエラー監視へ別に送る（package.json の sentry:sourcemaps）
+    '!**/*.map',
+    '!**/node_modules/**/*.{ts,mts,cts}',
+    // workspace のパッケージはディレクトリごと入る。動作に要るのは読み込み口の index.js と .node だけ
+    '!**/node_modules/@vrchat-albums/exif-native/{target,src,tests,Cargo.toml,Cargo.lock,build.rs}{,/**}',
+  ],
+  // Chromium 自身の文言（右クリックメニューなど）の言語。アプリが持つ 2 言語だけを入れる
+  electronLanguages: ['ja', 'en-US'],
   directories: {
     buildResources: 'assets',
   },
