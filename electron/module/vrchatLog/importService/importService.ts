@@ -208,12 +208,8 @@ export class ImportService {
       Effect.gen(function* () {
         // 取り込む記録の方が新しいと、次の差分同期は、まだ読んでいない VRChat のログを読み飛ばす。
         // VRChat のログが無い PC への取り込みでは、読むものが無いので続ける
-        const rawLogsRead = yield* syncLogsHoldingLock(
-          lock,
-          LOG_SYNC_MODE.INCREMENTAL,
-        ).pipe(
-          Effect.as(true),
-          Effect.catchIf(isRawLogMissing, () => Effect.succeed(false)),
+        yield* syncLogsHoldingLock(lock, LOG_SYNC_MODE.INCREMENTAL).pipe(
+          Effect.catchIf(isRawLogMissing, () => Effect.void),
           Effect.mapError(
             (error) => new ImportSyncFailed({ message: error.message }),
           ),
@@ -250,7 +246,6 @@ export class ImportService {
                   .map(toLogRecordKey)
                   .filter((key) => !remainingRecords.has(JSON.stringify(key))),
               ),
-              rawLogsRead,
             },
           })
           .pipe(

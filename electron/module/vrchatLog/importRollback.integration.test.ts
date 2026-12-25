@@ -427,6 +427,20 @@ describe('ログの取り込みと、元に戻す処理', () => {
     expect(recordedNames().worlds).toEqual(['World 1', 'World 2', 'World 3']);
   });
 
+  it('先の取り込みより古い日時のために同期が読まなかった VRChat のログの行も、元に戻しても残る', async () => {
+    await importMonths({
+      '2025-05': logLine.worldJoin('2025.05.10 10:00:00', 9),
+    });
+    const rawLines = logLine.worldJoin('2025.05.03 10:00:00', 2);
+    env.writeRawLog(rawLines);
+    await importMonths({ ...OLD_MONTHS, '2025-05': rawLines });
+
+    await rollbackLatest();
+
+    expect(env.readLogStoreLines()).toEqual(expect.arrayContaining(rawLines));
+    expect(recordedNames().worlds).toEqual(['World 1', 'World 2', 'World 9']);
+  });
+
   it('保存済みで DB に無かった記録は、取り込みで登録され、元に戻しても残る', async () => {
     writeMonths(env.logStoreDir, { '2019-05': OLD_MONTHS['2019-05'] });
     await importMonths(OLD_MONTHS);

@@ -79,14 +79,14 @@ export class RollbackService {
         yield* deleteLogRecords(journal.addedRecords).pipe(
           Effect.catch((error) => Effect.die(toError(error))),
         );
-        if (!journal.rawLogsRead) {
-          yield* reloadRawLogsHoldingLock(lock).pipe(
-            Effect.catchIf(isRawLogMissing, () => Effect.void),
-            Effect.mapError(
-              (error) => new RollbackReloadFailed({ message: error.message }),
-            ),
-          );
-        }
+        // 取り込む前の差分同期は、DB の最新の日時より前の行を読まない。ログのフォルダが無いと何も読めない。
+        // どちらのときも、取り除いた行が VRChat のログにもあるので、残っているログをすべて読んで足し直す
+        yield* reloadRawLogsHoldingLock(lock).pipe(
+          Effect.catchIf(isRawLogMissing, () => Effect.void),
+          Effect.mapError(
+            (error) => new RollbackReloadFailed({ message: error.message }),
+          ),
+        );
         const rolledBack: ImportBackupMetadata = {
           ...backup,
           status: 'rolled_back',
