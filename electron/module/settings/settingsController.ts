@@ -349,7 +349,11 @@ const runInitializationHoldingLock = async (
         });
         // 起動は続けるので、ここで伝えないと、新しいログが入っていないことに気づけない。保存できないまま
         // VRChat が元のログを消すと、その間の記録は戻せない
-        emitErrorToast(eventEmitter, syncErrorToUserFacing(logSyncError));
+        // 知らせは 1 件しか出せない。DB を作り直した起動では、今しか出ない複製の場所を優先する。同期の失敗は、直るまで
+        // 起動のたびに出る
+        if (rebuiltDatabase === null) {
+          emitErrorToast(eventEmitter, syncErrorToUserFacing(logSyncError));
+        }
       } else {
         // Defect: re-throw して Sentry で捕捉
         const dieOpt = Result.getSuccess(Cause.findDefect(logSyncExit.cause));
