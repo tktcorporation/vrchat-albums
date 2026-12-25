@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import * as datefns from 'date-fns';
 import { drizzle } from 'drizzle-orm/node-sqlite';
+import { migrateSync } from 'drizzle-orm/sqlite-core';
 import { Cause, Effect, Exit } from 'effect';
 import path from 'pathe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -87,6 +88,19 @@ const appliedMigrationNames = (sqlite: DatabaseSync) =>
     .all()
     .map((row) => row.name);
 
+const ALL_MIGRATION_NAMES = loadEmbeddedMigrations().map(({ name }) => name);
+
+/** Sequelize が作った DB に、基準より後のマイグレーションの SQL だけを当てたもの。引き継いだ後の定義の期待値 */
+const openMigratedFixture = () => {
+  const sqlite = new DatabaseSync(':memory:');
+  openDatabases.push(sqlite);
+  sqlite.exec(SEQUELIZE_FIXTURE);
+  for (const migration of loadEmbeddedMigrations().slice(1)) {
+    sqlite.exec(migration.sql.join(';'));
+  }
+  return sqlite;
+};
+
 const backups = () => {
   const dir = path.join(workDir, 'backups');
   return readdirSync(dir, { withFileTypes: true })
@@ -112,31 +126,26 @@ describe('applyMigrations', () => {
     const fresh = openFileDatabase();
     await migrate(fresh);
 
-    const legacy = new DatabaseSync(':memory:');
-    openDatabases.push(legacy);
-    legacy.exec(SEQUELIZE_FIXTURE);
-
     expect(normalize(readTableDefinitions(fresh.sqlite))).toEqual(
-      normalize(readTableDefinitions(legacy)).filter(
+      normalize(readTableDefinitions(openMigratedFixture())).filter(
         // Sequelize の記録用テーブルはアプリのテーブルではないので作らない
         (table) => table.name !== 'Migrations',
       ),
     );
-    expect(appliedMigrationNames(fresh.sqlite)).toHaveLength(1);
+    expect(appliedMigrationNames(fresh.sqlite)).toEqual(ALL_MIGRATION_NAMES);
   });
 
-  it('Sequelize が作った DB を複製してから、定義を変えずに引き継ぐ', async () => {
+  it('Sequelize が作った DB を複製してから、基準より後の変更だけを加えて引き継ぐ', async () => {
     const target = openFileDatabase(SEQUELIZE_FIXTURE);
-    const before = sqliteMaster(target.sqlite);
 
     await migrate(target);
 
-    // 定義は __drizzle_migrations が増えただけで、Sequelize の Migrations も残る
+    // 基準より後のマイグレーションの変更と __drizzle_migrations が増えただけで、Sequelize の Migrations も残る
     const after = sqliteMaster(target.sqlite).filter(
       (row) => row.name !== '__drizzle_migrations',
     );
-    expect(after).toEqual(before);
-    expect(appliedMigrationNames(target.sqlite)).toHaveLength(1);
+    expect(after).toEqual(sqliteMaster(openMigratedFixture()));
+    expect(appliedMigrationNames(target.sqlite)).toEqual(ALL_MIGRATION_NAMES);
 
     // 行はそのまま読め、日時は Date に戻る
     const photos = target.db.select().from(vrchatPhotoPaths).all();
@@ -196,7 +205,7 @@ describe('applyMigrations', () => {
     expect(
       target.sqlite.prepare('SELECT width FROM VRChatPhotoPathModels').get(),
     ).toEqual({ width: 1280 });
-    expect(appliedMigrationNames(target.sqlite)).toHaveLength(1);
+    expect(appliedMigrationNames(target.sqlite)).toEqual(ALL_MIGRATION_NAMES);
   });
 
   it('名前が違っても同じ列のインデックスがあれば足さない', async () => {
@@ -317,6 +326,43 @@ describe('applyMigrations', () => {
     expect(sqliteMaster(target.sqlite)).toEqual(before);
   });
 
+  it.each([
+    { from: 'Sequelize が作った DB', baselineApplied: false },
+    { from: '基準のマイグレーションまで当てた DB', baselineApplied: true },
+  ])(
+    '$from で重複した退出の記録を、プレイヤーIDのある 1 行にしてから、一意にする',
+    async ({ baselineApplied }) => {
+      const target = openFileDatabase(
+        baselineApplied ? undefined : SEQUELIZE_FIXTURE,
+      );
+      if (baselineApplied) {
+        migrateSync(loadEmbeddedMigrations().slice(0, 1), target.db._.session);
+      }
+      target.sqlite.exec(`
+        DELETE FROM VRChatPlayerLeaveLogModels;
+        INSERT INTO VRChatPlayerLeaveLogModels
+          (id, leaveDateTime, playerName, playerId, createdAt, updatedAt)
+        SELECT
+          json_extract(value, '$[0]'), '2025-01-01 00:00:00.000 +00:00',
+          json_extract(value, '$[1]'), json_extract(value, '$[2]'),
+          '2025-01-01 00:00:00.000 +00:00', '2025-01-01 00:00:00.000 +00:00'
+        FROM json_each('[
+          ["1", "Bob", null], ["2", "Bob", "usr_bob"], ["3", "Bob", "usr_bob"], ["4", "Alice", null]
+        ]');
+      `);
+
+      await migrate(target);
+
+      expect(
+        target.sqlite
+          .prepare('SELECT id FROM VRChatPlayerLeaveLogModels ORDER BY id')
+          .all()
+          .map((row) => row.id),
+      ).toEqual(['2', '4']);
+      expect(appliedMigrationNames(target.sqlite)).toEqual(ALL_MIGRATION_NAMES);
+    },
+  );
+
   it('2 回目以降は何もしない', async () => {
     const target = openFileDatabase(SEQUELIZE_FIXTURE);
     await migrate(target);
@@ -405,7 +451,7 @@ describe('applyMigrations', () => {
 
     await migrate(target);
 
-    expect(appliedMigrationNames(target.sqlite)).toHaveLength(1);
+    expect(appliedMigrationNames(target.sqlite)).toEqual(ALL_MIGRATION_NAMES);
   });
 
   it('NOT NULL のはずの列に NULL の行があれば、引き継げない食い違いとして止める', async () => {
@@ -441,7 +487,7 @@ describe('applyMigrations', () => {
 
     await migrate(target);
 
-    expect(appliedMigrationNames(target.sqlite)).toHaveLength(1);
+    expect(appliedMigrationNames(target.sqlite)).toEqual(ALL_MIGRATION_NAMES);
   });
 
   it('衝突先を指定して更新するテーブルに知らない一意インデックスがあれば止める', async () => {

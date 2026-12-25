@@ -1,10 +1,23 @@
 import * as datefns from 'date-fns';
-import { Cause, Effect, Exit, Option } from 'effect';
+import { Effect } from 'effect';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import * as client from '../../lib/db/client';
 import { VRChatPlayerNameSchema } from '../vrchatLog/model';
 import * as service from './playerJoinLog.service';
+
+const findLogsBetween = async (start: string, end: string) => {
+  const logsByRange = await Effect.runPromise(
+    service.getVRChatPlayerJoinLogListByMultipleDateRanges([
+      {
+        key: 'range',
+        start: datefns.parseISO(start),
+        end: datefns.parseISO(end),
+      },
+    ]),
+  );
+  return logsByRange.range;
+};
 
 describe('VRChatPlayerJoinLogModel', () => {
   describe('createVRChatPlayerJoinLogModel', () => {
@@ -35,11 +48,9 @@ describe('VRChatPlayerJoinLogModel', () => {
       await Effect.runPromise(
         service.createVRChatPlayerJoinLogModel(playerJoinLogList),
       );
-      const logs = await Effect.runPromise(
-        service.getVRChatPlayerJoinLogListByJoinDateTime({
-          startJoinDateTime: datefns.parseISO('2021-01-01T00:00:00Z'),
-          endJoinDateTime: datefns.parseISO('2021-01-03T00:00:00Z'),
-        }),
+      const logs = await findLogsBetween(
+        '2021-01-01T00:00:00Z',
+        '2021-01-03T00:00:00Z',
       );
 
       expect(
@@ -57,24 +68,6 @@ describe('VRChatPlayerJoinLogModel', () => {
           playerName: 'player2',
         },
       ]);
-    });
-
-    it('should return error for invalid date range', async () => {
-      const exit = await Effect.runPromiseExit(
-        service.getVRChatPlayerJoinLogListByJoinDateTime({
-          startJoinDateTime: datefns.parseISO('2021-01-03T00:00:00Z'),
-          endJoinDateTime: datefns.parseISO('2021-01-01T00:00:00Z'), // 開始日時が終了日時より後
-        }),
-      );
-
-      expect(Exit.isFailure(exit)).toBe(true);
-      if (Exit.isFailure(exit)) {
-        const failOpt = Cause.findErrorOption(exit.cause);
-        expect(Option.isSome(failOpt)).toBe(true);
-        if (Option.isSome(failOpt)) {
-          expect(failOpt.value._tag).toBe('PlayerJoinLogInvalidDateRange');
-        }
-      }
     });
 
     it('should handle create duplicated playerJoinLog', async () => {
@@ -113,11 +106,9 @@ describe('VRChatPlayerJoinLogModel', () => {
       await Effect.runPromise(
         service.createVRChatPlayerJoinLogModel(playerJoinLogList),
       );
-      const logs = await Effect.runPromise(
-        service.getVRChatPlayerJoinLogListByJoinDateTime({
-          startJoinDateTime: datefns.parseISO('2021-01-01T00:00:00Z'),
-          endJoinDateTime: datefns.parseISO('2021-01-04T00:00:00Z'),
-        }),
+      const logs = await findLogsBetween(
+        '2021-01-01T00:00:00Z',
+        '2021-01-04T00:00:00Z',
       );
 
       expect(
@@ -172,11 +163,9 @@ describe('VRChatPlayerJoinLogModel', () => {
         service.createVRChatPlayerJoinLogModel(playerJoinLogList),
       );
 
-      const logs = await Effect.runPromise(
-        service.getVRChatPlayerJoinLogListByJoinDateTime({
-          startJoinDateTime: datefns.parseISO('2021-01-01T00:00:00Z'),
-          endJoinDateTime: datefns.parseISO('2021-01-04T00:00:00Z'),
-        }),
+      const logs = await findLogsBetween(
+        '2021-01-01T00:00:00Z',
+        '2021-01-04T00:00:00Z',
       );
 
       expect(

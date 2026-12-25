@@ -18,8 +18,6 @@ import {
   router as trpcRouter,
 } from './../../trpc';
 import * as vrchatLogFileDirService from './../vrchatLogFileDir/service';
-import * as playerJoinLogService from './../VRChatPlayerJoinLogModel/playerJoinLog.service';
-import * as playerLeaveLogService from './../VRChatPlayerLeaveLogModel/playerLeaveLog.service';
 import * as worldJoinLogService from './../vrchatWorldJoinLog/service';
 import {
   backupService,
@@ -30,10 +28,9 @@ import {
   rollbackService,
 } from './backupService/rollbackService';
 import { FILTER_PATTERNS } from './constants/logPatterns';
-import type { LogRecord } from './converters/dbToLogStore';
 import { VRChatLogFileError } from './error';
 import {
-  exportLogStoreFromDB,
+  exportLogStore,
   getExportErrorMessage,
 } from './exportService/exportService';
 import {
@@ -61,7 +58,6 @@ export interface AppendLoglinesResult {
  *
  * logStoreディレクトリは、VRChatログから抽出した必要な情報のみを保存するディレクトリです。
  * これは月ごとに整理され、`logStore/YYYY-MM/logStore-YYYY-MM.txt`という形式で保存されます。
- * 月ごとのログファイルがサイズ制限（10MB）を超えると、タイムスタンプ付きの新しいファイルが作成されます。
  * このディレクトリはメタデータの保存用ではなく、ログデータ自体の保存用です。
  *
  * @param progress ファイル単位の進捗（log_append）を送る実行。実行に属さない呼び出しでは省く
@@ -152,6 +148,7 @@ export const appendLoglinesToFileFromLogFilePathList = async (
     {
       logFilePathList: logFilePathList,
       includesList: [...FILTER_PATTERNS],
+      skipUnterminatedLastLine: true,
       batchSize: 1000, // バッチサイズを指定
       maxMemoryUsageMB: 500, // メモリ使用量の上限を500MBに制限
       onFilesRead: (filesRead, totalFiles) => {
@@ -197,115 +194,6 @@ export const appendLoglinesToFileFromLogFilePathList = async (
   return {
     processedLogLines: allProcessedLines,
   };
-};
-
-/**
- * DBからlogStore形式でエクスポートする
- * 期間指定がない場合は全データを取得
- */
-const getDBLogsFromDatabase = async (
-  startDate?: Date,
-  endDate?: Date,
-): Promise<LogRecord[]> => {
-  const logRecords: LogRecord[] = [];
-
-  // ワールド参加ログを取得
-  const worldJoinQueryOptions: Parameters<
-    typeof worldJoinLogService.findVRChatWorldJoinLogList
-  >[0] = {
-    orderByJoinDateTime: 'asc',
-  };
-
-  // 期間指定がある場合のみフィルタを追加
-  if (startDate) {
-    worldJoinQueryOptions.gtJoinDateTime = startDate;
-  }
-  if (endDate) {
-    worldJoinQueryOptions.ltJoinDateTime = endDate;
-  }
-
-  const worldJoinResult = await worldJoinLogService.findVRChatWorldJoinLogList(
-    worldJoinQueryOptions,
-  );
-
-  for (const log of worldJoinResult) {
-    logRecords.push({
-      type: 'worldJoin',
-      record: {
-        id: log.id,
-        worldId: log.worldId,
-        worldName: log.worldName,
-        worldInstanceId: log.worldInstanceId,
-        joinDateTime: log.joinDateTime,
-        createdAt: log.createdAt,
-        updatedAt: log.updatedAt ?? new Date(),
-      },
-    });
-  }
-
-  // プレイヤー参加ログを取得
-  let playerJoinStartDate = startDate;
-  // 期間指定がない場合は、最古の日付から現在までを取得
-  playerJoinStartDate ??= new Date('2017-01-01');
-
-  const playerJoinLogExit = await Effect.runPromiseExit(
-    playerJoinLogService.getVRChatPlayerJoinLogListByJoinDateTime({
-      startJoinDateTime: playerJoinStartDate,
-      endJoinDateTime: endDate ?? null,
-    }),
-  );
-
-  if (Exit.isSuccess(playerJoinLogExit)) {
-    for (const log of playerJoinLogExit.value) {
-      logRecords.push({
-        type: 'playerJoin',
-        record: {
-          id: log.id,
-          playerName: log.playerName,
-          playerId: log.playerId,
-          joinDateTime: log.joinDateTime,
-          createdAt: log.createdAt,
-          updatedAt: log.updatedAt || new Date(),
-        },
-      });
-    }
-  }
-
-  // プレイヤー退出ログを取得
-  const playerLeaveQueryOptions: Parameters<
-    typeof playerLeaveLogService.findVRChatPlayerLeaveLogList
-  >[0] = {
-    orderByLeaveDateTime: 'asc',
-  };
-
-  // 期間指定がある場合のみフィルタを追加
-  if (startDate) {
-    playerLeaveQueryOptions.gtLeaveDateTime = startDate;
-  }
-  if (endDate) {
-    playerLeaveQueryOptions.ltLeaveDateTime = endDate;
-  }
-
-  const playerLeaveResult =
-    await playerLeaveLogService.findVRChatPlayerLeaveLogList(
-      playerLeaveQueryOptions,
-    );
-
-  for (const log of playerLeaveResult) {
-    logRecords.push({
-      type: 'playerLeave',
-      record: {
-        id: log.id,
-        playerName: log.playerName,
-        playerId: log.playerId,
-        leaveDateTime: log.leaveDateTime,
-        createdAt: log.createdAt,
-        updatedAt: log.updatedAt || new Date(),
-      },
-    });
-  }
-
-  return logRecords;
 };
 
 /**
@@ -387,12 +275,6 @@ export const vrchatLogRouter = () => {
     emitToast: false,
   });
 
-  const mapGetBackupError = reportFailureAsUserFacing({
-    logLabel: 'Failed to get backup',
-    userLabel: 'バックアップの取得',
-    extractMessage: getBackupErrorMessage,
-  });
-
   const mapRollbackError = reportFailureAsUserFacing({
     logLabel: 'Rollback',
     userLabel: 'ロールバック',
@@ -412,19 +294,16 @@ export const vrchatLogRouter = () => {
         const { input } = opts;
         const dateRangeMsg =
           input.startDate && input.endDate
-            ? `${input.startDate.toISOString()} to ${input.endDate.toISOString()} (received as local time, converted to UTC for DB query)`
+            ? `${input.startDate.toISOString()} to ${input.endDate.toISOString()}`
             : '全期間';
         logger.info(`exportLogStoreData: ${dateRangeMsg}`);
 
         const result = await runEffect(
-          exportLogStoreFromDB(
-            {
-              startDate: input.startDate,
-              endDate: input.endDate,
-              outputBasePath: input.outputPath,
-            },
-            getDBLogsFromDatabase,
-          ).pipe(Effect.mapError(mapExportError)),
+          exportLogStore({
+            startDate: input.startDate,
+            endDate: input.endDate,
+            outputBasePath: input.outputPath,
+          }).pipe(Effect.mapError(mapExportError)),
         );
 
         logger.info(
@@ -452,7 +331,7 @@ export const vrchatLogRouter = () => {
 
         const result = await runEffect(
           importService
-            .importLogStoreFiles(input.filePaths, getDBLogsFromDatabase)
+            .importLogStoreFiles(input.filePaths)
             .pipe(Effect.mapError(mapImportError)),
         );
 
@@ -487,21 +366,9 @@ export const vrchatLogRouter = () => {
         logger.info(`Starting rollback to backup: ${input.backupId}`);
 
         const backup = await runEffect(
-          backupService
-            .getBackup(input.backupId)
-            .pipe(Effect.mapError(mapGetBackupError)),
-        );
-
-        await runEffect(
           rollbackService
-            .rollbackToBackup(backup)
+            .rollbackToBackup(input.backupId)
             .pipe(Effect.mapError(mapRollbackError)),
-        );
-
-        logger.info(`Rollback completed successfully: ${input.backupId}`);
-        eventEmitter.emit(
-          'toast',
-          `ロールバック完了: ${backup.exportFolderPath}に復帰しました`,
         );
 
         return { success: true, backup };

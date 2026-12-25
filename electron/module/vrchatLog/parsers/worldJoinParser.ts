@@ -38,6 +38,43 @@ export type WorldJoinParseError =
  * ワールド参加ログのパース機能
  */
 
+// 実測値: 通常は 2-5行以内に出現。20行は安全マージンを含んだ上限値。
+// VRChat のログ形式が変わり、20行以上離れるケースが発生した場合は上限を引き上げること。
+const WORLD_NAME_SEARCH_LIMIT = 20;
+// 行の最初の [Behaviour] だけを見る。ワールドや人の名前は自由に付けられ、ログの行に似た文字列を含みうるため。
+const WORLD_NAME_REGEX = /^[^[]*\[Behaviour\] Joining or Creating Room: (.+)/;
+const WORLD_ID_REGEX = /^[^[]*\[Behaviour\] (?=Joining wrld_)/;
+
+export const isWorldIdLine = (line: string): boolean =>
+  WORLD_ID_REGEX.test(line);
+
+/** ワールド名の行から名前を取り出す。ほかの行では null を返す */
+export const extractWorldName = (line: string): string | null =>
+  WORLD_NAME_REGEX.exec(line)?.[1] ?? null;
+
+/** ワールド ID の行と同じ日時の、ワールド名の行を作る */
+export const toWorldNameLine = (idLine: string, worldName: string): string =>
+  `${WORLD_ID_REGEX.exec(idLine)?.[0] ?? ''}Joining or Creating Room: ${worldName}`;
+
+/**
+ * ワールド ID の行（`Joining wrld_`）と組になる、ワールド名の行の位置を返す。
+ *
+ * 次の ID の行より先は探さない。参加に失敗して名前の行が出なかったときに、次に入ったワールドの名前を
+ * 付けないため。全残り行をスキャンすると O(n²) になるため、探す行数にも上限を置く。
+ */
+export const findWorldNameIndex = (
+  lines: readonly string[],
+  idIndex: number,
+): number | null => {
+  const end = Math.min(idIndex + 1 + WORLD_NAME_SEARCH_LIMIT, lines.length);
+  for (let i = idIndex + 1; i < end && !isWorldIdLine(lines[i]); i++) {
+    if (extractWorldName(lines[i]) !== null) {
+      return i;
+    }
+  }
+  return null;
+};
+
 /**
  * ログエントリーからワールド参加情報を抽出
  *
@@ -99,26 +136,9 @@ export const extractWorldJoinInfoFromLogs = (
   }
   const validatedInstanceId = instanceIdResult.data;
 
-  let foundWorldName: string | null = null;
-
-  // 後続のログ行からワールド名を抽出
-  // VRChat のログでは "Joining or Creating Room:" は "Joining wrld_" の直後数行以内に出現する。
-  // 全残り行をスキャンすると O(n²) になるため、最大20行に限定して前方検索する。
-  // 実測値: 通常は 2-5行以内に出現。20行は安全マージンを含んだ上限値。
-  // VRChat のログ形式が変わり、20行以上離れるケースが発生した場合は上限を引き上げること。
-  const WORLD_NAME_SEARCH_LIMIT = 20;
-  const worldNameRegex = /\[Behaviour\] Joining or Creating Room: (.+)/;
-  const searchEnd = Math.min(
-    index + 1 + WORLD_NAME_SEARCH_LIMIT,
-    logLines.length,
-  );
-  for (let i = index + 1; i < searchEnd; i++) {
-    const [, worldName] = logLines[i].match(worldNameRegex) ?? [];
-    if (worldName) {
-      foundWorldName = worldName;
-      break;
-    }
-  }
+  const nameIndex = findWorldNameIndex(logLines, index);
+  const foundWorldName =
+    nameIndex === null ? null : extractWorldName(logLines[nameIndex]);
 
   if (!foundWorldName) {
     return Effect.fail({ type: 'WORLD_NAME_NOT_FOUND' });

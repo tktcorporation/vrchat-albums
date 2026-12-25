@@ -2,36 +2,9 @@ import * as fs from 'node:fs';
 import { promisify } from 'node:util';
 
 import { Effect } from 'effect';
-import { match, P } from 'ts-pattern';
+import { match } from 'ts-pattern';
 
 import { isNodeError } from './pathExists';
-
-/**
- * 同期的にファイルを読み込み、存在しない場合はエラー情報を返す。
- * ログ処理など複数のサービスから利用される。
- */
-export const readFileSyncSafe = (
-  filePath: string,
-  options?: { encoding?: null; flag?: string } | null,
-): Effect.Effect<Buffer, { code: string; message: string; error: Error }> => {
-  return Effect.try({
-    try: () => fs.readFileSync(filePath, options),
-    catch: (e): { code: string; message: string; error: Error } => {
-      if (!isNodeError(e)) {
-        throw e; // 予期しないエラーをre-throw
-      }
-      return match(e)
-        .with({ code: 'ENOENT', message: P.string }, (ee) => ({
-          code: 'ENOENT' as const,
-          message: ee.message,
-          error: ee,
-        }))
-        .otherwise((ee) => {
-          throw ee; // 分類できないエラーをre-throw
-        });
-    },
-  });
-};
 
 export type FSError = 'ENOENT';
 
@@ -62,51 +35,6 @@ export const readdirAsync = (
   });
 
 /**
- * ファイル書き込みエラー型
- */
-export type WriteFileError =
-  | { type: 'ENOENT'; message: string }
-  | { type: 'EACCES'; message: string }
-  | { type: 'ENOSPC'; message: string }
-  | { type: 'IO_ERROR'; message: string; code?: string };
-
-/**
- * ファイルを書き込み、失敗時には具体的なエラー型を返す同期版ヘルパー。
- * ログ保存処理など複数箇所から利用される。
- */
-export const writeFileSyncSafe = (
-  path: string,
-  data: string | Uint8Array,
-): Effect.Effect<void, WriteFileError> => {
-  return Effect.try({
-    try: () => fs.writeFileSync(path, data),
-    catch: (e): WriteFileError => {
-      if (!isNodeError(e)) {
-        throw e; // 予期しないエラーはre-throw（Sentry通知）
-      }
-      return match(e)
-        .with({ code: 'ENOENT' }, (ee) => ({
-          type: 'ENOENT' as const,
-          message: ee.message,
-        }))
-        .with({ code: 'EACCES' }, (ee) => ({
-          type: 'EACCES' as const,
-          message: ee.message,
-        }))
-        .with({ code: 'ENOSPC' }, (ee) => ({
-          type: 'ENOSPC' as const,
-          message: ee.message,
-        }))
-        .otherwise((ee) => ({
-          type: 'IO_ERROR' as const,
-          message: ee.message,
-          code: ee.code,
-        }));
-    },
-  });
-};
-
-/**
  * fs.existsSync の薄いラッパー
  * ログ保存処理などでファイルの存在確認に利用される
  */
@@ -116,32 +44,6 @@ export const existsSyncSafe = (path: string): boolean => {
 
 type PromiseType<T extends PromiseLike<unknown>> =
   T extends PromiseLike<infer P> ? P : never;
-
-const appendFilePromisified = promisify(fs.appendFile);
-type AppendFileReturn = PromiseType<ReturnType<typeof appendFilePromisified>>;
-/**
- * ファイル末尾にデータを追記する非同期関数。
- * ログファイル更新処理で利用される。
- */
-export const appendFileAsync = (
-  ...args: Parameters<typeof appendFilePromisified>
-): Effect.Effect<
-  AppendFileReturn,
-  { code: 'ENOENT'; error: NodeJS.ErrnoException }
-> =>
-  Effect.tryPromise({
-    try: () => appendFilePromisified(...args),
-    catch: (e): { code: 'ENOENT'; error: NodeJS.ErrnoException } => {
-      if (!isNodeError(e)) {
-        throw e; // 予期しないエラーをre-throw
-      }
-      return match(e)
-        .with({ code: 'ENOENT' }, (ee) => ({ code: ee.code, error: ee }))
-        .otherwise((ee) => {
-          throw ee; // 分類できないエラーをre-throw
-        });
-    },
-  });
 
 /**
  * fs.createReadStream をラップしたユーティリティ。

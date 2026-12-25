@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TERMS_VERSION } from '../../../src/v2/constants/terms/version';
 import type { SettingStore } from '../settingStore';
 import { getSettingStore } from '../settingStore';
+import { VRChatLogFileError } from '../vrchatLog/error';
 import { logSyncRouter } from './logSyncController';
 import { LOG_SYNC_MODE, syncLogs } from './service';
 
@@ -55,6 +56,22 @@ describe('logSyncController.syncLogs', () => {
     await expect(callSyncLogs()).resolves.toBe(true);
     expect(syncLogs).toHaveBeenCalledWith(LOG_SYNC_MODE.INCREMENTAL);
   });
+
+  it.each([
+    ['LOG_FILE_DIR_NOT_FOUND', '設定でフォルダの場所を確認してください'],
+    ['LOG_FILES_NOT_FOUND', 'VRChatを一度起動するか'],
+    ['UNKNOWN', 'ログ同期中にエラーが発生しました'],
+  ] as const)(
+    '同期が %s で失敗したら、「%s」と伝える',
+    async (code, message) => {
+      vi.mocked(getSettingStore).mockReturnValue(storeOf(true, TERMS_VERSION));
+      vi.mocked(syncLogs).mockReturnValue(
+        Effect.fail(new VRChatLogFileError(code)),
+      );
+
+      await expect(callSyncLogs()).rejects.toThrow(message);
+    },
+  );
 
   it('利用規約に未同意なら同期せずに拒む', async () => {
     vi.mocked(getSettingStore).mockReturnValue(storeOf(false, TERMS_VERSION));

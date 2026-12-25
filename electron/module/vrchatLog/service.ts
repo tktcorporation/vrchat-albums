@@ -1,26 +1,18 @@
 import { Effect } from 'effect';
-import { match } from 'ts-pattern';
 
-import type {
-  VRChatLogFilePath,
-  VRChatLogFilesDirPath,
-} from '../vrchatLogFileDir/model';
-import * as vrchatLogFileDirService from '../vrchatLogFileDir/service';
+import type { VRChatLogFilePath } from '../vrchatLogFileDir/model';
 import {
   DETECTION_BROAD_PATTERNS,
   FILTER_PATTERNS,
 } from './constants/logPatterns';
 import type { VRChatLogFileError } from './error';
-import { LogFileDirNotFound, type VRChatLogError } from './errors';
 // ファイルハンドラー機能のインポート
 import {
   appendLoglinesToFile,
   createDedupCache,
   getLegacyLogStoreFilePath,
-  getLogLinesByLogFilePathList,
   getLogLinesByLogFilePathListStreaming,
   getLogLinesByLogFilePathListWithPartialSuccess,
-  getLogStoreFilePathForDate,
   getLogStoreFilePathsInRange,
   importLogLinesFromPhotoPaths,
 } from './fileHandlers';
@@ -28,17 +20,11 @@ import type { VRChatLogStoreFilePath } from './model';
 // パーサー機能のインポート
 import {
   convertLogLinesToWorldAndPlayerJoinLogInfos,
-  extractPlayerJoinInfoFromLog,
   filterLogLinesByDate,
   type VRChatPlayerJoinLog,
   type VRChatPlayerLeaveLog,
   type VRChatWorldJoinLog,
 } from './parsers';
-// TODO: アプリイベントの型は今後実装
-// import type {
-//   VRChatAppExitLog,
-//   VRChatAppStartLog,
-// } from './parsers/appEventParser';
 import { detectAndReportUnknownPatterns } from './parsers/unknownPatternDetector';
 import type { PartialSuccessResult } from './types/partialSuccess';
 
@@ -47,81 +33,9 @@ import type { PartialSuccessResult } from './types/partialSuccess';
  * ログファイルの処理と情報抽出を提供
  */
 
-/**
- * 指定されたログディレクトリからVRChatログ情報を取得
- * @param logFilesDir VRChatログファイルのディレクトリパス
- * @returns ワールド参加・プレイヤー参加/退出ログの配列
- */
-export const getVRChaLogInfoFromLogPath = (
-  logFilesDir: VRChatLogFilesDirPath,
-): Effect.Effect<
-  (VRChatWorldJoinLog | VRChatPlayerJoinLog | VRChatPlayerLeaveLog)[],
-  // TODO: アプリイベントの型は今後実装
-  // | VRChatAppStartLog
-  // | VRChatAppExitLog
-  VRChatLogFileError | VRChatLogError
-> =>
-  Effect.gen(function* () {
-    const logFilePathList = yield* vrchatLogFileDirService
-      .getVRChatLogFilePathList(logFilesDir)
-      .pipe(
-        Effect.mapError((fsError) =>
-          match(fsError)
-            .with(
-              'ENOENT',
-              () =>
-                new LogFileDirNotFound({
-                  message: 'VRChat log file directory not found',
-                }),
-            )
-            .exhaustive(),
-        ),
-      );
-
-    const logInfoList =
-      yield* getVRChaLogInfoByLogFilePathList(logFilePathList);
-
-    return logInfoList;
-  });
-
-/**
- * ログファイルパスのリストからVRChatログ情報を取得
- * @param logFilePathList ログファイルパスの配列
- * @returns ワールド参加・プレイヤー参加/退出ログの配列
- */
-export const getVRChaLogInfoByLogFilePathList = (
-  logFilePathList: (VRChatLogFilePath | VRChatLogStoreFilePath)[],
-): Effect.Effect<
-  (VRChatWorldJoinLog | VRChatPlayerJoinLog | VRChatPlayerLeaveLog)[],
-  // TODO: アプリイベントの型は今後実装
-  // | VRChatAppStartLog
-  // | VRChatAppExitLog
-  VRChatLogFileError | VRChatLogError
-> =>
-  Effect.gen(function* () {
-    // FILTER_PATTERNS（パース対象）に加え、DETECTION_BROAD_PATTERNS（[Behaviour] 等）も
-    // 含めて読み込む。パーサーはマッチしない行をスキップするため既存動作に影響しない。
-    // 広域フィルタの行は未知パターン検知に使われる。
-    const logLineList = yield* getLogLinesByLogFilePathList({
-      logFilePathList,
-      includesList: [
-        ...new Set([...FILTER_PATTERNS, ...DETECTION_BROAD_PATTERNS]),
-      ],
-    });
-
-    const parseResult =
-      convertLogLinesToWorldAndPlayerJoinLogInfos(logLineList);
-
-    // 未知の [Behaviour] パターンがあれば Sentry に送信して早期検出する
-    detectAndReportUnknownPatterns(logLineList);
-
-    // エラーがあってもログ情報は返す（部分的な成功を許容）
-    return parseResult.logInfos;
-  });
-
 export type LogInfoPartialSuccessResult = PartialSuccessResult<
   (VRChatWorldJoinLog | VRChatPlayerJoinLog | VRChatPlayerLeaveLog)[],
-  { path: string; error: VRChatLogFileError | VRChatLogError }
+  { path: string; error: VRChatLogFileError }
 >;
 
 /**
@@ -139,6 +53,8 @@ export const getVRChaLogInfoByLogFilePathListWithPartialSuccess = (
 ): Effect.Effect<LogInfoPartialSuccessResult> =>
   Effect.tryPromise({
     try: async (): Promise<LogInfoPartialSuccessResult> => {
+      // FILTER_PATTERNS（パース対象）に加え、DETECTION_BROAD_PATTERNS（[Behaviour] 等）も
+      // 含めて読み込む。広域フィルタの行は未知パターン検知に使い、パーサーはマッチしない行を読み飛ばす。
       const logLineListResult =
         await getLogLinesByLogFilePathListWithPartialSuccess({
           logFilePathList,
@@ -152,6 +68,7 @@ export const getVRChaLogInfoByLogFilePathListWithPartialSuccess = (
         logLineListResult.data,
       );
 
+      // 未知の [Behaviour] パターンがあれば Sentry に送信して早期検出する
       detectAndReportUnknownPatterns(logLineListResult.data);
 
       return {
@@ -172,26 +89,13 @@ export const getVRChaLogInfoByLogFilePathListWithPartialSuccess = (
 export {
   appendLoglinesToFile,
   createDedupCache,
-  getLogLinesByLogFilePathList,
   getLogLinesByLogFilePathListStreaming,
-  getLogStoreFilePathForDate,
   getLegacyLogStoreFilePath,
   getLogStoreFilePathsInRange,
   importLogLinesFromPhotoPaths,
 };
 // 型定義の再エクスポート
-export type {
-  VRChatWorldJoinLog,
-  VRChatPlayerJoinLog,
-  VRChatPlayerLeaveLog,
-  // TODO: アプリイベントの型は今後実装
-  // VRChatAppStartLog,
-  // VRChatAppExitLog,
-};
+export type { VRChatWorldJoinLog, VRChatPlayerJoinLog, VRChatPlayerLeaveLog };
 
 // パーサー機能の再エクスポート
-export {
-  convertLogLinesToWorldAndPlayerJoinLogInfos,
-  extractPlayerJoinInfoFromLog,
-  filterLogLinesByDate,
-};
+export { convertLogLinesToWorldAndPlayerJoinLogInfos, filterLogLinesByDate };

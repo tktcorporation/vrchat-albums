@@ -14,7 +14,7 @@ import {
   ERROR_CODES,
   UserFacingError,
 } from '../../lib/errors';
-import { getHost, type HostUpdateCheckResult } from '../../lib/host';
+import { getHost } from '../../lib/host';
 import { logger } from '../../lib/logger';
 import { beginInitProgressRun } from '../initProgress/emitter';
 import {
@@ -118,7 +118,7 @@ const toMigrationUserFacingError = (error: unknown): unknown =>
 /**
  * アプリケーション起動時の初期化処理。
  * 進捗ストリームの実行を最初から最後まで、ログ同期のセマフォの permit を持ったまま進める。
- * permit の外で開始すると、初期化中に始まった単独のログ同期（バックグラウンド同期・インポート後の同期など）が
+ * permit の外で開始すると、初期化中に始まった単独のログ同期（手動更新・バックグラウンド同期）が
  * 初期化の実行を置き換えたり閉じたりしてしまうため。単独の同期は初期化が終わるまで待つ。
  */
 const runInitialization = (
@@ -310,8 +310,6 @@ const runInitializationHoldingLock = async (
         const isSetupRequired = match(errorTag)
           .with('LOG_FILE_DIR_NOT_FOUND', () => true)
           .with('LOG_FILES_NOT_FOUND', () => true)
-          .with('LogFileDirNotFound', () => true)
-          .with('LogFilesNotFound', () => true)
           .otherwise(() => false);
 
         if (isSetupRequired) {
@@ -395,23 +393,6 @@ export const settingsRouter = () =>
       const version = settingService.getAppVersion();
       return version;
     }),
-    checkForUpdatesAndReturnResult: procedure.query(
-      async (): Promise<{
-        isUpdateAvailable: boolean;
-        updateInfo: HostUpdateCheckResult | null;
-      }> => {
-        const exit = await Effect.runPromiseExit(
-          settingService.getElectronUpdaterInfo(),
-        );
-        if (Exit.isFailure(exit)) {
-          return { isUpdateAvailable: false, updateInfo: null };
-        }
-        return {
-          isUpdateAvailable: exit.value.isUpdateAvailable,
-          updateInfo: exit.value.updateInfo,
-        };
-      },
-    ),
     throwErrorForSentryTest: procedure.mutation(async () => {
       logger.debug('Throwing test error for Sentry integration');
       const sentryTestError = new Error(

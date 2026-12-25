@@ -4,7 +4,6 @@
 
 // ログファイル読み込み
 export {
-  getLogLinesByLogFilePathList,
   getLogLinesByLogFilePathListStreaming,
   getLogLinesByLogFilePathListWithPartialSuccess,
 } from './logFileReader';
@@ -13,7 +12,6 @@ export {
   appendLoglinesToFile,
   createDedupCache,
   getLegacyLogStoreFilePath,
-  getLogStoreFilePathForDate,
   getLogStoreFilePathsInRange,
 } from './logStorageManager';
 

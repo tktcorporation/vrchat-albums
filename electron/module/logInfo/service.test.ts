@@ -45,9 +45,6 @@ vi.mock('../vrchatLog/service', () => ({
 
       return paths;
     }),
-  getVRChaLogInfoByLogFilePathList: vi.fn().mockImplementation(() => {
-    return Effect.succeed([]);
-  }),
   getVRChaLogInfoByLogFilePathListWithPartialSuccess: vi
     .fn()
     .mockImplementation(() => {
@@ -82,7 +79,6 @@ vi.mock('../VRChatPlayerJoinLogModel/playerJoinLog.service', () => ({
 
 vi.mock('../VRChatPlayerLeaveLogModel/playerLeaveLog.service', () => ({
   findLatestPlayerLeaveLog: vi.fn().mockResolvedValue(null),
-  createVRChatPlayerLeaveLogModel: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock('../vrchatPhoto/vrchatPhoto.service', () => ({
@@ -212,7 +208,7 @@ describe('loadLogInfoIndexFromVRChatLog', () => {
       mockGetLegacyLogStoreFilePath,
     );
 
-    // このテスト用にgetVRChaLogInfoByLogFilePathListをカスタマイズ
+    // このテスト用にgetVRChaLogInfoByLogFilePathListWithPartialSuccessをカスタマイズ
     vi.mocked(
       vrchatLogService.getVRChaLogInfoByLogFilePathListWithPartialSuccess,
     ).mockImplementation((paths) => {
@@ -253,7 +249,7 @@ describe('loadLogInfoIndexFromVRChatLog', () => {
       null,
     );
 
-    // getVRChaLogInfoByLogFilePathListのモックをリセット
+    // getVRChaLogInfoByLogFilePathListWithPartialSuccessのモックをリセット
     vi.mocked(
       vrchatLogService.getVRChaLogInfoByLogFilePathListWithPartialSuccess,
     ).mockImplementation(() => {
@@ -348,7 +344,7 @@ describe('loadLogInfoIndexFromVRChatLog', () => {
       null,
     );
 
-    // getVRChaLogInfoByLogFilePathListのモックをリセット
+    // getVRChaLogInfoByLogFilePathListWithPartialSuccessのモックをリセット
     vi.mocked(
       vrchatLogService.getVRChaLogInfoByLogFilePathListWithPartialSuccess,
     ).mockImplementation(() => {
@@ -456,7 +452,7 @@ describe('_getLogStoreFilePaths behavior within loadLogInfoIndexFromVRChatLog', 
       rangeLogPath1,
       rangeLogPath2,
     ]);
-    // getVRChaLogInfoByLogFilePathList は空の成功結果を返すように設定
+    // getVRChaLogInfoByLogFilePathListWithPartialSuccess は空の成功結果を返すように設定
     vi.mocked(
       vrchatLogService.getVRChaLogInfoByLogFilePathListWithPartialSuccess,
     ).mockImplementation(() =>
@@ -504,7 +500,7 @@ describe('_getLogStoreFilePaths behavior within loadLogInfoIndexFromVRChatLog', 
       ).mock.calls[0][0];
       expect(datefns.isEqual(startDateArg, oneYearAgo)).toBe(true);
 
-      // getVRChaLogInfoByLogFilePathList に渡されるパスを確認
+      // getVRChaLogInfoByLogFilePathListWithPartialSuccess に渡されるパスを確認
       expect(
         vrchatLogService.getVRChaLogInfoByLogFilePathListWithPartialSuccess,
       ).toHaveBeenCalledWith([rangeLogPath1, rangeLogPath2], {
@@ -541,7 +537,7 @@ describe('_getLogStoreFilePaths behavior within loadLogInfoIndexFromVRChatLog', 
       ).mock.calls[0][0];
       expect(datefns.isEqual(startDateArg, expectedStartDate)).toBe(true);
 
-      // getVRChaLogInfoByLogFilePathList に渡されるパスを確認 (legacy + range)
+      // getVRChaLogInfoByLogFilePathListWithPartialSuccess に渡されるパスを確認 (legacy + range)
       expect(
         vrchatLogService.getVRChaLogInfoByLogFilePathListWithPartialSuccess,
       ).toHaveBeenCalledWith([legacyLogPath, rangeLogPath1, rangeLogPath2], {
@@ -578,7 +574,7 @@ describe('_getLogStoreFilePaths behavior within loadLogInfoIndexFromVRChatLog', 
       ).mock.calls[0][0];
       expect(datefns.isEqual(startDateArg, expectedStartDate)).toBe(true);
 
-      // getVRChaLogInfoByLogFilePathList に渡されるパスを確認 (range のみ)
+      // getVRChaLogInfoByLogFilePathListWithPartialSuccess に渡されるパスを確認 (range のみ)
       expect(
         vrchatLogService.getVRChaLogInfoByLogFilePathListWithPartialSuccess,
       ).toHaveBeenCalledWith([rangeLogPath1, rangeLogPath2], {
@@ -670,7 +666,7 @@ describe('_getLogStoreFilePaths behavior within loadLogInfoIndexFromVRChatLog', 
       ).mock.calls[0][0];
       expect(datefns.isEqual(startDateArg, latestPlayerJoinDate)).toBe(true);
 
-      // getVRChaLogInfoByLogFilePathList に渡されるパスを確認 (range のみ)
+      // getVRChaLogInfoByLogFilePathListWithPartialSuccess に渡されるパスを確認 (range のみ)
       expect(
         vrchatLogService.getVRChaLogInfoByLogFilePathListWithPartialSuccess,
       ).toHaveBeenCalledWith([rangeLogPath1, rangeLogPath2], {

@@ -60,10 +60,14 @@ const backend = createBackendSupervisor({
     photoRemoved: announcePhotoRemoved,
   }),
   // 更新のインストールでも、通常の終了と同じ手順で処理本体を終えてからインストーラに渡す
-  updater: createElectronUpdater(autoUpdater, {
-    prepareQuit: () => lifecycle.shutdown(),
-    forceQuit: () => lifecycle.forceQuit(),
-  }),
+  updater: createElectronUpdater(
+    autoUpdater,
+    {
+      prepareQuit: () => lifecycle.shutdown(),
+      forceQuit: () => lifecycle.forceQuit(),
+    },
+    (status) => backend.send({ kind: 'updateStatus', status }),
+  ),
   // lifecycle は下で作る。この関数は処理本体の起動（app の準備の後）にだけ呼ばれる
   isBackgroundSyncEnabled: () => lifecycle.isInBackground(),
   // 処理本体の中の接続と購読は失われたので、画面を読み込み直して接続を張り直す

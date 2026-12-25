@@ -4,6 +4,7 @@ import type React from 'react';
 import { memo, useState } from 'react';
 
 import { cn } from '@/components/lib/utils';
+import { invalidatePhotoGalleryQueries } from '@/queryClient';
 import { trpcClient, trpcReact } from '@/trpc';
 
 import { Button } from '../../../components/ui/button';
@@ -34,6 +35,7 @@ const getFilenameFromPath = (filePath: string): string => {
 const DataImport = memo(() => {
   const { t } = useI18n();
   const { toast } = useToast();
+  const utils = trpcReact.useUtils();
   const [selectedPaths, setSelectedPaths] = useState<string[]>([]);
   const [isDragOver, setIsDragOver] = useState(false);
   // インポート履歴を取得
@@ -105,9 +107,16 @@ const DataImport = memo(() => {
 
     setSelectedPaths(filePaths);
   };
+  // 途中で失敗しても一部は変わっているので、結果にかかわらず読み直す
+  const refreshAfterChange = () => {
+    void refetchHistory();
+    void invalidatePhotoGalleryQueries(utils);
+    void utils.logInfo.invalidate();
+  };
   // インポート実行
   const { mutate: importFiles, isPending: isImporting } =
     trpcReact.vrchatLog.importLogStoreFiles.useMutation({
+      onSettled: refreshAfterChange,
       onSuccess: (result) => {
         toast({
           title: t('settings.import.done'),
@@ -118,7 +127,6 @@ const DataImport = memo(() => {
           duration: 5000,
         });
         setSelectedPaths([]);
-        void refetchHistory();
       },
       onError: (error) => {
         toast({
@@ -132,13 +140,11 @@ const DataImport = memo(() => {
   // ロールバック実行
   const { mutate: rollbackToBackup, isPending: isRollingBack } =
     trpcReact.vrchatLog.rollbackToBackup.useMutation({
+      onSettled: refreshAfterChange,
       onSuccess: () => {
         toast({
           title: t('settings.import.rollbackDone'),
-          description: t('settings.import.rollbackDoneDetail'),
-          duration: 8000,
         });
-        void refetchHistory();
       },
       onError: (error) => {
         toast({
@@ -261,7 +267,7 @@ const DataImport = memo(() => {
                     .filter(Boolean)
                     .join('  ')}
                 >
-                  {backup.status === 'completed' ? (
+                  {backup.undoable && (
                     <Button
                       variant="secondary"
                       size="sm"
@@ -271,7 +277,8 @@ const DataImport = memo(() => {
                       <Undo2 aria-hidden className="size-4" />
                       {t('settings.import.rollback')}
                     </Button>
-                  ) : (
+                  )}
+                  {backup.status === 'rolled_back' && (
                     <span className="text-sm text-muted-foreground">
                       {t('settings.import.rolledBack')}
                     </span>

@@ -8,7 +8,7 @@
  * 値の受け渡し方は 3 種類に分けている。
  * - `HostInfo`: 起動後に変わらない値。起動時に 1 度だけ渡す
  * - `HostShell`: OS とウィンドウの操作。殻が別プロセスになると往復が要るので、すべて Promise を返す
- * - `HostUpdater`: アプリの自動更新。更新の状態は殻が持ち、処理本体は問い合わせて読む
+ * - `HostUpdater`: アプリの自動更新。更新の状態は殻が持ち、変わるたびに処理本体へ知らせる
  *
  * Electron や electron-updater の型（`OpenDialogReturnValue`・`UpdateCheckResult` など）は使わない。
  * 処理本体の型がそれらに依存すると、別の殻（Electrobun・Tauri の sidecar 構成）へ移せなくなるため。
@@ -99,44 +99,42 @@ export interface HostShell {
   onTermsAccepted(): Promise<void>;
 }
 
-/** 更新の配布元が告げた新しい版の情報 */
-export interface HostUpdateInfo {
-  readonly version: string;
-  readonly releaseDate: string;
-  readonly releaseName: string | null;
-  /** 配布元によって、1 つの文字列か版ごとの注記の一覧か、どちらかで届く */
-  readonly releaseNotes:
-    | string
-    | readonly { readonly version: string; readonly note: string | null }[]
-    | null;
-}
-
-/** 更新の確認の結果 */
-export interface HostUpdateCheckResult {
-  /** 配布元の版が、動いている版より新しいと更新の仕組みが判定したか */
-  readonly isUpdateAvailable: boolean;
-  readonly updateInfo: HostUpdateInfo;
-}
-
-/** 殻が持つ更新の状態 */
-export interface HostUpdateStatus {
-  /** 新しい版のダウンロードが済み、再起動すれば入れ替えられるか */
-  readonly updateDownloaded: boolean;
-  /** 配布元で見つかった新しい版。まだ見つかっていなければ null */
-  readonly availableVersion: string | null;
-  /** このプラットフォームで更新を自動でダウンロード・インストールできるか */
-  readonly canAutoInstall: boolean;
-}
+/**
+ * 殻が持つ、アプリの更新の状態。画面の表示はこの値だけで決まる。
+ *
+ * 自動で入れ替えられる環境では、見つかった版のダウンロードがすぐ始まるので
+ * `downloading` → `downloaded`（失敗すれば `failed`）と進み、できない環境では `available` で止まる。
+ */
+export type HostUpdateStatus =
+  /** 新しい版はまだ見つかっていない */
+  | { readonly status: 'none' }
+  /** 新しい版があり、利用者が配布ページから入手する */
+  | { readonly status: 'available'; readonly version: string }
+  | {
+      readonly status: 'downloading';
+      readonly version: string;
+      /** 0〜100 の整数 */
+      readonly percent: number;
+    }
+  /** 再起動すれば入れ替えられる */
+  | { readonly status: 'downloaded'; readonly version: string }
+  /** ダウンロードに失敗した。もう一度確認すると、ダウンロードもやり直す */
+  | { readonly status: 'failed'; readonly version: string };
 
 /** 殻が実装するアプリの自動更新 */
 export interface HostUpdater {
   /**
-   * 配布元に新しい版があるかを確かめる。自動インストールできる環境では、見つかった版のダウンロードも始まる。
-   * 更新の仕組みが動かない環境（開発時など）では null を返す。確認に失敗すると reject する。
+   * 配布元に新しい版があるかを確かめ、あれば true を返す。
+   * 自動インストールできる環境では、見つかった版のダウンロードも始まる（完了は待たない）。
+   * 更新の仕組みが動かない環境（開発時など）では false を返す。確認に失敗すると reject する。
    */
-  checkForUpdates(): Promise<HostUpdateCheckResult | null>;
+  checkForUpdates(): Promise<boolean>;
   /** アプリを終了し、ダウンロード済みの版を入れる */
   quitAndInstall(): Promise<void>;
+  /**
+   * 今の更新の状態。以後の変化は、殻が処理本体へ知らせる
+   * （`electron/lib/backendProcess/protocol.ts` の `updateStatus`）
+   */
   getStatus(): Promise<HostUpdateStatus>;
 }
 

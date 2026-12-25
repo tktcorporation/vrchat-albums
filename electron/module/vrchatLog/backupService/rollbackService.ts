@@ -1,21 +1,38 @@
-import type { Dirent } from 'node:fs';
-import { promises as fs } from 'node:fs';
-import * as path from 'node:path';
-
-type NodeDirent = Dirent;
-
+import * as datefns from 'date-fns';
 import { Effect } from 'effect';
 import { match } from 'ts-pattern';
 
+import { toError } from '../../../lib/errorMapping';
 import { logger } from '../../../lib/logger';
 import {
-  RollbackBackupDirNotFound,
-  RollbackDbRebuildFailed,
-  RollbackMetadataNotFound,
-  RollbackNoDirsRestored,
-  RollbackNoValidMonthData,
+  type LogInfo,
+  replaceLogRecords,
+  toLogRecordKey,
+} from '../../logInfo/logRecords';
+import {
+  isRawLogMissing,
+  reloadRawLogsHoldingLock,
+  withLogSyncLock,
+} from '../../logSync/service';
+import {
+  type LogStoreAccessFailed,
+  readStoredLinesAround,
+  removeLogLines,
+} from '../fileHandlers/logStorageManager';
+import { castToVRChatLogLine } from '../model';
+import { convertLogLinesToWorldAndPlayerJoinLogInfos } from '../parsers';
+import {
+  backupService,
+  getBackupErrorMessage,
+  type ImportBackupMetadata,
+} from './backupService';
+import {
+  RollbackNotUndoable,
+  RollbackReloadFailed,
   type RollbackServiceError,
+  RollbackStatusNotSaved,
 } from './errors';
+import type { ImportJournal } from './importJournal';
 
 /**
  * RollbackServiceError からユーザー向けメッセージを取得
@@ -23,286 +40,107 @@ import {
 export const getRollbackErrorMessage = (error: RollbackServiceError): string =>
   match(error)
     .with(
-      { _tag: 'RollbackBackupDirNotFound' },
-      (e) => `バックアップディレクトリが見つかりません: ${e.path}`,
+      { _tag: 'RollbackNotUndoable' },
+      () =>
+        'この取り込みは元に戻せません。元に戻せるのは、まだ戻していない、いちばん新しい取り込みだけです',
     )
     .with(
-      { _tag: 'RollbackMetadataNotFound' },
-      (e) => `メタデータファイルが見つかりません: ${e.path}`,
+      { _tag: 'LogStoreAccessFailed' },
+      (e) =>
+        `ログを書き換えられませんでした。もう一度「元に戻す」を押すと続きから戻します: ${e.message}`,
     )
     .with(
-      { _tag: 'RollbackNoValidMonthData' },
-      (e) => `有効な月別データが見つかりません: ${e.path}`,
+      { _tag: 'RollbackReloadFailed' },
+      (e) =>
+        `VRChatのログを読み直せませんでした。もう一度「元に戻す」を押すと続きから戻します: ${e.message}`,
     )
     .with(
-      { _tag: 'RollbackValidationFailed' },
-      (e) => `検証に失敗しました: ${e.message}`,
+      { _tag: 'RollbackStatusNotSaved' },
+      (e) =>
+        `取り込みは元に戻しましたが、履歴に記録できませんでした。もう一度「元に戻す」を押すと記録し直します: ${e.message}`,
     )
-    .with(
-      { _tag: 'RollbackRestoreFailed' },
-      (e) => `復帰に失敗しました: ${e.message}`,
-    )
-    .with(
-      { _tag: 'RollbackNoDirsRestored' },
-      () => 'バックアップからディレクトリを復帰できませんでした',
-    )
-    .with(
-      { _tag: 'RollbackDbRebuildFailed' },
-      (e) => `DB再構築に失敗しました: ${e.message}`,
-    )
-    .exhaustive();
+    .otherwise(getBackupErrorMessage);
 
 /**
- * ファイル/ディレクトリの存在確認
- * fs.statを使用してtry-catchを避ける
- * @returns true if exists, false if not
- */
-const existsAsync = async (targetPath: string): Promise<boolean> => {
-  const stat = await fs.stat(targetPath).catch(() => null);
-  return stat !== null;
-};
-
-import { LOG_SYNC_MODE, syncLogs } from '../../logSync/service';
-import {
-  getLogStoreDir,
-  initLogStoreDir,
-} from '../fileHandlers/logStorageManager';
-import {
-  backupService,
-  getBackupErrorMessage,
-  type ImportBackupMetadata,
-} from './backupService';
-
-/**
- * ロールバックサービス
- * バックアップからlogStoreとDBを復帰
+ * 取り込みで DB に登録した出来事のうち、足した行を取り除いた後も、残る行から読めるもの。
  *
- * @see docs/app-event-export-import.md - エクスポート/インポート仕様
- * @see BackupService - バックアップ作成
- * @see ImportService - インポート処理
+ * 取り込む前から保存してあった行や、同じ出来事を VRChat のログから保存した行（先頭の書き方が違うので別の行になる）が残る。
+ */
+const findRemainingRecords = (
+  journal: ImportJournal,
+): Effect.Effect<LogInfo[], LogStoreAccessFailed> =>
+  Effect.gen(function* () {
+    const added = new Set<string>(Object.values(journal.addedLines).flat());
+    const remainingLines = (yield* readStoredLinesAround([
+      ...Object.keys(journal.addedLines),
+      ...journal.addedRecords.map(({ at }) => datefns.format(at, 'yyyy-MM')),
+    ])).filter((line) => !added.has(line));
+    const addedKeys = new Set(
+      journal.addedRecords.map((key) => JSON.stringify(key)),
+    );
+    return convertLogLinesToWorldAndPlayerJoinLogInfos(
+      remainingLines.map((line) => castToVRChatLogLine(line)),
+    ).logInfos.filter((logInfo) =>
+      addedKeys.has(JSON.stringify(toLogRecordKey(logInfo))),
+    );
+  });
+
+/**
+ * 取り込みを元に戻すサービス
+ *
+ * @see docs/log-sync-architecture.md - 取り込みと、元に戻す処理
  */
 export class RollbackService {
   /**
-   * 指定されたバックアップにロールバック
+   * 取り込みで増えた行と記録だけを、logStore と DB から取り除く。取り込みの後に貯まったログは残る。
+   *
+   * 途中で失敗したり落ちたりしても、取り除く予定の無い行は失わない。履歴は「元に戻す」を押せるまま残り、
+   * もう一度実行すると続きから取り除く。
    */
   rollbackToBackup(
-    backup: ImportBackupMetadata,
-  ): Effect.Effect<void, RollbackServiceError> {
-    return Effect.gen({ self: this }, function* () {
-      logger.info(`Starting rollback to backup: ${backup.id}`);
-
-      const backupPath = path.join(
-        backupService.getBackupBasePath(),
-        backup.exportFolderPath,
-      );
-
-      // logStore の入れ替えはファイルの操作だけなので、DB のトランザクションの外で行う。
-      // DB の再構築は、ログ同期（syncLogs）がログの一括登録を自分のトランザクションで書き込む
-      yield* this.validateBackupData(backupPath);
-
-      // ファイルシステムエラーは予期しないエラーとしてthrow
-      yield* Effect.promise(() => this.clearCurrentLogStore());
-
-      yield* this.restoreLogStoreFromBackup(backupPath);
-
-      yield* this.rebuildDatabaseFromLogStore();
-
-      // バックアップ状態更新。ロールバック自体は成功しているので、失敗しても警告だけ残す
-      backup.status = 'rolled_back';
-      const updateResult = yield* Effect.result(
-        backupService.updateBackupMetadata(backup),
-      );
-      if (updateResult._tag === 'Failure') {
-        logger.warnWithSentry({
-          message: `Failed to update backup metadata after rollback: ${getBackupErrorMessage(updateResult.failure)}`,
-          details: {
-            backupId: backup.id,
-            errorTag: updateResult.failure._tag,
-          },
-        });
-      }
-
-      logger.info(`Rollback completed successfully: ${backup.id}`);
-    });
-  }
-
-  /**
-   * バックアップデータの存在と整合性を確認
-   */
-  private validateBackupData(
-    backupPath: string,
-  ): Effect.Effect<void, RollbackServiceError> {
-    return Effect.gen({ self: this }, function* () {
-      // バックアップディレクトリの存在確認
-      const backupExists = yield* Effect.tryPromise({
-        try: () => existsAsync(backupPath),
-        catch: (e) => {
-          throw e;
-        },
-      }) as Effect.Effect<boolean, RollbackServiceError>;
-
-      if (!backupExists) {
-        return yield* Effect.fail(
-          new RollbackBackupDirNotFound({ path: backupPath }),
-        );
-      }
-
-      // メタデータファイルの存在確認
-      const metadataPath = path.join(backupPath, 'backup-metadata.json');
-      const metadataExists = yield* Effect.tryPromise({
-        try: () => existsAsync(metadataPath),
-        catch: (e) => {
-          throw e;
-        },
-      }) as Effect.Effect<boolean, RollbackServiceError>;
-
-      if (!metadataExists) {
-        return yield* Effect.fail(
-          new RollbackMetadataNotFound({ path: metadataPath }),
-        );
-      }
-
-      // 月別ディレクトリの存在確認
-      // readdir失敗は予期しないエラーなのでthrow
-      const entries = yield* Effect.tryPromise({
-        try: () => fs.readdir(backupPath, { withFileTypes: true }),
-        catch: (e) => {
-          throw e;
-        },
-      }) as Effect.Effect<NodeDirent[], RollbackServiceError>;
-
-      const monthDirs = entries.filter(
-        (entry) => entry.isDirectory() && /^\d{4}-\d{2}$/.test(entry.name),
-      );
-
-      if (monthDirs.length === 0) {
-        return yield* Effect.fail(
-          new RollbackNoValidMonthData({ path: backupPath }),
-        );
-      }
-
-      // 各月別ディレクトリ内のlogStoreファイル確認
-      for (const monthDir of monthDirs) {
-        const monthPath = path.join(backupPath, monthDir.name);
-        const logStoreFile = path.join(
-          monthPath,
-          `logStore-${monthDir.name}.txt`,
-        );
-
-        const logStoreExists = yield* Effect.tryPromise({
-          try: () => existsAsync(logStoreFile),
-          catch: (e) => {
-            throw e;
-          },
-        }) as Effect.Effect<boolean, RollbackServiceError>;
-
-        if (!logStoreExists) {
-          logger.warn(`logStore file not found: ${logStoreFile}`);
-          // 一部のファイルが見つからなくても継続（警告のみ）
+    backupId: string,
+  ): Effect.Effect<ImportBackupMetadata, RollbackServiceError> {
+    return withLogSyncLock((lock) =>
+      Effect.gen(function* () {
+        // 待っている間に別の取り込みや「元に戻す」が終わることがあるので、排他の中で履歴を読む
+        const { undoable, ...backup } =
+          yield* backupService.getBackup(backupId);
+        if (!undoable) {
+          return yield* new RollbackNotUndoable({ backupId });
         }
-      }
 
-      logger.info(
-        `Backup validation completed: ${monthDirs.length} month directories found`,
-      );
-    });
-  }
-
-  /**
-   * 現在のlogStoreディレクトリをクリア
-   * ファイルシステムエラーは予期しないエラーとしてthrow（Sentryに送信）
-   */
-  private async clearCurrentLogStore(): Promise<void> {
-    const logStoreDir = getLogStoreDir();
-
-    // logStoreディレクトリが存在する場合は削除
-    // force: true なのでディレクトリが存在しなくてもエラーにならない
-    // その他のエラー（権限など）は予期しないエラーとしてthrow
-    await fs.rm(logStoreDir, { recursive: true, force: true });
-    logger.info(`Cleared current logStore directory: ${logStoreDir}`);
-
-    // 新しいlogStoreディレクトリを初期化
-    initLogStoreDir();
-  }
-
-  /**
-   * バックアップからlogStoreを復帰
-   * ファイルシステムエラーは予期しないエラーとしてthrow（Sentryに送信）
-   */
-  private restoreLogStoreFromBackup(
-    backupPath: string,
-  ): Effect.Effect<void, RollbackServiceError> {
-    return Effect.gen({ self: this }, function* () {
-      const currentLogStoreDir = getLogStoreDir();
-
-      // バックアップ内の月別フォルダを現在のlogStoreに復帰
-      // readdir失敗は予期しないエラーなのでthrow
-      const backupEntries = yield* Effect.tryPromise({
-        try: () => fs.readdir(backupPath, { withFileTypes: true }),
-        catch: (e) => {
-          throw e;
-        },
-      }) as Effect.Effect<NodeDirent[], RollbackServiceError>;
-
-      const monthDirs = backupEntries.filter(
-        (entry) => entry.isDirectory() && /^\d{4}-\d{2}$/.test(entry.name),
-      );
-
-      // 各月別ディレクトリをコピー
-      // ファイルシステムエラーは予期しないエラーとしてthrow
-      for (const monthDir of monthDirs) {
-        const sourceDir = path.join(backupPath, monthDir.name);
-        const targetDir = path.join(currentLogStoreDir, monthDir.name);
-
-        yield* Effect.tryPromise({
-          try: async () => {
-            await fs.mkdir(targetDir, { recursive: true });
-            await fs.cp(sourceDir, targetDir, { recursive: true, force: true });
-          },
-          catch: (e) => {
-            throw e;
-          },
-        }) as Effect.Effect<void, RollbackServiceError>;
-
-        logger.info(`Restored month directory: ${monthDir.name}`);
-      }
-
-      if (monthDirs.length === 0) {
-        return yield* Effect.fail(
-          new RollbackNoDirsRestored({
-            message: 'No month directories found in backup to restore',
-          }),
+        const journal = yield* backupService.readJournal(backup);
+        const remainingRecords = yield* findRemainingRecords(journal);
+        yield* removeLogLines(new Map(Object.entries(journal.addedLines)));
+        yield* replaceLogRecords(journal.addedRecords, remainingRecords).pipe(
+          // DBQueueError は Error ではない値なので、defect にする前に Error に変換する
+          Effect.catch((error) => Effect.die(toError(error))),
         );
-      }
+        // 取り込むときに VRChat のログのフォルダが無かったか、別のフォルダだったときは、取り除いた行が
+        // 今の VRChat のログにもあるので、すべて読んで足し直す
+        yield* reloadRawLogsHoldingLock(lock).pipe(
+          Effect.catchIf(isRawLogMissing, () => Effect.void),
+          Effect.mapError(
+            (error) => new RollbackReloadFailed({ message: error.message }),
+          ),
+        );
+        const rolledBack: ImportBackupMetadata = {
+          ...backup,
+          status: 'rolled_back',
+        };
+        yield* backupService.saveMetadata(rolledBack).pipe(
+          Effect.mapError(
+            (error) =>
+              new RollbackStatusNotSaved({
+                message: getBackupErrorMessage(error),
+              }),
+          ),
+        );
 
-      logger.info(
-        `Successfully restored ${monthDirs.length} month directories from backup`,
-      );
-    });
-  }
-
-  /**
-   * 復帰したlogStoreからDBを完全再構築
-   * 予期しないエラーは上位のtry-catchでSentryに送信される
-   */
-  private rebuildDatabaseFromLogStore(): Effect.Effect<
-    void,
-    RollbackServiceError
-  > {
-    return Effect.gen(function* () {
-      logger.info('Starting database rebuild from restored logStore');
-
-      // 復帰したlogStoreからDBを完全再構築
-      // syncLogs returns Effect<LogSyncResults, VRChatLogFileError | LogInfoError>
-      yield* syncLogs(LOG_SYNC_MODE.FULL).pipe(
-        Effect.mapError(
-          (syncError) =>
-            new RollbackDbRebuildFailed({ message: syncError.message }),
-        ),
-      );
-
-      logger.info('Database rebuild completed successfully');
-    });
+        logger.info(`Rollback completed successfully: ${backupId}`);
+        return rolledBack;
+      }),
+    );
   }
 }
 

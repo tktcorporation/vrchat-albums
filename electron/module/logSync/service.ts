@@ -1,6 +1,8 @@
 import { Cause, Effect, Exit, Semaphore } from 'effect';
-import { match } from 'ts-pattern';
+import { match, P } from 'ts-pattern';
 
+import { getDBQueue } from '../../lib/dbQueue';
+import { toError } from '../../lib/errorMapping';
 import { logger } from '../../lib/logger';
 import {
   beginInitProgressRun,
@@ -9,10 +11,11 @@ import {
 import type { InitLaunch } from '../initProgress/schema';
 import type { LogInfoError } from '../logInfo/error';
 import type { LogInfoServiceError } from '../logInfo/errors';
+import { insertLogInfos } from '../logInfo/logRecords';
 import { loadLogInfoIndexFromVRChatLog } from '../logInfo/service';
 import { getSettingStore } from '../settingStore';
 import { VRChatLogFileError } from '../vrchatLog/error';
-import type { VRChatLogError } from '../vrchatLog/errors';
+import { convertLogLinesToWorldAndPlayerJoinLogInfos } from '../vrchatLog/service';
 import type { AppendLoglinesResult } from '../vrchatLog/vrchatLogController';
 import { appendLoglinesToFileFromLogFilePathList } from '../vrchatLog/vrchatLogController';
 import type { VRChatPhotoPathModel } from '../vrchatPhoto/model/vrchatPhotoPath.model';
@@ -74,7 +77,7 @@ export const toInitSyncMode = (mode: LogSyncMode): InitLaunch['syncMode'] =>
 const syncMutex = Effect.runSync(Semaphore.make(1));
 
 /**
- * syncMutex の permit を持っていることを示す値。runWithLogSyncLock だけが作れるので、
+ * syncMutex の permit を持っていることを示す値。withLogSyncLock だけが作れるので、
  * これを要求する関数は permit を持たない呼び出し元から呼べない。
  * permit は再入できないため、permit を持ったまま syncLogs を呼ぶと待ち続けてしまう。
  * その場合は syncLogsHoldingLock を使う。
@@ -85,11 +88,7 @@ class LogSyncLockToken {
 }
 export type LogSyncLock = LogSyncLockToken;
 
-type SyncLogsError =
-  | VRChatLogFileError
-  | VRChatLogError
-  | LogInfoError
-  | LogInfoServiceError;
+type SyncLogsError = VRChatLogFileError | LogInfoError | LogInfoServiceError;
 
 /**
  * ログの同期処理を統一的に実行するサービス
@@ -112,10 +111,9 @@ export function syncLogs(
 
 /**
  * permit を既に持っている呼び出し元（起動時の初期化）からログ同期を行う。
- * 進捗は呼び出し元の実行へ送る。実行は呼び出し元が持っているので、開始も終了もしない。
  *
- * @param _lock runWithLogSyncLock から受け取った値。permit を持っていることの証明にだけ使う
- * @param progress 進捗の送り先（起動時の初期化の実行のハンドル）
+ * @param _lock permit を持っていることの証明にだけ使う値
+ * @param progress 進捗を送る、呼び出し元の実行。ここでは開始も終了もしない
  */
 export function syncLogsHoldingLock(
   _lock: LogSyncLock,
@@ -126,7 +124,16 @@ export function syncLogsHoldingLock(
 }
 
 /**
- * syncMutex の permit を取ってから task を実行し、完了（成功・失敗とも）で permit を返す。
+ * syncMutex の permit を持っている間だけ task を実行する。
+ * logStore のファイルや、ログから作った DB の行を書き換える処理を、ログ同期と重ならないようにするために使う。
+ */
+export const withLogSyncLock = <A, E>(
+  task: (lock: LogSyncLock) => Effect.Effect<A, E>,
+): Effect.Effect<A, E> =>
+  syncMutex.withPermits(1)(Effect.suspend(() => task(new LogSyncLockToken())));
+
+/**
+ * `withLogSyncLock` の Promise 版。
  * 起動時の初期化が、進捗ストリームの実行の開始から終了までを単独の同期と重ならないようにするために使う。
  * task の reject はそのまま呼び出し元へ伝える。
  */
@@ -134,9 +141,7 @@ export const runWithLogSyncLock = async <T>(
   task: (lock: LogSyncLock) => Promise<T>,
 ): Promise<T> => {
   const exit = await Effect.runPromiseExit(
-    syncMutex.withPermits(1)(
-      Effect.promise(() => task(new LogSyncLockToken())),
-    ),
+    withLogSyncLock((lock) => Effect.promise(() => task(lock))),
   );
   return Exit.match(exit, {
     onSuccess: (value) => value,
@@ -145,6 +150,58 @@ export const runWithLogSyncLock = async <T>(
     },
   });
 };
+
+/** VRChat のログファイルから、まだ保存していない行を logStore に足す */
+const appendRawLogs = (
+  processAll: boolean,
+  progress?: InitProgressRun,
+): Effect.Effect<AppendLoglinesResult, VRChatLogFileError> =>
+  Effect.tryPromise({
+    try: () => appendLoglinesToFileFromLogFilePathList(processAll, progress),
+    catch: (error) => {
+      logger.error({
+        message: 'Failed to append log lines',
+        details: {
+          error: error instanceof Error ? error.message : String(error),
+        },
+      });
+      if (error instanceof VRChatLogFileError) {
+        return error;
+      }
+      return new VRChatLogFileError({
+        code: 'UNKNOWN',
+        message: error instanceof Error ? error.message : String(error),
+      });
+    },
+  });
+
+/** VRChat のログのフォルダかファイルが無いための失敗か */
+export const isRawLogMissing = (error: unknown): boolean =>
+  match(error)
+    .with(
+      { code: P.union('LOG_FILES_NOT_FOUND', 'LOG_FILE_DIR_NOT_FOUND') },
+      () => true,
+    )
+    .otherwise(() => false);
+
+/**
+ * 今ある VRChat のログをすべて読み、logStore と DB に無い分を足す。
+ * 差分同期は DB の最新の日時より前の行を読まないので、古い記録を足す前と、途中の行を取り除いた後に使う。
+ */
+export const reloadRawLogsHoldingLock = (
+  _lock: LogSyncLock,
+): Effect.Effect<void, VRChatLogFileError> =>
+  Effect.gen(function* () {
+    const { processedLogLines } = yield* appendRawLogs(true);
+    const { logInfos } =
+      convertLogLinesToWorldAndPlayerJoinLogInfos(processedLogLines);
+    yield* (
+      getDBQueue()
+        .transaction((tx) => insertLogInfos(tx, logInfos), 'logSync.reload')
+        // DBQueueError は Error ではない値なので、defect にする前に Error に変換する
+        .pipe(Effect.catch((error) => Effect.die(toError(error))))
+    );
+  });
 
 /**
  * appendLoglines → loadLogInfo を順に実行する本体。permit の取得は呼び出し側が行う。
@@ -161,24 +218,7 @@ const runSync = (
     // Step 1: VRChatログファイルから新しいログ行を抽出・保存
     // ファイル単位の進捗は appendLoglinesToFileFromLogFilePathList 内で送られる
     progress.stage('log_append', 0);
-    const appendResult: AppendLoglinesResult = yield* Effect.tryPromise({
-      try: () => appendLoglinesToFileFromLogFilePathList(isFullSync, progress),
-      catch: (error) => {
-        logger.error({
-          message: 'Failed to append log lines',
-          details: {
-            error: error instanceof Error ? error.message : String(error),
-          },
-        });
-        if (error instanceof VRChatLogFileError) {
-          return error;
-        }
-        return new VRChatLogFileError({
-          code: 'UNKNOWN',
-          message: error instanceof Error ? error.message : String(error),
-        });
-      },
-    });
+    const appendResult = yield* appendRawLogs(isFullSync, progress);
     progress.stage('log_append', 100);
 
     // Step 2: 保存されたログをデータベースに読み込む

@@ -1,20 +1,13 @@
-/**
- * エクスポートサービスの Data.TaggedError 定義
- *
- * @see docs/superpowers/specs/2026-03-22-effect-native-error-handling-design.md
- */
-
 import { Data } from 'effect';
 
-/** エクスポート先ディレクトリの作成に失敗 */
-export class ExportDirCreateFailed extends Data.TaggedError(
-  'ExportDirCreateFailed',
+/** 保存済みのログを読めない */
+export class ExportLogReadFailed extends Data.TaggedError(
+  'ExportLogReadFailed',
 )<{
-  path: string;
   message: string;
 }> {}
 
-/** エクスポートファイルの書き込みに失敗 */
+/** 書き出し先に書き込めない */
 export class ExportFileWriteFailed extends Data.TaggedError(
   'ExportFileWriteFailed',
 )<{
@@ -22,15 +15,5 @@ export class ExportFileWriteFailed extends Data.TaggedError(
   message: string;
 }> {}
 
-/** エクスポート用のDBクエリに失敗 */
-export class ExportDbQueryFailed extends Data.TaggedError(
-  'ExportDbQueryFailed',
-)<{
-  message: string;
-}> {}
-
-/** エクスポートエラーの Union 型 */
-export type ExportServiceError =
-  | ExportDirCreateFailed
-  | ExportFileWriteFailed
-  | ExportDbQueryFailed;
+/** 書き出しの失敗 */
+export type ExportServiceError = ExportLogReadFailed | ExportFileWriteFailed;

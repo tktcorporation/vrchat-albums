@@ -246,10 +246,7 @@ export const performMigration = (): Effect.Effect<MigrationResult> => {
         const { importService } =
           await import('../vrchatLog/importService/importService');
         const importExit = await Effect.runPromiseExit(
-          importService.importLogStoreFiles([oldLogStorePath], async () => {
-            // DBLogProvider is not needed for migration
-            return [];
-          }),
+          importService.importLogStoreFiles([oldLogStorePath]),
         );
         if (Exit.isSuccess(importExit)) {
           result.details.logStore = true;
@@ -258,7 +255,11 @@ export const performMigration = (): Effect.Effect<MigrationResult> => {
           const failOpt = Cause.findErrorOption(importExit.cause);
           if (Option.isSome(failOpt)) {
             const importError = failOpt.value;
-            result.errors.push(`LogStore import failed: ${importError._tag}`);
+            if (importError._tag === 'ImportNoFilesFound') {
+              logger.warn('LogStore migration skipped: no log files');
+            } else {
+              result.errors.push(`LogStore import failed: ${importError._tag}`);
+            }
           } else {
             // Unexpected error (defect)
             const dieOpt = Result.getSuccess(
@@ -278,12 +279,11 @@ export const performMigration = (): Effect.Effect<MigrationResult> => {
       }
 
       // 3. Create migration marker if any migration was successful
-      // logStore の存在確認自体が失敗した場合はマーカーを書かず、次回に再試行させる。
+      // ログを移せなかったときはマーカーを書かず、次の起動でもう一度案内させる。
       // 再実行しても config.json の再コピーは旧アプリの同じファイルで上書きするだけで、
       // アプリの設定は v0-settings.json 側にあるため現在の設定を失わない
-      const logStoreAccessFailed = Result.isFailure(logStoreExists);
       if (
-        !logStoreAccessFailed &&
+        result.errors.length === 0 &&
         (result.details.settings ||
           result.details.logStore ||
           result.details.database)

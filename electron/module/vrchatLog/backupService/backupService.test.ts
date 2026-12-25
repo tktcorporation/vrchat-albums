@@ -1,16 +1,12 @@
 import type { Dirent } from 'node:fs';
 import { promises as fs } from 'node:fs';
-import * as path from 'node:path';
 
-import { Cause, Effect, Exit, Option, Result } from 'effect';
+import { Cause, Effect, Exit, Option } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { registerHost } from '../../../lib/host';
 import { createTestHost } from '../../../lib/host/testHost';
-import type { LogRecord } from '../converters/dbToLogStore';
-import type { ExportResult } from '../exportService/exportService';
-import * as exportServiceModule from '../exportService/exportService';
-import type { DBLogProvider, ImportBackupMetadata } from './backupService';
+import type { ImportBackupMetadata } from './backupService';
 import { backupService, getBackupErrorMessage } from './backupService';
 
 // モックの設定
@@ -19,32 +15,11 @@ vi.mock('node:fs', () => ({
     access: vi.fn(),
     readdir: vi.fn(),
     readFile: vi.fn(),
-    writeFile: vi.fn(),
-    mkdir: vi.fn(),
   },
 }));
 
 // サービスがユーザーデータとして読むディレクトリをテスト用に差し替える
 registerHost(createTestHost({ paths: { userData: '/mocked/userData' } }));
-
-vi.mock('../exportService/exportService', () => ({
-  exportLogStoreFromDB: vi.fn(),
-}));
-
-// Helper function to create a mock Dirent
-// const _createMockDirent = (name: string, isDir: boolean) =>
-//   ({
-//     name,
-//     isDirectory: () => isDir,
-//     isFile: () => !isDir,
-//     isBlockDevice: () => false,
-//     isCharacterDevice: () => false,
-//     isFIFO: () => false,
-//     isSocket: () => false,
-//     isSymbolicLink: () => false,
-//     path: '',
-//     parentPath: '',
-//   }) as unknown as Dirent<NonSharedBuffer>;
 
 describe('backupService', () => {
   beforeEach(() => {
@@ -53,116 +28,6 @@ describe('backupService', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-  });
-
-  describe('createPreImportBackup', () => {
-    const mockGetDBLogs: DBLogProvider = async () => {
-      return [] as LogRecord[];
-    };
-
-    it('エクスポート機能を使用してバックアップを作成できる', async () => {
-      const mockTimestamp = new Date('2023-12-01T14:30:45');
-      vi.setSystemTime(mockTimestamp);
-
-      const mockExportResult: ExportResult = {
-        totalLogLines: 100,
-        exportedFiles: [
-          path.join(
-            '/mocked/userData/backups',
-            'vrchat-albums-export_2023-12-01_14-30-45',
-            '2023-11',
-            'logStore-2023-11.txt',
-          ),
-        ],
-        exportStartTime: mockTimestamp,
-        exportEndTime: mockTimestamp,
-      };
-
-      vi.mocked(exportServiceModule.exportLogStoreFromDB).mockReturnValue(
-        Effect.succeed(mockExportResult),
-      );
-      vi.mocked(fs.writeFile).mockResolvedValue(undefined);
-      vi.mocked(fs.mkdir).mockResolvedValue(undefined);
-
-      const backup = await Effect.runPromise(
-        backupService.createPreImportBackup(mockGetDBLogs),
-      );
-      expect(backup.id).toBe('backup_20231201_143045');
-      expect(backup.backupTimestamp).toEqual(mockTimestamp);
-      expect(backup.exportFolderPath).toBe(
-        'vrchat-albums-export_2023-12-01_14-30-45',
-      );
-      expect(backup.status).toBe('completed');
-      expect(backup.totalLogLines).toBe(100);
-      expect(backup.exportedFiles).toEqual(mockExportResult.exportedFiles);
-
-      // エクスポート関数が正しいパラメータで呼ばれたことを確認
-      expect(exportServiceModule.exportLogStoreFromDB).toHaveBeenCalledWith(
-        {
-          outputBasePath: path.join('/mocked/userData', 'backups'),
-        },
-        mockGetDBLogs,
-      );
-
-      // メタデータファイルが保存されたことを確認
-      expect(fs.writeFile).toHaveBeenCalledWith(
-        path.join(
-          '/mocked/userData/backups',
-          'vrchat-albums-export_2023-12-01_14-30-45',
-          'backup-metadata.json',
-        ),
-        expect.any(String),
-      );
-    });
-
-    it('エクスポートに失敗した場合は例外がスローされる', async () => {
-      // 予期しないエラーなので die (defect) として伝播される
-      vi.mocked(exportServiceModule.exportLogStoreFromDB).mockReturnValue(
-        Effect.die(new Error('Export failed')),
-      );
-
-      const exit = await Effect.runPromiseExit(
-        backupService.createPreImportBackup(mockGetDBLogs),
-      );
-
-      expect(Exit.isFailure(exit)).toBe(true);
-      if (Exit.isFailure(exit)) {
-        const dieOpt = Result.getSuccess(Cause.findDefect(exit.cause));
-        expect(Option.isSome(dieOpt)).toBe(true);
-        if (Option.isSome(dieOpt)) {
-          expect(dieOpt.value).toBeInstanceOf(Error);
-          expect((dieOpt.value as Error).message).toBe('Export failed');
-        }
-      }
-    });
-  });
-
-  describe('updateBackupMetadata', () => {
-    it('バックアップメタデータを更新できる', async () => {
-      const metadata: ImportBackupMetadata = {
-        id: 'backup_20231201_143045',
-        backupTimestamp: new Date('2023-12-01T14:30:45'),
-        exportFolderPath: 'vrchat-albums-export_2023-12-01_14-30-45',
-        sourceFiles: ['/path/to/import.txt'],
-        status: 'completed',
-        importTimestamp: new Date('2023-12-01T14:35:00'),
-        totalLogLines: 100,
-        exportedFiles: ['logStore-2023-11.txt'],
-      };
-
-      vi.mocked(fs.mkdir).mockResolvedValue(undefined);
-      vi.mocked(fs.writeFile).mockResolvedValue(undefined);
-
-      await Effect.runPromise(backupService.updateBackupMetadata(metadata));
-      expect(fs.writeFile).toHaveBeenCalledWith(
-        path.join(
-          '/mocked/userData/backups',
-          'vrchat-albums-export_2023-12-01_14-30-45',
-          'backup-metadata.json',
-        ),
-        JSON.stringify(metadata, null, 2),
-      );
-    });
   });
 
   describe('getBackupHistory', () => {

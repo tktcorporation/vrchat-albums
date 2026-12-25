@@ -1,16 +1,8 @@
-import path from 'node:path';
-
-import { Effect } from 'effect';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import * as client from '../../lib/db/client';
-import { type getSettingStore, initSettingStoreForTest } from '../settingStore';
-import {
-  getVRChaLogInfoFromLogPath,
-  type VRChatPlayerLeaveLog,
-} from '../vrchatLog/service';
-import { getValidVRChatLogFileDir } from '../vrchatLogFileDir/service';
-import * as model from './playerLeaveLog.service';
+import { insertVRChatPlayerLeaveLogs } from './playerLeaveLog.model';
+import { findLatestPlayerLeaveLog } from './playerLeaveLog.service';
 
 describe('module/VRChatPlayerLeaveLogModel', () => {
   beforeAll(async () => {
@@ -22,44 +14,23 @@ describe('module/VRChatPlayerLeaveLogModel', () => {
   });
 
   it('creates and reads leave logs', async () => {
-    const storedVRChatLogFilesDirPath = {
-      value: path.join(process.cwd(), 'debug', 'logs'),
+    const latestLeave = {
+      leaveDateTime: new Date('2024-01-02T10:00:00Z'),
+      playerName: 'Bob',
+      playerId: 'usr_00000000-0000-0000-0000-000000000002',
     };
-    initSettingStoreForTest({
-      getLogFilesDir: () => storedVRChatLogFilesDirPath.value,
-    } as unknown as ReturnType<typeof getSettingStore>);
 
-    const logFilesDirPath = await Effect.runPromise(getValidVRChatLogFileDir());
+    // 登録の順ではなく日時で最新を選ぶことを確かめるため、最新の行を先頭に置く
+    const createdLogs = insertVRChatPlayerLeaveLogs(client.getDB(), [
+      latestLeave,
+      {
+        leaveDateTime: new Date('2024-01-01T10:00:00Z'),
+        playerName: 'Alice',
+        playerId: 'usr_00000000-0000-0000-0000-000000000001',
+      },
+    ]);
+    expect(createdLogs).toHaveLength(2);
 
-    const logInfoList = await Effect.runPromise(
-      getVRChaLogInfoFromLogPath(logFilesDirPath.path),
-    );
-
-    const leaveLogList = logInfoList.filter(
-      (logInfo): logInfo is VRChatPlayerLeaveLog =>
-        logInfo.logType === 'playerLeave',
-    );
-    console.log(leaveLogList);
-
-    // 退出ログの作成をテスト
-    const createdLogs =
-      await model.createVRChatPlayerLeaveLogModel(leaveLogList);
-    expect(createdLogs.length).toBeGreaterThan(0);
-
-    // 最新の退出ログを取得してテスト
-    const latestLog = await model.findLatestPlayerLeaveLog();
-    expect(latestLog).not.toBeNull();
-    if (latestLog) {
-      expect(latestLog.playerName).toBeDefined();
-      expect(latestLog.playerId).toBeDefined();
-      expect(latestLog.leaveDateTime).toBeInstanceOf(Date);
-    }
-
-    // 日時でフィルタリングしたリストの取得をテスト
-    const filteredLogs = await model.findVRChatPlayerLeaveLogList({
-      gtLeaveDateTime: new Date(2020, 0, 1),
-      orderByLeaveDateTime: 'desc',
-    });
-    expect(Array.isArray(filteredLogs)).toBe(true);
+    expect(await findLatestPlayerLeaveLog()).toMatchObject(latestLeave);
   });
 });

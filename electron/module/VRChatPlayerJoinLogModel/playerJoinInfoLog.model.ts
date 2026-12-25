@@ -1,4 +1,3 @@
-import * as dateFns from 'date-fns';
 import {
   and,
   asc,
@@ -75,42 +74,6 @@ const joinDateTimeInRange = (start: Date, end: Date | null): SQL | undefined =>
     gte(vrchatPlayerJoinLogs.joinDateTime, start),
     end === null ? undefined : lt(vrchatPlayerJoinLogs.joinDateTime, end),
   );
-
-/**
- * joinDateTime を２つ取得して、その間にある playerJoinLog を取得する
- * endJoinDateTime がない場合は以降のデータを最大n日分取得する
- */
-export const getVRChatPlayerJoinLogListByJoinDateTime = async (
-  props:
-    | {
-        gteJoinDateTime: Date;
-        ltJoinDateTime: Date;
-        getUntilDays: null;
-      }
-    | {
-        gteJoinDateTime: Date;
-        ltJoinDateTime: null;
-        // endJoinDateTime がない場合は以降のデータを最大n日分取得する
-        getUntilDays: number;
-      }
-    | {
-        gteJoinDateTime: Date;
-        ltJoinDateTime: null;
-        // getUntilDaysもnullの場合は無制限に取得する
-        getUntilDays: null;
-      },
-): Promise<VRChatPlayerJoinLogModel[]> => {
-  const end =
-    props.ltJoinDateTime ??
-    (props.getUntilDays === null
-      ? null
-      : dateFns.addDays(props.gteJoinDateTime, props.getUntilDays));
-  return getDB()
-    .select()
-    .from(vrchatPlayerJoinLogs)
-    .where(joinDateTimeInRange(props.gteJoinDateTime, end))
-    .all();
-};
 
 /**
  * 複数の日時範囲のプレイヤー参加ログを一度のクエリで取得する

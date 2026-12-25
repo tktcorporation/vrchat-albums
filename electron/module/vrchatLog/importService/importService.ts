@@ -4,26 +4,42 @@ import * as path from 'node:path';
 
 type NodeDirent = Dirent;
 
-import { Effect, Result } from 'effect';
+import { Effect } from 'effect';
 import { match, P } from 'ts-pattern';
 
+import { getDBQueue } from '../../../lib/dbQueue';
+import { toError } from '../../../lib/errorMapping';
 import { logger } from '../../../lib/logger';
-import { pathExistsAsync } from '../../../lib/pathExists';
-import { LOG_SYNC_MODE, syncLogs } from '../../logSync/service';
+import { pushAll } from '../../../lib/pushAll';
+import {
+  findUnregistered,
+  insertLogInfos,
+  toLogRecordKey,
+} from '../../logInfo/logRecords';
+import {
+  isRawLogMissing,
+  reloadRawLogsHoldingLock,
+  withLogSyncLock,
+} from '../../logSync/service';
 import {
   backupService,
-  type DBLogProvider,
+  getBackupErrorMessage,
   type ImportBackupMetadata,
 } from '../backupService/backupService';
-import { appendLoglinesToFile } from '../fileHandlers/logStorageManager';
-import { type VRChatLogLine, VRChatLogLineSchema } from '../model';
+import { isInPartialExport } from '../exportService/exportService';
+import {
+  appendLinesByMonth,
+  findUnstoredLines,
+} from '../fileHandlers/logStorageManager';
+import { castToVRChatLogLine, type VRChatLogLine } from '../model';
+import { convertLogLinesToWorldAndPlayerJoinLogInfos } from '../parsers';
 import {
   ImportBackupFailed,
-  ImportDbSyncFailed,
   ImportFileAccessFailed,
-  ImportFileNotFound,
+  ImportInterrupted,
   ImportNoFilesFound,
   type ImportServiceError,
+  ImportSyncFailed,
 } from './errors';
 
 /**
@@ -33,29 +49,51 @@ export const getImportErrorMessage = (error: ImportServiceError): string =>
   match(error)
     .with(
       { _tag: 'ImportNoFilesFound' },
-      () => 'インポート対象のlogStoreファイルが見つかりませんでした',
+      (e) =>
+        `インポート対象のlogStoreファイルが見つかりませんでした: ${e.paths.map((p) => path.basename(p)).join(', ')}`,
     )
     .with(
       { _tag: 'ImportBackupFailed' },
       (e) => `バックアップに失敗しました: ${e.message}`,
     )
     .with(
-      { _tag: 'ImportFileNotFound' },
-      (e) => `ファイルが見つかりません: ${e.path}`,
-    )
-    .with(
       { _tag: 'ImportFileAccessFailed' },
       (e) => `ファイルにアクセスできません: ${e.path} (${e.message})`,
     )
     .with(
-      { _tag: 'ImportDbSyncFailed' },
-      (e) => `DB同期に失敗しました: ${e.message}`,
+      { _tag: 'ImportSyncFailed' },
+      (e) => `VRChatのログを読めないため、取り込みませんでした: ${e.message}`,
     )
     .with(
-      { _tag: 'ImportLogstoreIntegrationFailed' },
-      (e) => `logStore統合に失敗しました: ${e.message}`,
+      { _tag: 'ImportInterrupted' },
+      (e) =>
+        `途中で止まりました。履歴の「元に戻す」で、足した分を取り除けます: ${e.message}`,
     )
     .exhaustive();
+
+/**
+ * ドライブの直下に OS が作る、中を読めないフォルダ。ドライブごと選んだときに取り込みを止めないよう、読めなければ飛ばす。
+ * 大文字と小文字はドライブによって違う（`$Recycle.Bin` など）ので、小文字にそろえて比べる
+ */
+const SYSTEM_DIRS = new Set([
+  'system volume information',
+  '$recycle.bin',
+  'recovery',
+  '.trashes',
+  '.spotlight-v100',
+  '.fseventsd',
+]);
+
+/** 読めないパスがあれば取り込みを止める */
+const failAccess =
+  (targetPath: string) =>
+  (cause: unknown): never => {
+    throw new ImportFileAccessFailed({
+      path: targetPath,
+      message: toError(cause).message,
+      cause,
+    });
+  };
 
 /**
  * インポート結果
@@ -64,11 +102,16 @@ export interface ImportResult {
   success: boolean;
   backup: ImportBackupMetadata;
   importedData: {
-    logLines: VRChatLogLine[];
     totalLines: number;
     processedFiles: string[];
   };
 }
+
+/** 並べ替えに使う、拡張子を除いた場所。拡張子があると、分けて書いた月の続き（`logStore-YYYY-MM-<日時>.txt`）が先に並ぶ */
+const readingOrder = (filePath: string): string => {
+  const { dir, name } = path.parse(filePath);
+  return path.join(dir, name);
+};
 
 /**
  * インポートサービス
@@ -81,135 +124,184 @@ export interface ImportResult {
 export class ImportService {
   /**
    * logStoreファイルまたはディレクトリをインポート
+   *
+   * logStore への追記と DB への登録しかしないので、今ある記録は変わらない。途中で失敗したり落ちたりしても、
+   * 履歴の「元に戻す」で、足した分だけを取り除ける。
    */
   importLogStoreFiles(
     paths: string[],
-    getDBLogs: DBLogProvider,
   ): Effect.Effect<ImportResult, ImportServiceError> {
     return Effect.gen({ self: this }, function* () {
       logger.info(`Starting import process for ${paths.length} paths`);
 
-      // 1. パスからlogStoreファイルを収集（ディレクトリも対応）
+      const importedData = yield* this.readLogStoreFiles(paths);
+      const backup = yield* this.storeLogLines(paths, importedData.logLines);
+
+      const { logLines, processedFiles } = importedData;
+      logger.info(
+        `Import completed successfully: ${logLines.length} lines from ${processedFiles.length} files`,
+      );
+      return {
+        success: true,
+        backup,
+        importedData: { totalLines: logLines.length, processedFiles },
+      };
+    });
+  }
+
+  /** 取り込み元のファイルをすべて読む。ここで失敗すれば、何も変えずに終わる */
+  private readLogStoreFiles(
+    paths: string[],
+  ): Effect.Effect<
+    { logLines: VRChatLogLine[]; processedFiles: string[] },
+    ImportServiceError
+  > {
+    return Effect.gen({ self: this }, function* () {
       const filePaths = yield* Effect.tryPromise({
         try: () => this.collectLogStoreFiles(paths),
         catch: (e): ImportServiceError =>
           match(e)
-            .with(P.instanceOf(ImportFileAccessFailed), (accessError) => {
-              return accessError;
-            })
+            .with(
+              P.instanceOf(ImportFileAccessFailed),
+              P.instanceOf(ImportNoFilesFound),
+              (expected) => expected,
+            )
             .otherwise((unexpected) => {
               // Unexpected errors should propagate
               throw unexpected;
             }),
       });
-
       if (filePaths.length === 0) {
         return yield* Effect.fail(new ImportNoFilesFound({ paths }));
       }
 
-      logger.info(`Found ${filePaths.length} logStore files to import`);
-
-      // 2. インポート前バックアップ作成（エクスポート機能活用）
-      const backup = yield* backupService
-        .createPreImportBackup(getDBLogs)
-        .pipe(
-          Effect.mapError(
-            (backupError) =>
-              new ImportBackupFailed({ message: backupError.message }),
-          ),
+      const logLines: VRChatLogLine[] = [];
+      for (const filePath of filePaths) {
+        const content = yield* Effect.tryPromise({
+          try: () => fs.readFile(filePath, 'utf8'),
+          catch: (cause) =>
+            new ImportFileAccessFailed({
+              path: filePath,
+              message: toError(cause).message,
+              cause,
+            }),
+        });
+        pushAll(
+          logLines,
+          content
+            .split('\n')
+            .map((line) => castToVRChatLogLine(line.replace(/\r$/, '')))
+            .filter((line) => line.trim() !== ''),
         );
-
-      // 3. バックアップにインポート情報を追加
-      backup.sourceFiles = paths; // 元の指定パスを記録
-      backup.importTimestamp = new Date();
-
-      yield* backupService
-        .updateBackupMetadata(backup)
-        .pipe(
-          Effect.mapError(
-            (updateError) =>
-              new ImportBackupFailed({ message: updateError.message }),
-          ),
-        );
-
-      // 4. ファイル検証
-      yield* Effect.tryPromise({
-        try: () => this.validateLogStoreFilesInternal(filePaths),
-        catch: (e) => {
-          // ImportServiceError thrown from validateLogStoreFilesInternal
-          if (typeof e === 'object' && e !== null && '_tag' in e) {
-            return e as ImportServiceError;
-          }
-          // Unexpected errors should propagate
-          throw e;
-        },
-      });
-
-      // 5. logStoreファイル解析・統合（既存システム活用）
-      const importedData = yield* this.parseAndIntegrateLogStore(filePaths);
-
-      // 6. DB同期（既存のsyncLogs使用）
-      // syncLogs returns Effect<LogSyncResults, VRChatLogFileError | LogInfoError>
-      yield* syncLogs(LOG_SYNC_MODE.INCREMENTAL).pipe(
-        Effect.mapError(
-          (syncError) => new ImportDbSyncFailed({ message: syncError.message }),
-        ),
-      );
-
-      logger.info(
-        `Import completed successfully: ${importedData.totalLines} lines from ${importedData.processedFiles.length} files`,
-      );
-
-      return {
-        success: true,
-        backup,
-        importedData,
-      };
+      }
+      return { logLines, processedFiles: filePaths };
     });
+  }
+
+  /** 読んだ行を logStore と DB に足す。何が増えるかを先に保存する */
+  private storeLogLines(
+    sourceFiles: string[],
+    logLines: VRChatLogLine[],
+  ): Effect.Effect<ImportBackupMetadata, ImportServiceError> {
+    return withLogSyncLock((lock) =>
+      Effect.gen(function* () {
+        // 先に VRChat のログをすべて読む。差分同期は DB の最新の日時より前の行を読まないので、前の取り込みで
+        // 新しい記録が入っていると、VRChat のログにもある行が「この取り込みで増えた行」に混ざってしまう。
+        // VRChat のログが無い PC への取り込みでは、読むものが無いので続ける
+        yield* reloadRawLogsHoldingLock(lock).pipe(
+          Effect.catchIf(isRawLogMissing, () => Effect.void),
+          Effect.mapError(
+            (error) => new ImportSyncFailed({ message: error.message }),
+          ),
+        );
+
+        const unstoredLines = yield* findUnstoredLines(logLines).pipe(
+          Effect.mapError(
+            (error) => new ImportBackupFailed({ message: error.message }),
+          ),
+        );
+        const { logInfos } =
+          convertLogLinesToWorldAndPlayerJoinLogInfos(logLines);
+        const backup = yield* backupService
+          .createBackup({
+            sourceFiles,
+            journal: {
+              version: 1,
+              addedLines: Object.fromEntries(
+                [...unstoredLines].map(([yearMonth, lines]) => [
+                  yearMonth,
+                  [...lines],
+                ]),
+              ),
+              addedRecords: findUnregistered(logInfos.map(toLogRecordKey)),
+            },
+          })
+          .pipe(
+            Effect.mapError(
+              (error) =>
+                new ImportBackupFailed({
+                  message: getBackupErrorMessage(error),
+                }),
+            ),
+          );
+
+        yield* appendLinesByMonth(unstoredLines).pipe(
+          Effect.andThen(
+            getDBQueue()
+              .transaction(
+                (tx) => insertLogInfos(tx, logInfos),
+                'import.insert',
+              )
+              .pipe(Effect.orDie),
+          ),
+          Effect.catchDefect((cause) =>
+            Effect.fail(
+              new ImportInterrupted({ message: toError(cause).message, cause }),
+            ),
+          ),
+        );
+        return backup;
+      }),
+    );
   }
 
   /**
    * 指定されたパスからlogStoreファイルを収集（ディレクトリ再帰検索対応）
+   * 選んだものの一部だけを取り込んで成功と伝えないよう、ログの無いパスが 1 つでもあれば失敗する
    * 予期しないエラーはthrowされる（Sentryに送信）
    */
   private async collectLogStoreFiles(paths: string[]): Promise<string[]> {
     const allFiles: string[] = [];
+    const pathsWithoutLogs: string[] = [];
 
     for (const targetPath of paths) {
-      // パスの存在確認
-      const accessExists = await this.checkPathExists(targetPath);
-      if (!accessExists) {
-        logger.warn(`Path not found, skipping: ${targetPath}`);
-        continue;
+      if (isInPartialExport(targetPath)) {
+        throw new ImportFileAccessFailed({
+          path: targetPath,
+          message: '書き出しの途中で止まったフォルダです',
+          cause: null,
+        });
       }
-
-      // stat は予期しないエラーなので throw
-      const stat = await fs.stat(targetPath);
-
-      if (stat.isFile()) {
-        // ファイルの場合：logStoreファイルかどうかチェック
-        if (this.isLogStoreFile(targetPath)) {
-          allFiles.push(targetPath);
-          logger.info(`Added file: ${path.basename(targetPath)}`);
-        } else {
-          logger.warn(
-            `Skipping non-logStore file: ${path.basename(targetPath)}`,
-          );
-        }
-      } else if (stat.isDirectory()) {
-        // ディレクトリの場合：再帰検索
-        const foundFiles = await this.findLogStoreFilesInDirectory(targetPath);
-        allFiles.push(...foundFiles);
-        logger.info(
-          `Found ${foundFiles.length} files in directory: ${path.basename(
-            targetPath,
-          )}`,
-        );
+      const stat = await fs.stat(targetPath).catch(failAccess(targetPath));
+      const files = await match(stat)
+        .when(
+          (target) => target.isDirectory(),
+          () => this.findLogStoreFilesInDirectory(targetPath),
+        )
+        .otherwise(() => (this.isLogStoreFile(targetPath) ? [targetPath] : []));
+      if (files.length === 0) {
+        pathsWithoutLogs.push(targetPath);
       }
+      pushAll(allFiles, files);
+    }
+    if (pathsWithoutLogs.length > 0) {
+      throw new ImportNoFilesFound({ paths: pathsWithoutLogs });
     }
 
-    // 重複除去
-    const uniqueFiles = [...new Set(allFiles)];
+    // ワールド参加の 2 行は月をまたぐことがあるので、どの順に選んでも、フォルダごとに古い月から続けて読む
+    const uniqueFiles = [...new Set(allFiles)].toSorted((a, b) =>
+      readingOrder(a) < readingOrder(b) ? -1 : 1,
+    );
     logger.info(
       `Collected ${uniqueFiles.length} unique logStore files from ${paths.length} paths`,
     );
@@ -218,57 +310,41 @@ export class ImportService {
   }
 
   /**
-   * パスの存在を確認する（Promise 版の内部実装から使う）
-   * 存在確認自体の失敗は「存在しない」と区別し、ImportFileAccessFailed を throw する
-   */
-  private async checkPathExists(targetPath: string): Promise<boolean> {
-    const result = await Effect.runPromise(
-      Effect.result(pathExistsAsync(targetPath)),
-    );
-    if (Result.isFailure(result)) {
-      throw new ImportFileAccessFailed({
-        path: targetPath,
-        message: result.failure.code ?? String(result.failure.cause),
-        cause: result.failure,
-      });
-    }
-    return result.success;
-  }
-
-  /**
    * ディレクトリ内のlogStoreファイルを再帰的に検索
-   * 読み取りエラーは警告ログを出力し、読めたファイルのみを返す（部分的成功パターン）
    */
   private async findLogStoreFilesInDirectory(
     dirPath: string,
   ): Promise<string[]> {
-    let entries: NodeDirent[];
-    // effect-lint-allow-try-catch: 非Effectプレーン関数、部分的成功パターンで読み取りエラーをスキップ
-    try {
-      entries = (await fs.readdir(dirPath, {
-        withFileTypes: true,
-      })) as NodeDirent[];
-    } catch (error) {
-      // ディレクトリ読み取り失敗は警告のみ（部分的成功を許容）
-      logger.warnWithSentry({
-        message: `Failed to read directory ${dirPath}: ${String(error)}`,
-        details: { dirPath },
-      });
-      return [];
-    }
+    const entries: NodeDirent[] = await fs
+      .readdir(dirPath, { withFileTypes: true })
+      .catch(failAccess(dirPath));
 
     const files: string[] = [];
-    for (const entry of entries) {
+    // 10MB を超えた月を分けて書いた版の続きのファイル（`logStore-YYYY-MM-<日時>.txt`）を、標準の名前の後に読む
+    const baseName = ({ name }: NodeDirent) => path.parse(name).name;
+    for (const entry of entries.toSorted((a, b) =>
+      baseName(a).localeCompare(baseName(b)),
+    )) {
       const fullPath = path.join(dirPath, entry.name);
 
       if (entry.isFile()) {
         if (this.isLogStoreFile(fullPath)) {
           files.push(fullPath);
         }
-      } else if (entry.isDirectory()) {
-        // 再帰検索
-        const subDirFiles = await this.findLogStoreFilesInDirectory(fullPath);
-        files.push(...subDirFiles);
+      } else if (
+        entry.isDirectory() &&
+        // 途中で落ちた書き出し。欠けているので、並んでいる完成した書き出しに混ぜない
+        !isInPartialExport(fullPath)
+      ) {
+        const subDirFiles = await this.findLogStoreFilesInDirectory(
+          fullPath,
+        ).catch((error: unknown) => {
+          if (SYSTEM_DIRS.has(entry.name.toLowerCase())) {
+            return [];
+          }
+          throw error;
+        });
+        pushAll(files, subDirFiles);
       }
     }
 
@@ -288,143 +364,6 @@ export class ImportService {
       (fileName.includes('logStore') ||
         filePath.includes('vrchat-albums-export'))
     );
-  }
-
-  /**
-   * logStoreファイルの形式を検証（内部実装 - Promise版）
-   * 予期しないエラーはthrowされる（Sentryに送信）
-   */
-  private async validateLogStoreFilesInternal(
-    filePaths: string[],
-  ): Promise<void> {
-    for (const filePath of filePaths) {
-      // ファイル存在確認
-      const accessExists = await this.checkPathExists(filePath);
-      if (!accessExists) {
-        throw new ImportFileNotFound({ path: filePath });
-      }
-
-      // ファイル名の形式確認（logStore-YYYY-MM.txt形式）
-      const fileName = path.basename(filePath);
-      if (!/^logStore-\d{4}-\d{2}\.txt$/.test(fileName)) {
-        logger.warn(`File name does not match expected pattern: ${fileName}`);
-        // 警告として記録するが、処理は継続
-      }
-
-      // ファイル内容のサンプル検証（最初の数行をチェック）
-      // readFile エラーは予期しないエラーなので throw
-      const content = await fs.readFile(filePath, 'utf8');
-      const lines = content.split('\n').slice(0, 10); // 最初の10行をチェック
-
-      for (const line of lines) {
-        if (line.trim() === '') {
-          continue;
-        }
-
-        const parseResult = VRChatLogLineSchema.safeParse(line);
-        if (!parseResult.success) {
-          logger.warn(
-            `Invalid log line format in ${fileName}: ${line.slice(0, 100)}...`,
-          );
-          // 一部の行が無効でも処理は継続（警告のみ）
-        }
-      }
-    }
-
-    logger.info(`Validation completed for ${filePaths.length} files`);
-  }
-
-  /**
-   * logStoreファイルを解析して既存のlogStore階層に統合
-   * 予期しないエラーはthrowされる（Sentryに送信）
-   */
-  private parseAndIntegrateLogStore(filePaths: string[]): Effect.Effect<
-    {
-      logLines: VRChatLogLine[];
-      totalLines: number;
-      processedFiles: string[];
-    },
-    ImportServiceError
-  > {
-    return Effect.gen({ self: this }, function* () {
-      const allLogLines: VRChatLogLine[] = [];
-      const processedFiles: string[] = [];
-
-      for (const filePath of filePaths) {
-        logger.info(`Processing file: ${filePath}`);
-
-        // ファイル読み込み・解析（予期しないエラーは throw）
-        const content = yield* Effect.tryPromise({
-          try: () => fs.readFile(filePath, 'utf8'),
-          catch: (e) => {
-            throw e; // Unexpected error
-          },
-        }) as Effect.Effect<string, ImportServiceError>;
-
-        const lines = content
-          .split('\n')
-          .map((line) => line.trim())
-          .filter((line) => line !== ''); // 空行を除外
-
-        const validLogLines: VRChatLogLine[] = [];
-        let invalidLineCount = 0;
-
-        for (const line of lines) {
-          const parseResult = VRChatLogLineSchema.safeParse(line);
-          if (parseResult.success) {
-            validLogLines.push(parseResult.data);
-          } else {
-            invalidLineCount++;
-            // 無効な行は警告として記録し、スキップ
-            logger.warn(`Skipping invalid log line: ${line.slice(0, 100)}...`);
-          }
-        }
-
-        allLogLines.push(...validLogLines);
-        processedFiles.push(filePath);
-
-        logger.info(
-          `Processed ${validLogLines.length} valid lines from ${path.basename(
-            filePath,
-          )} (${invalidLineCount} invalid lines skipped)`,
-        );
-      }
-
-      // 重複を確認（同一内容の行をカウント）
-      const uniqueLines = new Map<string, number>();
-      for (const logLine of allLogLines) {
-        const count = uniqueLines.get(logLine) ?? 0;
-        uniqueLines.set(logLine, count + 1);
-      }
-
-      const duplicateCount = [...uniqueLines.values()].reduce(
-        (sum, count) => sum + (count > 1 ? count - 1 : 0),
-        0,
-      );
-
-      if (duplicateCount > 0) {
-        logger.info(
-          `Found ${duplicateCount} duplicate log lines (will be handled by logStorageManager)`,
-        );
-      }
-
-      // 既存のlogStorageManagerを活用して統合
-      // 重複除外、月別振り分け、10MB分割は自動実行
-      // appendLoglinesToFile returns Effect<void, never>, so no error mapping needed
-      yield* appendLoglinesToFile({
-        logLines: allLogLines,
-      });
-
-      logger.info(
-        `Successfully integrated ${allLogLines.length} log lines into logStore`,
-      );
-
-      return {
-        logLines: allLogLines,
-        totalLines: allLogLines.length,
-        processedFiles,
-      };
-    });
   }
 }
 

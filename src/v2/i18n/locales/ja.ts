@@ -172,7 +172,6 @@ const ja: Translations = {
       rollback: '元に戻す',
       rolledBack: '元に戻しました',
       rollbackDone: '取り込む前に戻しました',
-      rollbackDoneDetail: 'アプリを再起動すると表示に反映されます',
       rollbackFailed: '元に戻せませんでした',
     },
     info: {
@@ -180,13 +179,13 @@ const ja: Translations = {
       update: {
         checkForUpdates: 'アップデートを確認',
         checking: '確認中...',
-        available: '新しいバージョン {version} が利用可能です',
         upToDate: '最新バージョンです',
-        downloaded: '新しいバージョンがダウンロード済みです',
-        installAndRestart: 'インストールして再起動',
+        downloading: '新しいバージョン {version} をダウンロード中',
+        restartToUpdate: '再起動して更新',
         checkFailed: 'アップデートの確認に失敗しました',
+        downloadFailed: 'ダウンロードできませんでした',
+        retry: 'もう一度試す',
         openDownloadPage: 'ダウンロードページを開く',
-        installUpdate: 'アップデートをインストール',
         availableOpenDownloadPage:
           '新しいバージョン {version} が利用可能です。ダウンロードページを開く',
       },

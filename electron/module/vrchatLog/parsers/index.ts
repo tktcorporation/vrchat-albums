@@ -1,5 +1,5 @@
 import { Cause, Effect, Exit, Option, Result } from 'effect';
-import { match } from 'ts-pattern';
+import { match, P } from 'ts-pattern';
 
 import { logger } from '../../../lib/logger';
 import type { VRChatLogLine } from '../model';
@@ -12,6 +12,7 @@ import {
 } from './playerActionParser';
 import {
   extractWorldJoinInfoFromLogs,
+  isWorldIdLine,
   type VRChatWorldJoinLog,
   type WorldJoinParseError,
 } from './worldJoinParser';
@@ -65,38 +66,15 @@ const extractFailure = <E>(exit: Exit.Exit<unknown, E>): E | null => {
 export const convertLogLinesToWorldAndPlayerJoinLogInfos = (
   logLines: VRChatLogLine[],
 ): ParseResult => {
-  // TODO: アプリイベントの処理は今後実装
-  // | VRChatAppStartLog
-  // | VRChatAppExitLog
-  const logInfos: (
-    | VRChatWorldJoinLog
-    | VRChatPlayerJoinLog
-    | VRChatPlayerLeaveLog
-  )[] =
-    // TODO: アプリイベントの処理は今後実装
-    // | VRChatAppStartLog
-    // | VRChatAppExitLog
-    [];
-
+  const logInfos: ParseResult['logInfos'] = [];
   const errors: ParseErrorInfo[] = [];
 
   for (const [index, l] of logLines.entries()) {
-    // TODO: アプリイベントの処理は今後実装
-    // // アプリ開始ログ (VRC Analytics Initialized)
-    // const appStartInfo = extractAppStartInfoFromLog(l);
-    // if (appStartInfo) {
-    //   logInfos.push(appStartInfo);
-    // }
-
-    // アプリ終了ログ (VRCApplication: HandleApplicationQuit)
-    // 生のログ行は logStore に保存されるが、イベントとしては解釈しない
-    // const appExitInfo = extractAppExitInfoFromLog(l);
-    // if (appExitInfo) {
-    //   logInfos.push(appExitInfo);
-    // }
+    // アプリの起動・終了の行（LOG_PATTERNS.APP_START / APP_EXIT）は、
+    // 生のログ行として logStore に保存するだけで、イベントとしては解釈しない
 
     // ワールド参加ログ
-    if (l.includes('Joining wrld_')) {
+    if (isWorldIdLine(l)) {
       const exit = Effect.runSyncExit(
         extractWorldJoinInfoFromLogs(logLines, index),
       );
@@ -146,15 +124,18 @@ export const convertLogLinesToWorldAndPlayerJoinLogInfos = (
         });
 
         // INVALID_INSTANCE_ID はローカルワールド（wrld_xxx:wrld_xxx 形式）で起きる
-        // 既知の VRChat 動作のため warn レベル（Sentry 不送信）。
+        // 既知の VRChat 動作、WORLD_NAME_NOT_FOUND は参加の失敗でも起きるため、warn レベル（Sentry 不送信）。
         // その他のエラーは VRChat ログ形式変更の可能性があるため Sentry 送信対象。
         match(worldError)
-          .with({ type: 'INVALID_INSTANCE_ID' }, () => {
-            logger.warn(`World join skipped (local world): ${errorMessage}`, {
-              logLine: l,
-              errorType: worldError.type,
-            });
-          })
+          .with(
+            { type: P.union('INVALID_INSTANCE_ID', 'WORLD_NAME_NOT_FOUND') },
+            () => {
+              logger.warn(`World join skipped: ${errorMessage}`, {
+                logLine: l,
+                errorType: worldError.type,
+              });
+            },
+          )
           .otherwise(() => {
             logger.error({
               message: new Error(`World join parse error: ${errorMessage}`),
@@ -299,17 +280,10 @@ export const convertLogLinesToWorldAndPlayerJoinLogInfos = (
   };
 };
 
-// TODO: アプリイベントのパーサーは今後実装
-// export {
-//   extractAppStartInfoFromLog,
-//   extractAppExitInfoFromLog,
-//   extractAppVersionInfoFromLog,
-// } from './appEventParser';
 export { filterLogLinesByDate } from './baseParser';
 export type {
   VRChatPlayerJoinLog,
   VRChatPlayerLeaveLog,
 } from './playerActionParser';
-export { extractPlayerJoinInfoFromLog } from './playerActionParser';
 // 型定義の再エクスポート
 export type { VRChatWorldJoinLog } from './worldJoinParser';

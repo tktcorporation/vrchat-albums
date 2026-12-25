@@ -1,6 +1,5 @@
 import { ArrowRight, FolderOpen, LoaderCircle } from 'lucide-react';
 import type React from 'react';
-import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -20,6 +19,7 @@ interface MigrationDialogProps {
   open: boolean;
   onClose: () => void;
   onMigrationComplete: () => void;
+  onMigrationFailed: () => void;
 }
 
 /**
@@ -29,15 +29,12 @@ export const MigrationDialog: React.FC<MigrationDialogProps> = ({
   open,
   onClose,
   onMigrationComplete,
+  onMigrationFailed,
 }) => {
   const { toast } = useToast();
   const { t, language } = useI18n();
-  const [isProcessing, setIsProcessing] = useState(false);
 
   const performMigration = trpcReact.settings.performMigration.useMutation({
-    onMutate: () => {
-      setIsProcessing(true);
-    },
     onSuccess: (result) => {
       // 移行された項目をリストアップ
       const migratedItems = [];
@@ -69,9 +66,11 @@ export const MigrationDialog: React.FC<MigrationDialogProps> = ({
         title: t('migration.toast.error'),
         description: error.message,
       });
-      setIsProcessing(false);
+      onMigrationFailed();
     },
   });
+
+  const isProcessing = performMigration.isPending;
 
   const handleMigration = () => {
     performMigration.mutate();
