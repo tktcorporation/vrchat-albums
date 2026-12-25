@@ -1,0 +1,30 @@
+name: upd-tmp
+on:
+  push:
+    branches: [claude/project-thread-jdlkxv]
+    paths: ['upd-tmp/**']
+permissions:
+  contents: read
+jobs:
+  released:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install 0.35.0
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/tktcorporation/vrchat-albums/releases/download/v0.35.0/VRChatAlbums-Setup-0.35.0.exe -OutFile $env:RUNNER_TEMP\s.exe
+          Start-Process $env:RUNNER_TEMP\s.exe -ArgumentList '/S' -Wait
+          Get-ChildItem $env:LOCALAPPDATA\Programs\vrchat-albums | Select-Object Name,Length | Format-Table
+      - name: Update from the app
+        shell: pwsh
+        run: node upd-tmp/probe.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots
