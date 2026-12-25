@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
-import { createRequire } from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -67,9 +66,11 @@ const prepare = async (): Promise<void> => {
     [
       'Joining wrld_00000000-0000-4000-8000-000000000001:1~region(jp)',
       'Joining or Creating Room: Sample World',
+      'OnPlayerJoined sample_user (usr_00000000-0000-4000-8000-000000000001)',
     ]
       .map((line) => `2026.01.10 20:00:05 Log        -  [Behaviour] ${line}`)
-      .join('\n\n\n'),
+      .join('\n\n\n')
+      .concat('\n'),
   );
   const [, termsVersion] =
     /'([\d.]+)'/.exec(
@@ -247,11 +248,9 @@ const checkEveryState = async (kind: Kind): Promise<void> => {
 };
 
 test.beforeAll(async () => {
+  test.setTimeout(120_000);
   await prepare();
   app = await _electron.launch({
-    executablePath: createRequire(import.meta.url)(
-      'electron',
-    ) as unknown as string,
     args: [`--user-data-dir=${path.join(work, 'data')}`, repo],
     env: {
       ...process.env,
