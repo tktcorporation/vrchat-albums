@@ -22,6 +22,7 @@ import {
   vrchatPlayerLeaveLogs,
   vrchatWorldJoinLogs,
 } from '../../lib/db/schema';
+import * as wrappedFs from '../../lib/wrappedFs';
 import { eventEmitter } from '../../trpc';
 import { vrchatLogRouter } from '../vrchatLog/vrchatLogController';
 import { createLogSyncTestEnv, logLine } from './__tests__/logSyncTestEnv';
@@ -188,6 +189,26 @@ describe('古いログの圧縮', () => {
     },
   );
 
+  it('圧縮した後に元のファイルが残っても、月をまたぐ参加のワールド名を取り違えない', async () => {
+    const lines = [
+      ...ALL_LINES,
+      logLine.worldJoin('2024.06.30 23:59:59', 7)[0],
+      logLine.worldJoin('2024.07.01 00:00:00', 7)[1],
+    ];
+    env.writeRawLog(lines);
+    await sync(LOG_SYNC_MODE.FULL);
+    const records = readRecords();
+    const unlink = vi
+      .spyOn(nodeFs.promises, 'unlink')
+      .mockRejectedValue(new Error('EBUSY'));
+    await compress();
+    unlink.mockRestore();
+    expect(storedFiles()).toContain('logStore-2024-06.txt');
+    expect(storedFiles()).toContain('logStore-2024-06.txt.gz');
+
+    expect(await rebuildRecords()).toEqual(records);
+  });
+
   it('圧縮した月に、同期や取り込みで後から足しても、読めて、次の圧縮でまとまる', async () => {
     await compress();
     const synced = logLine.playerJoin('2024.05.02 10:00:00', 5);
@@ -220,13 +241,40 @@ describe('古いログの圧縮', () => {
     ]);
   });
 
+  it('同期と圧縮と取り込みが重なっても、1 行も失わない', async () => {
+    const added = Array.from({ length: 20 }, (_, minute) =>
+      logLine.playerJoin(
+        `2024.05.03 10:${String(minute + 10).padStart(2, '0')}:00`,
+        minute + 100,
+      ),
+    );
+    const source = path.join(env.dirs.downloads, 'logStore-2024-05.txt');
+    nodeFs.writeFileSync(source, added.slice(10).join('\n'));
+    env.writeRawLog([...ALL_LINES, ...added.slice(0, 10)]);
+
+    await Promise.all([
+      compress(),
+      sync(LOG_SYNC_MODE.FULL),
+      caller.importLogStoreFiles({ filePaths: [source] }),
+      compress(),
+    ]);
+    await compress();
+
+    expect(storedFiles()).toEqual(COMPRESSED_FILES);
+    expect(env.readLogStoreLines().toSorted()).toEqual(
+      [...ALL_LINES, ...added].toSorted(),
+    );
+  });
+
   it('取り込んだ行を圧縮した後でも、元に戻すと、その行だけが消える', async () => {
     const source = path.join(env.dirs.downloads, 'logStore-2024-06.txt');
     nodeFs.writeFileSync(
       source,
       [
         ...OLD_MONTHS['2024-06'],
-        logLine.playerJoin('2024.06.02 10:00:00', 6),
+        logLine
+          .playerJoin('2024.06.02 10:00:00', 6)
+          .replace('Player6', 'たろう'),
       ].join('\n'),
     );
     const records = readRecords();
@@ -316,6 +364,32 @@ describe('古いログの圧縮', () => {
     expect(storedFiles()).not.toContain('logStore-2024-06.txt');
     await expect(
       caller.exportLogStoreData({ outputPath: env.dirs.downloads }),
-    ).rejects.toThrow();
+    ).rejects.toThrow('logStore-2024-05.txt.gz');
+  });
+
+  it('圧縮したファイルが壊れた月は飛ばして、ほかの月を読む。壊れたファイルは開いたままにしない', async () => {
+    await compress();
+    // 1 回で読みきれない大きさで、展開に途中で失敗する
+    const broken = Buffer.alloc(1024 * 1024, 1);
+    nodeFs.writeFileSync(monthPath('2024-05', '.txt.gz'), broken);
+    const openedFiles: nodeFs.ReadStream[] = [];
+    const open = wrappedFs.createReadStream;
+    vi.spyOn(wrappedFs, 'createReadStream').mockImplementation((...args) => {
+      const stream = open(...args);
+      openedFiles.push(stream);
+      return stream;
+    });
+
+    const [, joins, leaves] = await rebuildRecords();
+
+    expect(joins).toHaveLength(1);
+    expect(leaves).toHaveLength(1);
+    await vi.waitFor(() =>
+      expect(openedFiles.map((file) => file.closed)).not.toContain(false),
+    );
+    expect(openedFiles.length).toBeGreaterThan(0);
+    expect(nodeFs.readFileSync(monthPath('2024-05', '.txt.gz'))).toEqual(
+      broken,
+    );
   });
 });

@@ -60,12 +60,16 @@ const extractFailure = <E>(exit: Exit.Exit<unknown, E>): E | null => {
 
 /**
  * ログ行の配列をワールド参加・プレイヤー参加/退出情報に変換
- * @param logLines パース対象のログ行
+ *
+ * 同じ行は、最初の 1 つだけを読む。圧縮の後で元のファイルを消す前に落ちた月は、同じ行が 2 回続けて並ぶ。
+ * そのまま読むと、月の終わりの ID の行が、2 回目の初めにある別のワールドの名前と組になる。
+ * @param allLogLines パース対象のログ行
  * @returns 抽出されたログ情報とエラー情報
  */
 export const convertLogLinesToWorldAndPlayerJoinLogInfos = (
-  logLines: VRChatLogLine[],
+  allLogLines: readonly VRChatLogLine[],
 ): ParseResult => {
+  const logLines = [...new Set(allLogLines)];
   const logInfos: ParseResult['logInfos'] = [];
   const errors: ParseErrorInfo[] = [];
 

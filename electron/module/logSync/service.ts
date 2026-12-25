@@ -318,7 +318,14 @@ const scheduleLogCompression = (): void => {
   }
   compressionTimer = setTimeout(() => {
     compressionTimer = null;
-    void Effect.runPromise(compressOldLogs());
+    void Effect.runPromise(compressOldLogs()).catch((error: unknown) => {
+      logger.error({
+        message: 'Unexpected error while compressing old logs',
+        stack: match(error)
+          .with(P.instanceOf(Error), (err) => err)
+          .otherwise((err) => new Error(String(err))),
+      });
+    });
   }, LOG_COMPRESSION_DELAY_MS);
   // 圧縮を待つためだけに、アプリの終了を遅らせない
   compressionTimer.unref();

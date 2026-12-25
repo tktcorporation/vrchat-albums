@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs';
-import type { Readable } from 'node:stream';
+import * as path from 'node:path';
+import { pipeline, type Readable } from 'node:stream';
 import { promisify } from 'node:util';
 import { createGunzip, gunzip, gzip } from 'node:zlib';
 
@@ -29,7 +30,16 @@ const decompress = promisify(gunzip);
 /** ファイルの内容を返す。圧縮したファイルは展開する。壊れていれば、読めた分だけを返さずに失敗する */
 export const readLogFile = async (filePath: string): Promise<Buffer> => {
   const data = await fs.readFile(filePath);
-  return isCompressed(filePath) ? decompress(data) : data;
+  if (!isCompressed(filePath)) {
+    return data;
+  }
+  return decompress(data).catch((cause: unknown) => {
+    // zlib のエラーには、どのファイルかが入っていない
+    throw new Error(
+      `Failed to decompress ${path.basename(filePath)}: ${toError(cause).message}`,
+      { cause },
+    );
+  });
 };
 
 /** `readLogFile` の、少しずつ読む版。ファイルを読めないときも、壊れているときも、返したストリームが error を出す */
@@ -38,9 +48,8 @@ export const openLogStream = (filePath: string): Readable => {
   if (!isCompressed(filePath)) {
     return source;
   }
-  const content = createGunzip();
-  source.on('error', (error) => content.destroy(error));
-  return source.pipe(content);
+  // 失敗は、返したストリームの error で伝わる。pipeline は、展開に失敗したときに、読んでいるファイルも閉じる
+  return pipeline(source, createGunzip(), () => {});
 };
 
 /**

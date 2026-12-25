@@ -17,7 +17,6 @@ import {
 } from '../model';
 import {
   compressedPathOf,
-  isCompressed,
   readLogFile,
   replaceLogFile,
 } from './compressedFile';
@@ -87,7 +86,7 @@ const listMonthLogStoreFiles = async (yearMonth: string): Promise<string[]> => {
     });
 };
 
-/** フォルダの中身を並べられないときも、名前が決まっている標準のファイルは返す */
+/** フォルダの中身を並べられないときも、名前が決まっている、圧縮したものと標準のファイルは返す */
 const listMonthLogStoreFilesLeniently = (
   yearMonth: string,
 ): Promise<string[]> =>
@@ -143,6 +142,9 @@ export const yearMonthOf = (logLine: string): string => {
     ? `${dateMatch[1]}-${dateMatch[2]}`
     : datefns.format(new Date(), 'yyyy-MM');
 };
+
+/** 行を選んでファイルを書き直すときの読み方。1 バイトを 1 文字として扱い、文字として読めないバイトも変えずに残す */
+const RAW_LINE_ENCODING = 'latin1';
 
 const splitLines = (content: string): string[] =>
   content.split('\n').filter((line) => line !== '');
@@ -398,15 +400,20 @@ export const removeLogLines = (
 ): Effect.Effect<void, LogStoreAccessFailed> =>
   Effect.gen(function* () {
     for (const [yearMonth, lines] of linesByMonth) {
-      const removing: ReadonlySet<string> = new Set(lines);
+      const removing: ReadonlySet<string> = new Set(
+        lines.map((line) => Buffer.from(line).toString(RAW_LINE_ENCODING)),
+      );
       for (const filePath of yield* accessLogStore(() =>
         listMonthLogStoreFiles(yearMonth),
       )) {
         const content = yield* accessLogStore(() => readLogFile(filePath));
-        const stored = String(content).split('\n');
+        const stored = content.toString(RAW_LINE_ENCODING).split('\n');
         const remaining = stored.filter((line) => !removing.has(line));
         if (remaining.length !== stored.length) {
-          yield* replaceStoredFile(filePath, Buffer.from(remaining.join('\n')));
+          yield* replaceStoredFile(
+            filePath,
+            Buffer.from(remaining.join('\n'), RAW_LINE_ENCODING),
+          );
         }
       }
     }
@@ -429,32 +436,24 @@ const listStoredMonths = (): Effect.Effect<string[], LogStoreAccessFailed> =>
   );
 
 /**
- * 圧縮していないファイルのある月のうち、今月と先月より前のものを、古い順に返す。
+ * 圧縮する対象の月（今月と先月より前）を、古い順に返す。もう圧縮してある月も含む。
  *
  * 今月と先月を残すのは、VRChat のログが残っている間は、起動や更新のたびに行が増えうるため。
  */
 export const findMonthsToCompress = (
   now: Date,
-): Effect.Effect<string[], LogStoreAccessFailed> =>
-  Effect.gen(function* () {
-    const lastMonth = datefns.format(datefns.subMonths(now, 1), 'yyyy-MM');
-    const months: string[] = [];
-    for (const yearMonth of yield* listStoredMonths()) {
-      if (yearMonth >= lastMonth) {
-        break;
-      }
-      const filePaths = yield* accessLogStore(() =>
-        listMonthLogStoreFiles(yearMonth),
-      );
-      if (filePaths.some((filePath) => !isCompressed(filePath))) {
-        months.push(yearMonth);
-      }
-    }
-    return months;
-  });
+): Effect.Effect<string[], LogStoreAccessFailed> => {
+  const lastMonth = datefns.format(datefns.subMonths(now, 1), 'yyyy-MM');
+  return listStoredMonths().pipe(
+    Effect.map((yearMonths) =>
+      yearMonths.filter((yearMonth) => yearMonth < lastMonth),
+    ),
+  );
+};
 
 /**
  * 1 か月分のファイルを、圧縮した 1 つのファイルにまとめる。行の順番は、読む順のまま変えない。
+ * もう 1 つにまとまっていれば、何もしない。
  *
  * どこで落ちても、行は必ずどれかのファイルに残る。圧縮したファイルを、展開して元と同じになることを確かめてから置き、
  * 元のファイルはその後で消す。消す前に落ちると両方が残るので、圧縮したファイルに既にある行は足さない。
@@ -467,15 +466,19 @@ export const compressMonth = (
     const filePaths = yield* accessLogStore(() =>
       listMonthLogStoreFiles(yearMonth),
     );
-    // 文字として読めないバイトも変えずに残すよう、1 バイトを 1 文字として扱う
     const readRawLines = (filePath: string) =>
       accessLogStore(() => readLogFile(filePath)).pipe(
-        Effect.map((content) => splitLines(content.toString('latin1'))),
+        Effect.map((content) =>
+          splitLines(content.toString(RAW_LINE_ENCODING)),
+        ),
       );
     const compressedPath = compressedPathOf(monthLogStoreFilePath(yearMonth));
     const originalPaths = filePaths.filter(
       (filePath) => filePath !== compressedPath,
     );
+    if (originalPaths.length === 0) {
+      return;
+    }
     const compressedLines = filePaths.includes(compressedPath)
       ? yield* readRawLines(compressedPath)
       : [];
@@ -491,7 +494,10 @@ export const compressMonth = (
     }
     if (newLines.length > 0) {
       const content = [...compressedLines, ...newLines, ''].join('\n');
-      yield* replaceStoredFile(compressedPath, Buffer.from(content, 'latin1'));
+      yield* replaceStoredFile(
+        compressedPath,
+        Buffer.from(content, RAW_LINE_ENCODING),
+      );
     }
     for (const originalPath of originalPaths) {
       yield* accessLogStore(() => nodeFs.promises.unlink(originalPath));
