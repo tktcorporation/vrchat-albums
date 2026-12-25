@@ -3,19 +3,23 @@ import path from 'node:path';
 
 import * as datefns from 'date-fns';
 import { Data, Effect } from 'effect';
-import { match } from 'ts-pattern';
+import { isMatching, match } from 'ts-pattern';
 
 import { appendLines } from '../../../lib/appendLines';
 import { toError } from '../../../lib/errorMapping';
 import { getHost } from '../../../lib/host';
 import { logger } from '../../../lib/logger';
 import { pushAll } from '../../../lib/pushAll';
-import { replaceFile } from '../../../lib/replaceFile';
-import type { VRChatLogLine, VRChatLogStoreFilePath } from '../model';
+import type { VRChatLogLine } from '../model';
 import {
-  VRChatLogStoreFilePathRegex,
-  VRChatLogStoreFilePathSchema,
-} from '../model';
+  inReadingOrder,
+  isMonthFile,
+  LEGACY_FILE_NAME,
+  type LogFilesContent,
+  monthFileName,
+  readLogFiles,
+  removeLinesFromFile,
+} from './logStoreFiles';
 
 /**
  * VRChatログストレージの管理機能
@@ -26,39 +30,23 @@ import {
  * logStoreディレクトリのパスを取得
  * logStoreディレクトリは、VRChatログから抽出した必要な情報のみを保存するディレクトリ
  */
-export const getLogStoreDir = (): string => {
+const getLogStoreDir = (): string => {
   return path.join(getHost().info.paths.userData, 'logStore');
 };
 
-/** 月に分ける前の版が、すべての行を書いていたファイル */
-const LEGACY_FILE_NAME = 'logStore.txt';
-
 /** その月の行を足すファイルのパス */
 const monthLogStoreFilePath = (yearMonth: string): string =>
-  path.join(getLogStoreDir(), yearMonth, `logStore-${yearMonth}.txt`);
+  path.join(getLogStoreDir(), yearMonth, monthFileName(yearMonth));
 
-/**
- * 旧形式のログファイルパスを取得
- * @returns 旧形式のログファイルパス、存在しない場合はnull
- */
-export const getLegacyLogStoreFilePath =
-  async (): Promise<VRChatLogStoreFilePath | null> => {
-    const legacyPath = path.join(getLogStoreDir(), LEGACY_FILE_NAME);
-    if (!nodeFs.existsSync(legacyPath)) {
-      return null;
-    }
-    return VRChatLogStoreFilePathSchema.parse(legacyPath);
-  };
+/** 月に分ける前の版が書いたファイルのパス。無ければ空 */
+const listLegacyFiles = (): string[] =>
+  [path.join(getLogStoreDir(), LEGACY_FILE_NAME)].filter((filePath) =>
+    nodeFs.existsSync(filePath),
+  );
 
-/**
- * 1 か月分のログを持つファイルのパスを、読む順（標準の名前、タイムスタンプ付きの古い順）に返す。
- *
- * 書き込み先は標準の名前の 1 つだけ。タイムスタンプ付き（`logStore-YYYY-MM-<日時>.txt`）は、
- * 10MB を超えた月を分けて書く版のアプリが残したもので、同じ月の一部として読む。
- */
-const listMonthLogStoreFiles = async (yearMonth: string): Promise<string[]> => {
-  const standardFilePath = monthLogStoreFilePath(yearMonth);
-  const monthDir = path.dirname(standardFilePath);
+/** 1 か月分のログを持つファイルのパスを、読む順に返す */
+const listMonthFiles = async (yearMonth: string): Promise<string[]> => {
+  const monthDir = path.dirname(monthLogStoreFilePath(yearMonth));
   const fileNames = await nodeFs.promises
     .readdir(monthDir)
     .catch((error: unknown): string[] =>
@@ -68,22 +56,14 @@ const listMonthLogStoreFiles = async (yearMonth: string): Promise<string[]> => {
           throw error;
         }),
     );
-  return fileNames
-    .filter((fileName) => VRChatLogStoreFilePathRegex.test(fileName))
-    .map((fileName) => path.join(monthDir, fileName))
-    .toSorted((a, b) => {
-      if (a === standardFilePath || b === standardFilePath) {
-        return a === standardFilePath ? -1 : 1;
-      }
-      return a.localeCompare(b);
-    });
+  return inReadingOrder(
+    fileNames.filter(isMonthFile).map((name) => path.join(monthDir, name)),
+  );
 };
 
 /** フォルダの中身を並べられないときも、名前が決まっている標準のファイルは返す */
-const listMonthLogStoreFilesLeniently = (
-  yearMonth: string,
-): Promise<string[]> =>
-  listMonthLogStoreFiles(yearMonth).catch((error: unknown) => {
+const listMonthFilesLeniently = (yearMonth: string): Promise<string[]> =>
+  listMonthFiles(yearMonth).catch((error: unknown) => {
     logger.warnWithSentry({
       message: `Failed to list logStore files of ${yearMonth}`,
       stack: toError(error),
@@ -91,29 +71,45 @@ const listMonthLogStoreFilesLeniently = (
     return [monthLogStoreFilePath(yearMonth)];
   });
 
+/** 保存した行のうち、最も古いものより前の日付 */
+const BEFORE_ALL_LOGS = new Date(2000, 0, 1);
+
 /**
- * 指定された日付範囲のログストアファイルのパスを取得
- * @param startDate 開始日付
- * @param currentDate 終了日付
- * @returns ログストアファイルパスの配列
+ * 保存済みの行を、古い順に返す。DB への登録に使う。
+ *
+ * 読めないファイルがあっても、残りを読んで続ける。止めると、1 つ壊れただけで、ほかの記録も画面に出せなくなる。
+ *
+ * @param props.since この日時の月から後だけを読む。省くとすべて（月に分ける前の `logStore.txt` を含む）を読む
+ * @param props.onFilesRead 読み始めるときと、何件か読み終えるたびに、読み終えたファイル数と総ファイル数を受け取る
  */
-export const getLogStoreFilePathsInRange = async (
-  startDate: Date,
-  currentDate: Date,
-): Promise<VRChatLogStoreFilePath[]> => {
-  const logFilePaths: string[] = [];
-  const endDate = datefns.endOfMonth(currentDate);
+export const readStoredLinesSince = async (props: {
+  since?: Date;
+  onFilesRead?: (filesRead: number, totalFiles: number) => void;
+}): Promise<LogFilesContent & { totalFiles: number }> => {
+  const filePaths = props.since === undefined ? listLegacyFiles() : [];
+  const end = datefns.endOfMonth(new Date());
   for (
-    let month = datefns.startOfMonth(startDate);
-    !datefns.isAfter(month, endDate);
+    let month = datefns.startOfMonth(props.since ?? BEFORE_ALL_LOGS);
+    !datefns.isAfter(month, end);
     month = datefns.addMonths(month, 1)
   ) {
     pushAll(
-      logFilePaths,
-      await listMonthLogStoreFilesLeniently(datefns.format(month, 'yyyy-MM')),
+      filePaths,
+      await listMonthFilesLeniently(datefns.format(month, 'yyyy-MM')),
     );
   }
-  return logFilePaths.map((p) => VRChatLogStoreFilePathSchema.parse(p));
+  const { lines, unreadable } = await readLogFiles(
+    filePaths,
+    props.onFilesRead,
+  );
+  return {
+    lines: lines.map((line) => line.replace(/\r$/, '')),
+    // フォルダの中身を並べられなかった月は、あるか分からない標準のファイルを読みに行く
+    unreadable: unreadable.filter(
+      ({ cause }) => !isMatching({ code: 'ENOENT' }, cause),
+    ),
+    totalFiles: filePaths.length,
+  };
 };
 
 /**
@@ -135,9 +131,6 @@ export const yearMonthOf = (logLine: string): string => {
     : datefns.format(new Date(), 'yyyy-MM');
 };
 
-const splitLines = (content: string): string[] =>
-  content.split('\n').filter((line) => line !== '');
-
 /**
  * 1 か月分の保存済みの行をすべて読む。追記のときの重複の判定に使う。
  *
@@ -148,22 +141,16 @@ const splitLines = (content: string): string[] =>
 const readStoredLinesLeniently = async (
   yearMonth: string,
 ): Promise<Set<string>> => {
-  const storedLines = new Set<string>();
-  for (const filePath of await listMonthLogStoreFilesLeniently(yearMonth)) {
-    const content = await nodeFs.promises
-      .readFile(filePath, 'utf8')
-      .catch((error: unknown) => {
-        logger.warnWithSentry({
-          message: `Failed to read stored log lines for dedup: ${path.basename(filePath)}`,
-          stack: toError(error),
-        });
-        return '';
-      });
-    for (const line of splitLines(content)) {
-      storedLines.add(line);
-    }
+  const { lines, unreadable } = await readLogFiles(
+    await listMonthFilesLeniently(yearMonth),
+  );
+  for (const { path: filePath, cause } of unreadable) {
+    logger.warnWithSentry({
+      message: `Failed to read stored log lines for dedup: ${path.basename(filePath)}`,
+      stack: toError(cause),
+    });
   }
-  return storedLines;
+  return new Set(lines);
 };
 
 /** ログ行を月（`YYYY-MM`）ごとに分けたもの */
@@ -255,38 +242,24 @@ const accessLogStore = <A>(
       new LogStoreAccessFailed({ message: toError(cause).message, cause }),
   });
 
-const readLines = (filePath: string) =>
-  accessLogStore(() => nodeFs.promises.readFile(filePath, 'utf8')).pipe(
-    Effect.map(splitLines),
-  );
-
-/** 1 か月分の保存済みの行を、保存した順に返す。読めないファイルが 1 つでもあれば失敗する */
-const readStoredLines = (
-  yearMonth: string,
+/** ファイルの行を、渡した順につなげて返す。読めないファイルが 1 つでもあれば失敗する */
+const readAllLines = (
+  listFiles: () => Promise<string[]>,
 ): Effect.Effect<string[], LogStoreAccessFailed> =>
-  Effect.gen(function* () {
-    const storedLines: string[] = [];
-    for (const filePath of yield* accessLogStore(() =>
-      listMonthLogStoreFiles(yearMonth),
-    )) {
-      pushAll(storedLines, yield* readLines(filePath));
+  accessLogStore(async () => {
+    const { lines, unreadable } = await readLogFiles(await listFiles());
+    if (unreadable.length > 0) {
+      throw unreadable[0].cause;
     }
-    return storedLines;
+    return lines;
   });
 
+/** 1 か月分の保存済みの行を、保存した順に返す。読めないファイルが 1 つでもあれば失敗する */
+const readStoredLines = (yearMonth: string) =>
+  readAllLines(() => listMonthFiles(yearMonth));
+
 /** 月に分ける前の版が書いた `logStore.txt` の行。ファイルが無ければ空を返す */
-const readLegacyLines = (): Effect.Effect<string[], LogStoreAccessFailed> =>
-  accessLogStore(() =>
-    nodeFs.promises
-      .readFile(path.join(getLogStoreDir(), LEGACY_FILE_NAME), 'utf8')
-      .catch((error: unknown) =>
-        match(error)
-          .with({ code: 'ENOENT' }, () => '')
-          .otherwise(() => {
-            throw error;
-          }),
-      ),
-  ).pipe(Effect.map(splitLines));
+const readLegacyLines = () => readAllLines(async () => listLegacyFiles());
 
 /**
  * 渡した月と、その次の月の保存済みの行を、月の順に返す。`logStore.txt` の行も、それぞれの月に入れる。
@@ -389,24 +362,17 @@ export const removeLogLines = (
     for (const [yearMonth, lines] of linesByMonth) {
       const removing: ReadonlySet<string> = new Set(lines);
       for (const filePath of yield* accessLogStore(() =>
-        listMonthLogStoreFiles(yearMonth),
+        listMonthFiles(yearMonth),
       )) {
-        const content = yield* accessLogStore(() =>
-          nodeFs.promises.readFile(filePath, 'utf8'),
+        yield* removeLinesFromFile(filePath, removing).pipe(
+          Effect.mapError(
+            (error) =>
+              new LogStoreAccessFailed({
+                message: error.message,
+                cause: error,
+              }),
+          ),
         );
-        const stored = content.split('\n');
-        const remaining = stored.filter((line) => !removing.has(line));
-        if (remaining.length !== stored.length) {
-          yield* replaceFile(filePath, remaining.join('\n')).pipe(
-            Effect.mapError(
-              (error) =>
-                new LogStoreAccessFailed({
-                  message: error.message,
-                  cause: error,
-                }),
-            ),
-          );
-        }
       }
     }
   });

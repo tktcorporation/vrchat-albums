@@ -1,0 +1,26 @@
+id: log-store-file-access
+language: TypeScript
+severity: error
+message: |
+  保存したログ（logStore）のファイルの名前や場所を、ここで組み立てないでください。
+note: |
+  ログは、古い版が書いた形も含めて、いくつかの形のファイルに分かれて入っています。
+  名前を組み立てて直接読むと、その一部を読み落とします。
+  読み書きには electron/module/vrchatLog/fileHandlers/logStorageManager.ts の関数を使います。
+  参照: docs/log-sync-architecture.md の「保存したログを読む処理」
+rule:
+  any:
+    # 'logStore-YYYY-MM.txt' と 'logStore.txt'
+    - kind: string_fragment
+      regex: ^logStore(-|\.txt)
+    # アプリのデータのフォルダの中の logStore
+    - kind: call_expression
+      regex: ^path\.join\([\s\S]*userData[\s\S]*'logStore'
+files:
+  - electron/**/*.ts
+ignores:
+  - electron/module/vrchatLog/fileHandlers/logStoreFiles.ts
+  - electron/module/vrchatLog/fileHandlers/logStorageManager.ts
+  - '**/*.test.ts'
+  - '**/*.spec.ts'
+  - '**/__tests__/**'

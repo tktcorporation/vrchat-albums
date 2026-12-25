@@ -1,22 +1,19 @@
 import { Effect } from 'effect';
 
-import type { VRChatLogFilePath } from '../vrchatLogFileDir/model';
 import {
   DETECTION_BROAD_PATTERNS,
   FILTER_PATTERNS,
 } from './constants/logPatterns';
-import type { VRChatLogFileError } from './error';
+import { VRChatLogFileError } from './error';
 // ファイルハンドラー機能のインポート
 import {
   appendLoglinesToFile,
   createDedupCache,
-  getLegacyLogStoreFilePath,
   getLogLinesByLogFilePathListStreaming,
-  getLogLinesByLogFilePathListWithPartialSuccess,
-  getLogStoreFilePathsInRange,
   importLogLinesFromPhotoPaths,
+  readStoredLinesSince,
 } from './fileHandlers';
-import type { VRChatLogStoreFilePath } from './model';
+import { castToVRChatLogLine } from './model';
 // パーサー機能のインポート
 import {
   convertLogLinesToWorldAndPlayerJoinLogInfos,
@@ -26,7 +23,10 @@ import {
   type VRChatWorldJoinLog,
 } from './parsers';
 import { detectAndReportUnknownPatterns } from './parsers/unknownPatternDetector';
-import type { PartialSuccessResult } from './types/partialSuccess';
+import {
+  createPartialSuccessResult,
+  type PartialSuccessResult,
+} from './types/partialSuccess';
 
 /**
  * VRChatログサービスのメインインターフェース
@@ -38,51 +38,42 @@ export type LogInfoPartialSuccessResult = PartialSuccessResult<
   { path: string; error: VRChatLogFileError }
 >;
 
+/** 保存した行のうち、出来事として読む行と、未知の形を見つけるための行に含まれる文字列 */
+const LOADED_PATTERNS = [
+  ...new Set([...FILTER_PATTERNS, ...DETECTION_BROAD_PATTERNS]),
+];
+
 /**
- * 複数のVRChatログファイルからログ情報を取得（部分的な成功を許容）
- * エラーが発生しても処理を継続し、成功した部分のデータを返す
- * @param logFilePathList ログファイルパスのリスト
- * @returns 部分的な成功結果（成功したログ情報とエラー情報）
+ * 保存したログから、出来事を読む。読めないファイルがあっても、読めた分を返す。
+ *
+ * @param props `readStoredLinesSince` を参照
  */
-export const getVRChaLogInfoByLogFilePathListWithPartialSuccess = (
-  logFilePathList: (VRChatLogFilePath | VRChatLogStoreFilePath)[],
-  options?: {
-    /** ファイルを読み終えるたびに、読み終えたファイル数と総ファイル数を受け取る（進捗表示用） */
-    onFilesRead?: (filesRead: number, totalFiles: number) => void;
-  },
+export const loadStoredLogInfos = (
+  props: Parameters<typeof readStoredLinesSince>[0],
 ): Effect.Effect<LogInfoPartialSuccessResult> =>
-  Effect.tryPromise({
-    try: async (): Promise<LogInfoPartialSuccessResult> => {
-      // FILTER_PATTERNS（パース対象）に加え、DETECTION_BROAD_PATTERNS（[Behaviour] 等）も
-      // 含めて読み込む。広域フィルタの行は未知パターン検知に使い、パーサーはマッチしない行を読み飛ばす。
-      const logLineListResult =
-        await getLogLinesByLogFilePathListWithPartialSuccess({
-          logFilePathList,
-          onFilesRead: options?.onFilesRead,
-          includesList: [
-            ...new Set([...FILTER_PATTERNS, ...DETECTION_BROAD_PATTERNS]),
-          ],
-        });
+  Effect.promise(async () => {
+    const { lines, unreadable, totalFiles } = await readStoredLinesSince(props);
+    const logLines = lines
+      .filter((line) =>
+        LOADED_PATTERNS.some((pattern) => line.includes(pattern)),
+      )
+      .map(castToVRChatLogLine);
+    const { logInfos } = convertLogLinesToWorldAndPlayerJoinLogInfos(logLines);
 
-      const parseResult = convertLogLinesToWorldAndPlayerJoinLogInfos(
-        logLineListResult.data,
-      );
+    // 未知の [Behaviour] パターンがあれば Sentry に送信して早期検出する
+    detectAndReportUnknownPatterns(logLines);
 
-      // 未知の [Behaviour] パターンがあれば Sentry に送信して早期検出する
-      detectAndReportUnknownPatterns(logLineListResult.data);
-
-      return {
-        data: parseResult.logInfos,
-        errors: logLineListResult.errors,
-        totalProcessed: logLineListResult.totalProcessed,
-        successCount: logLineListResult.successCount,
-        errorCount: logLineListResult.errorCount,
-      };
-    },
-    catch: (e) => {
-      // Error type is `never` - unexpected errors should propagate
-      throw e;
-    },
+    return createPartialSuccessResult(
+      logInfos,
+      unreadable.map(({ path, cause }) => ({
+        path,
+        error: new VRChatLogFileError({
+          code: 'UNKNOWN',
+          message: String(cause),
+        }),
+      })),
+      totalFiles,
+    );
   });
 
 // ファイルハンドラー機能の再エクスポート
@@ -90,8 +81,6 @@ export {
   appendLoglinesToFile,
   createDedupCache,
   getLogLinesByLogFilePathListStreaming,
-  getLegacyLogStoreFilePath,
-  getLogStoreFilePathsInRange,
   importLogLinesFromPhotoPaths,
 };
 // 型定義の再エクスポート

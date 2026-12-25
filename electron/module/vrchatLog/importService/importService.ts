@@ -31,6 +31,11 @@ import {
   appendLinesByMonth,
   findUnstoredLines,
 } from '../fileHandlers/logStorageManager';
+import {
+  inReadingOrder,
+  isImportableFile,
+  readLogFiles,
+} from '../fileHandlers/logStoreFiles';
 import { castToVRChatLogLine, type VRChatLogLine } from '../model';
 import { convertLogLinesToWorldAndPlayerJoinLogInfos } from '../parsers';
 import {
@@ -107,12 +112,6 @@ export interface ImportResult {
   };
 }
 
-/** 並べ替えに使う、拡張子を除いた場所。拡張子があると、分けて書いた月の続き（`logStore-YYYY-MM-<日時>.txt`）が先に並ぶ */
-const readingOrder = (filePath: string): string => {
-  const { dir, name } = path.parse(filePath);
-  return path.join(dir, name);
-};
-
 /**
  * インポートサービス
  * logStoreファイルを既存のlogStore階層に統合し、DBに反映
@@ -175,25 +174,20 @@ export class ImportService {
         return yield* Effect.fail(new ImportNoFilesFound({ paths }));
       }
 
-      const logLines: VRChatLogLine[] = [];
-      for (const filePath of filePaths) {
-        const content = yield* Effect.tryPromise({
-          try: () => fs.readFile(filePath, 'utf8'),
-          catch: (cause) =>
-            new ImportFileAccessFailed({
-              path: filePath,
-              message: toError(cause).message,
-              cause,
-            }),
+      const { lines, unreadable } = yield* Effect.promise(() =>
+        readLogFiles(filePaths),
+      );
+      if (unreadable.length > 0) {
+        const [{ path: filePath, cause }] = unreadable;
+        return yield* new ImportFileAccessFailed({
+          path: filePath,
+          message: toError(cause).message,
+          cause,
         });
-        pushAll(
-          logLines,
-          content
-            .split('\n')
-            .map((line) => castToVRChatLogLine(line.replace(/\r$/, '')))
-            .filter((line) => line.trim() !== ''),
-        );
       }
+      const logLines = lines
+        .map((line) => castToVRChatLogLine(line.replace(/\r$/, '')))
+        .filter((line) => line.trim() !== '');
       return { logLines, processedFiles: filePaths };
     });
   }
@@ -288,7 +282,7 @@ export class ImportService {
           (target) => target.isDirectory(),
           () => this.findLogStoreFilesInDirectory(targetPath),
         )
-        .otherwise(() => (this.isLogStoreFile(targetPath) ? [targetPath] : []));
+        .otherwise(() => (isImportableFile(targetPath) ? [targetPath] : []));
       if (files.length === 0) {
         pathsWithoutLogs.push(targetPath);
       }
@@ -298,10 +292,7 @@ export class ImportService {
       throw new ImportNoFilesFound({ paths: pathsWithoutLogs });
     }
 
-    // ワールド参加の 2 行は月をまたぐことがあるので、どの順に選んでも、フォルダごとに古い月から続けて読む
-    const uniqueFiles = [...new Set(allFiles)].toSorted((a, b) =>
-      readingOrder(a) < readingOrder(b) ? -1 : 1,
-    );
+    const uniqueFiles = inReadingOrder([...new Set(allFiles)]);
     logger.info(
       `Collected ${uniqueFiles.length} unique logStore files from ${paths.length} paths`,
     );
@@ -320,15 +311,11 @@ export class ImportService {
       .catch(failAccess(dirPath));
 
     const files: string[] = [];
-    // 10MB を超えた月を分けて書いた版の続きのファイル（`logStore-YYYY-MM-<日時>.txt`）を、標準の名前の後に読む
-    const baseName = ({ name }: NodeDirent) => path.parse(name).name;
-    for (const entry of entries.toSorted((a, b) =>
-      baseName(a).localeCompare(baseName(b)),
-    )) {
+    for (const entry of entries) {
       const fullPath = path.join(dirPath, entry.name);
 
       if (entry.isFile()) {
-        if (this.isLogStoreFile(fullPath)) {
+        if (isImportableFile(fullPath)) {
           files.push(fullPath);
         }
       } else if (
@@ -349,21 +336,6 @@ export class ImportService {
     }
 
     return files;
-  }
-
-  /**
-   * ファイルがlogStoreファイルかどうか判定
-   */
-  private isLogStoreFile(filePath: string): boolean {
-    const fileName = path.basename(filePath);
-    const extension = path.extname(filePath);
-
-    // .txt拡張子で、logStoreまたはvrchat-albums-exportを含む
-    return (
-      extension === '.txt' &&
-      (fileName.includes('logStore') ||
-        filePath.includes('vrchat-albums-export'))
-    );
   }
 }
 

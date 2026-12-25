@@ -20,6 +20,7 @@ import {
   readAllStoredLines,
   yearMonthOf,
 } from '../fileHandlers/logStorageManager';
+import { monthFileName } from '../fileHandlers/logStoreFiles';
 import { parseLogDateTime } from '../parsers/baseParser';
 import {
   extractWorldName,
@@ -410,7 +411,7 @@ const writeMonths = (
 ): Effect.Effect<string[], ExportFileWriteFailed> =>
   Effect.forEach(linesByMonth, ([yearMonth, lines]) =>
     Effect.gen(function* () {
-      const relativePath = path.join(yearMonth, `logStore-${yearMonth}.txt`);
+      const relativePath = path.join(yearMonth, monthFileName(yearMonth));
       const filePath = path.join(dir, relativePath);
       yield* Effect.tryPromise({
         try: () => fs.mkdir(path.dirname(filePath), { recursive: true }),
