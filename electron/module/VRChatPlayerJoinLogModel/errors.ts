@@ -20,15 +20,7 @@ export class PlayerJoinLogNotFound extends Data.TaggedError(
   message: string;
 }> {}
 
-/** プレイヤー参加ログの日付範囲が不正 */
-export class PlayerJoinLogInvalidDateRange extends Data.TaggedError(
-  'PlayerJoinLogInvalidDateRange',
-)<{
-  message: string;
-}> {}
-
 /** プレイヤー参加ログエラーの Union 型 */
 export type PlayerJoinLogServiceError =
   | PlayerJoinLogDatabaseError
-  | PlayerJoinLogNotFound
-  | PlayerJoinLogInvalidDateRange;
+  | PlayerJoinLogNotFound;

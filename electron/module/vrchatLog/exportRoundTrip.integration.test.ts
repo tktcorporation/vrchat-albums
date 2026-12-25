@@ -361,19 +361,25 @@ describe('書き出しと、書き出したものの取り込み', () => {
       expect(readRecords()).toEqual(expected);
     });
 
-    it('ID の行だけが保存済みの参加に、取り込みで名前が付いたときも、元に戻すと残らない', async () => {
-      const source = path.join(outputPath, 'logStore-2025-04.txt');
-      nodeFs.writeFileSync(source, [idLine, addedNameLine].join('\n'));
-      await record([idLine]);
+    it.each([
+      ['ID の行', idLine],
+      ['名前の行', addedNameLine],
+    ])(
+      '%sだけが保存済みの参加を取り込みで補ったときも、元に戻すと残らない',
+      async (_, stored) => {
+        const source = path.join(outputPath, 'logStore-2025-04.txt');
+        nodeFs.writeFileSync(source, [idLine, addedNameLine].join('\n'));
+        await record([stored]);
 
-      await caller.importLogStoreFiles({ filePaths: [source] });
-      expect(readRecords().worlds).toHaveLength(1);
-      const [imported] = await caller.getImportBackupHistory();
-      await caller.rollbackToBackup({ backupId: imported.id });
+        await caller.importLogStoreFiles({ filePaths: [source] });
+        expect(readRecords().worlds).toHaveLength(1);
+        const [imported] = await caller.getImportBackupHistory();
+        await caller.rollbackToBackup({ backupId: imported.id });
 
-      expect(env.readLogStoreLines()).toEqual([idLine]);
-      expect(readRecords().worlds).toEqual([]);
-    });
+        expect(env.readLogStoreLines()).toEqual([stored]);
+        expect(readRecords().worlds).toEqual([]);
+      },
+    );
 
     it('古い版が 2 行の間で分けたファイルも、続きとして取り込む', async () => {
       const source = path.join(outputPath, '2025-04');

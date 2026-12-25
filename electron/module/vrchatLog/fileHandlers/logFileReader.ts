@@ -155,87 +155,56 @@ export const getLogLinesFromLogFile = (props: {
 };
 
 /**
- * 複数のログファイルから指定された文字列を含む行を抽出
- * @param props.logFilePathList ログファイルパスのリスト
- * @param props.includesList 抽出対象とする文字列のリスト
- * @param props.concurrency 並列処理数（デフォルト: 5）
- * @returns 抽出されたVRChatLogLineの配列
+ * ログファイルのリストのうち offset から concurrency 件を並列に読む。
+ * 読み終えたら onFilesRead に進捗を伝える
+ * @param props.onFailure ファイルを読めなかったときに、その時点で呼ばれる。ここで例外を投げると、
+ *   残りのファイルを待たずに失敗する。投げなければ、そのファイルは 0 行として扱う。
+ *   想定外の例外（defect）で失敗したときの error は undefined
+ * @returns ファイルごとの行の配列（logFilePathList と同じ順）
  */
-export const getLogLinesByLogFilePathList = (props: {
+const readLogFileBatch = async (props: {
   logFilePathList: (VRChatLogFilePath | VRChatLogStoreFilePath)[];
   includesList: string[];
-  concurrency?: number;
-  maxMemoryUsageMB?: number; // メモリ使用量の上限（MB）
-}): Effect.Effect<VRChatLogLine[], VRChatLogFileError> =>
-  Effect.tryPromise({
-    try: async () => {
-      const config = createBatchConfig(props);
-      const memoryMonitor = createMemoryMonitor();
-      const logLineList: VRChatLogLine[] = [];
-      const errors: VRChatLogFileError[] = [];
-
-      // バッチ処理で並列数を制限
-      for (
-        let i = 0;
-        i < props.logFilePathList.length;
-        i += config.concurrency
-      ) {
-        const batch = props.logFilePathList.slice(i, i + config.concurrency);
-        const batchResults = await Promise.all(
-          batch.map(async (logFilePath) => {
-            const exit = await Effect.runPromiseExit(
-              getLogLinesFromLogFile({
-                logFilePath,
-                includesList: props.includesList,
-              }),
-            );
-            if (exit._tag === 'Failure') {
-              // Cause, Option already imported at top level
-              const failOpt = Cause.findErrorOption(exit.cause);
-              if (Option.isSome(failOpt)) {
-                errors.push(failOpt.value);
-              }
-              return [];
-            }
-            // readline から取得した文字列を VRChatLogLine にキャスト
-            // （VRChatLogLineSchema は z.string().brand() であり、string なら必ず通る）
-            return exit.value.map(castToVRChatLogLine);
-          }),
-        );
-
-        // バッチの結果を統合
-        for (const lines of batchResults) {
-          pushAll(logLineList, lines);
-
-          // メモリ使用量をチェックし、上限に近づいたら警告
-          if (logLineList.length > config.maxLinesInMemory) {
-            const usedMB = memoryMonitor.checkMemoryUsage();
-            logger.warn(
-              `Log lines in memory: ${logLineList.length} (Memory: ${usedMB.toFixed(
-                2,
-              )}MB). Consider processing in smaller batches.`,
-            );
-          }
-        }
-      }
-
-      logger.info(
-        `Loaded ${logLineList.length} log lines from ${
-          props.logFilePathList.length
-        } files (Memory: ${memoryMonitor.checkMemoryUsage().toFixed(2)}MB)`,
+  skipUnterminatedLastLine?: boolean;
+  onFilesRead?: (filesRead: number, totalFiles: number) => void;
+  offset: number;
+  concurrency: number;
+  onFailure: (
+    logFilePath: VRChatLogFilePath | VRChatLogStoreFilePath,
+    error: VRChatLogFileError | undefined,
+  ) => void;
+}): Promise<VRChatLogLine[][]> => {
+  const batch = props.logFilePathList.slice(
+    props.offset,
+    props.offset + props.concurrency,
+  );
+  const linesByFile = await Promise.all(
+    batch.map(async (logFilePath) => {
+      const exit = await Effect.runPromiseExit(
+        getLogLinesFromLogFile({
+          logFilePath,
+          includesList: props.includesList,
+          skipUnterminatedLastLine: props.skipUnterminatedLastLine,
+        }),
       );
-
-      if (errors.length > 0) {
-        throw errors[0];
+      if (exit._tag === 'Failure') {
+        props.onFailure(
+          logFilePath,
+          Option.getOrUndefined(Cause.findErrorOption(exit.cause)),
+        );
+        return [];
       }
-
-      return logLineList;
-    },
-    catch: (e): VRChatLogFileError =>
-      e instanceof VRChatLogFileError
-        ? e
-        : new VRChatLogFileError({ code: 'UNKNOWN', message: String(e) }),
-  });
+      // readline から取得した文字列を VRChatLogLine にキャスト
+      // （VRChatLogLineSchema は z.string().brand() であり、string なら必ず通る）
+      return exit.value.map(castToVRChatLogLine);
+    }),
+  );
+  props.onFilesRead?.(
+    props.offset + batch.length,
+    props.logFilePathList.length,
+  );
+  return linesByFile;
+};
 
 /**
  * 複数のログファイルから指定された文字列を含む行を抽出（部分的な成功を許容）
@@ -243,7 +212,7 @@ export const getLogLinesByLogFilePathList = (props: {
  * @param props.logFilePathList ログファイルパスのリスト
  * @param props.includesList 抽出対象とする文字列のリスト
  * @param props.concurrency 並列処理数（デフォルト: 5）
- * @param props.maxMemoryUsageMB メモリ使用量の上限（MB）
+ * @param props.maxMemoryUsageMB メモリ使用量の目安（MB、デフォルト: 500）。超えそうな行数になったら警告を残し、読むのは続ける
  * @returns 部分的な成功結果（成功したデータとエラー情報）
  */
 export const getLogLinesByLogFilePathListWithPartialSuccess = async (props: {
@@ -251,7 +220,7 @@ export const getLogLinesByLogFilePathListWithPartialSuccess = async (props: {
   includesList: string[];
   concurrency?: number;
   maxMemoryUsageMB?: number;
-  /** ファイルを読み終えるたびに、読み終えたファイル数と総ファイル数を受け取る（進捗表示用） */
+  /** concurrency 件を読み終えるたびに、読み終えたファイル数と総ファイル数を受け取る（進捗表示用） */
   onFilesRead?: (filesRead: number, totalFiles: number) => void;
 }): Promise<
   PartialSuccessResult<
@@ -266,30 +235,18 @@ export const getLogLinesByLogFilePathListWithPartialSuccess = async (props: {
 
   // バッチ処理で並列数を制限
   for (let i = 0; i < props.logFilePathList.length; i += config.concurrency) {
-    const batch = props.logFilePathList.slice(i, i + config.concurrency);
-    const batchResults = await Promise.all(
-      batch.map(async (logFilePath) => {
-        const exit = await Effect.runPromiseExit(
-          getLogLinesFromLogFile({
-            logFilePath,
-            includesList: props.includesList,
-          }),
-        );
-        if (exit._tag === 'Failure') {
-          // Cause, Option already imported at top level
-          const failOpt = Cause.findErrorOption(exit.cause);
-          if (Option.isSome(failOpt)) {
-            errors.push({ path: logFilePath.value, error: failOpt.value });
-          }
-          return [];
+    const batchResults = await readLogFileBatch({
+      logFilePathList: props.logFilePathList,
+      includesList: props.includesList,
+      onFilesRead: props.onFilesRead,
+      offset: i,
+      concurrency: config.concurrency,
+      onFailure: (logFilePath, error) => {
+        if (error) {
+          errors.push({ path: logFilePath.value, error });
         }
-
-        // readline から取得した文字列を VRChatLogLine にキャスト
-        // （VRChatLogLineSchema は z.string().brand() であり、string なら必ず通る）
-        return exit.value.map(castToVRChatLogLine);
-      }),
-    );
-    props.onFilesRead?.(i + batch.length, props.logFilePathList.length);
+      },
+    });
 
     // バッチの結果を統合
     for (const lines of batchResults) {
@@ -351,7 +308,7 @@ export async function* getLogLinesByLogFilePathListStreaming(props: {
   concurrency?: number;
   batchSize?: number;
   maxMemoryUsageMB?: number;
-  /** ファイルを読み終えるたびに、読み終えたファイル数と総ファイル数を受け取る（進捗表示用） */
+  /** concurrency 件を読み終えるたびに、読み終えたファイル数と総ファイル数を受け取る（進捗表示用） */
   onFilesRead?: (filesRead: number, totalFiles: number) => void;
 }): AsyncGenerator<VRChatLogLine[], void, unknown> {
   const config = createBatchConfig(props);
@@ -372,30 +329,17 @@ export async function* getLogLinesByLogFilePathListStreaming(props: {
       }, memory: ${currentMemory.toFixed(2)}MB`,
     );
 
-    const fileBatch = props.logFilePathList.slice(i, i + config.concurrency);
-    const batchResults = await Promise.all(
-      fileBatch.map(async (logFilePath) => {
-        const exit = await Effect.runPromiseExit(
-          getLogLinesFromLogFile({
-            logFilePath,
-            includesList: props.includesList,
-            skipUnterminatedLastLine: props.skipUnterminatedLastLine,
-          }),
-        );
-        if (exit._tag === 'Failure') {
-          // Cause, Option already imported at top level
-          const failOpt = Cause.findErrorOption(exit.cause);
-          if (Option.isSome(failOpt)) {
-            throw failOpt.value;
-          }
-          throw new Error('Unknown effect failure');
-        }
-        // readline から取得した文字列を VRChatLogLine にキャスト
-        // （VRChatLogLineSchema は z.string().brand() であり、string なら必ず通る）
-        return exit.value.map(castToVRChatLogLine);
-      }),
-    );
-    props.onFilesRead?.(i + fileBatch.length, props.logFilePathList.length);
+    const batchResults = await readLogFileBatch({
+      logFilePathList: props.logFilePathList,
+      includesList: props.includesList,
+      skipUnterminatedLastLine: props.skipUnterminatedLastLine,
+      onFilesRead: props.onFilesRead,
+      offset: i,
+      concurrency: config.concurrency,
+      onFailure: (_logFilePath, error) => {
+        throw error ?? new Error('Unknown effect failure');
+      },
+    });
 
     // 各ファイルの結果を処理
     for (const lines of batchResults) {

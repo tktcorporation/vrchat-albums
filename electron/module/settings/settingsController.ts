@@ -310,8 +310,6 @@ const runInitializationHoldingLock = async (
         const isSetupRequired = match(errorTag)
           .with('LOG_FILE_DIR_NOT_FOUND', () => true)
           .with('LOG_FILES_NOT_FOUND', () => true)
-          .with('LogFileDirNotFound', () => true)
-          .with('LogFilesNotFound', () => true)
           .otherwise(() => false);
 
         if (isSetupRequired) {

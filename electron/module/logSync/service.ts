@@ -15,7 +15,6 @@ import { insertLogInfos } from '../logInfo/logRecords';
 import { loadLogInfoIndexFromVRChatLog } from '../logInfo/service';
 import { getSettingStore } from '../settingStore';
 import { VRChatLogFileError } from '../vrchatLog/error';
-import type { VRChatLogError } from '../vrchatLog/errors';
 import { convertLogLinesToWorldAndPlayerJoinLogInfos } from '../vrchatLog/service';
 import type { AppendLoglinesResult } from '../vrchatLog/vrchatLogController';
 import { appendLoglinesToFileFromLogFilePathList } from '../vrchatLog/vrchatLogController';
@@ -89,11 +88,7 @@ class LogSyncLockToken {
 }
 export type LogSyncLock = LogSyncLockToken;
 
-type SyncLogsError =
-  | VRChatLogFileError
-  | VRChatLogError
-  | LogInfoError
-  | LogInfoServiceError;
+type SyncLogsError = VRChatLogFileError | LogInfoError | LogInfoServiceError;
 
 /**
  * ログの同期処理を統一的に実行するサービス
