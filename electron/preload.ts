@@ -35,7 +35,10 @@ listen<boolean>('window:fullscreen')((isFullScreen) => {
 const mainBridge = {
   /** ウィンドウの描き方（electron/windowSurface.ts）。src/index.html が最初の描画の前に読む */
   frame: {
-    isGlass: process.argv.includes(GLASS_ARGUMENT),
+    /** ぼかす素材の名前（GlassMaterial）。地が不透明なら無い */
+    glass: process.argv
+      .find((argument) => argument.startsWith(GLASS_ARGUMENT))
+      ?.slice(GLASS_ARGUMENT.length),
     isSquare: process.argv.includes(SQUARE_ARGUMENT),
   },
   Minimize: () => {
