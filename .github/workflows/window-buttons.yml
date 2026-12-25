@@ -31,9 +31,27 @@ jobs:
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           Add-Type -Path playwright/win-mouse.cs
-          [WinMouse]::SetScale(1)
+          if ([WinMouse]::SetScale(1) -ne 0) { throw 'Could not set the scale' }
           # 画面の端へ寄せたとき、隣に並べる窓の一覧を出さない
           Set-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced SnapAssist 0
 
       - name: Click the buttons
         run: pnpm exec playwright test window-buttons --reporter=list
+
+      # ほかの窓が上に出て押せなかったときは、画面を見ないと分からない
+      - name: Capture the screen
+        if: failure()
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          New-Item -ItemType Directory -Force test-results | Out-Null
+          $image = New-Object System.Drawing.Bitmap 1920, 1080
+          [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
+          $image.Save("$pwd\test-results\screen.png")
+
+      - name: Upload results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: window-buttons
+          path: test-results

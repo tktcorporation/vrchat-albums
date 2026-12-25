@@ -189,17 +189,22 @@ const pointsIn = async (kind: Kind) => {
   }));
 };
 
-const expectButtonsReachable = async (kind: Kind): Promise<void> => {
-  const points = await pointsIn(kind);
-  const hits = mouse(...points.map(({ x, y }) => `HitTest(${x}, ${y})`));
-  const seen = points.map(({ name }, i) => [name, Number(hits[i])]);
-  expect(seen).toEqual(
-    points.map(({ name }) => [name, name === 'title' ? HIT.drag : HIT.content]),
-  );
-  expect(points.map(({ name }) => name)).toEqual(
-    expect.arrayContaining(['minus', 'square', 'x']),
-  );
-};
+/** 画面の大きさを変えた直後は、ボタンの位置も窓を動かす場所も少し遅れて届くので、揃うまで測り直す */
+const expectButtonsReachable = (kind: Kind): Promise<void> =>
+  expect(async () => {
+    const points = await pointsIn(kind);
+    const hits = mouse(...points.map(({ x, y }) => `HitTest(${x}, ${y})`));
+    const seen = points.map(({ name }, i) => [name, Number(hits[i])]);
+    expect(seen).toEqual(
+      points.map(({ name }) => [
+        name,
+        name === 'title' ? HIT.drag : HIT.content,
+      ]),
+    );
+    expect(points.map(({ name }) => name)).toEqual(
+      expect.arrayContaining(['minus', 'square', 'x']),
+    );
+  }).toPass({ timeout: 10_000 });
 
 const click = async (kind: Kind, name: string): Promise<void> => {
   const point = (await pointsIn(kind)).findLast((p) => p.name === name);
@@ -230,7 +235,9 @@ const checkEveryState = async (kind: Kind): Promise<void> => {
     await test.step(`画面の端（${side}）`, async () => {
       mouse(`Snap(${ARROW[side]})`);
       await act(kind, 'focus');
-      expect((await act(kind))?.width).not.toBe(NORMAL.width);
+      const snapped = await act(kind);
+      expect(snapped).not.toBeNull();
+      expect(snapped?.width).not.toBe(NORMAL.width);
       await toggleMaximize(kind, true);
     });
   }
@@ -266,6 +273,9 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await app?.close();
+  if (work) {
+    fs.rmSync(work, { recursive: true, force: true, maxRetries: 5 });
+  }
 });
 
 test('一覧のボタンを押せる', async () => {
