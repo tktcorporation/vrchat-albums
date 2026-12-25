@@ -15,6 +15,19 @@ export const canAutoInstallUpdates = (
   platform: NodeJS.Platform = process.platform,
 ): boolean => platform !== 'darwin';
 
+/**
+ * アプリを閉じたときに、ダウンロード済みの更新を裏で入れるか。
+ *
+ * Windows では入れない。インストーラは窓を出さずに 20 秒ほどかけて全ファイルを消して書き直し、
+ * その間に利用者が開き直したアプリを終わらせて、終わっても開かない。書き直しの途中で PC の電源を切ると、
+ * 消えたままにもなる。ダウンロードした更新は残るので、次の起動でも「再起動して更新」から入れられる。
+ *
+ * AppImage は 1 つのファイルの置き換えで終わり、動いているアプリに触らない。
+ */
+export const canInstallUpdatesOnQuit = (
+  platform: NodeJS.Platform = process.platform,
+): boolean => platform === 'linux';
+
 /** 殻の更新が使う electron-updater の部分。テストが偽物を渡せるよう、使う操作だけに絞る */
 export type AutoUpdaterSource = Pick<
   AppUpdater,
@@ -56,8 +69,8 @@ export interface UpdaterQuitControl {
  * `quitAndInstall` は、先に `prepareQuit` で処理本体を終わらせてから electron-updater に渡す。
  * electron-updater はインストーラを起動してすぐにアプリを終えるので、先に渡すと処理本体が
  * DB を閉じる前にインストーラがファイルを置き換え始めうる。
- * 利用者がアプリを終えたときの自動インストール（`autoInstallOnAppQuit`）は `quit` のときに走り、
- * そのときには通常の終了の手順で処理本体は終わっている。
+ * 利用者がアプリを終えたときの自動インストール（`autoInstallOnAppQuit`）は、`canInstallUpdatesOnQuit` の
+ * 環境だけで有効にする。`quit` のときに走り、そのときには通常の終了の手順で処理本体は終わっている。
  *
  * インストーラを起動できなかったとき（`error` が届く、または `FORCE_QUIT_AFTER_INSTALL_MS` の間に
  * アプリが終わらない）は `forceQuit` でアプリを終える。処理本体は止まっているので、残しても利用者は
@@ -67,13 +80,15 @@ export interface UpdaterQuitControl {
  * @param autoUpdater electron-updater の `autoUpdater`。テストは偽物を渡す
  * @param quitControl インストールの前後のアプリの終了の扱い
  * @param onStatusChange 更新の状態が変わるたびに、新しい状態を受け取る
- * @param canAutoInstall 自動ダウンロードと終了時の自動インストールを有効にするか
+ * @param canAutoInstall 自動でダウンロードし、「再起動して更新」で入れられるようにするか
+ * @param installsOnQuit アプリを終えたときに自動でインストールするか
  */
 export const createElectronUpdater = (
   autoUpdater: AutoUpdaterSource,
   quitControl: UpdaterQuitControl,
   onStatusChange: (status: HostUpdateStatus) => void,
   canAutoInstall = canAutoInstallUpdates(),
+  installsOnQuit = canInstallUpdatesOnQuit(),
 ): HostUpdater => {
   const schedule =
     quitControl.schedule ??
@@ -91,7 +106,7 @@ export const createElectronUpdater = (
   };
 
   autoUpdater.autoDownload = canAutoInstall;
-  autoUpdater.autoInstallOnAppQuit = canAutoInstall;
+  autoUpdater.autoInstallOnAppQuit = installsOnQuit;
 
   // 確認のたびに届く。自動ダウンロードはこの直後に始まる
   autoUpdater.on('update-available', ({ version }) => {

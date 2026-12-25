@@ -1,0 +1,59 @@
+name: Windows Update
+
+# インストールした本物のアプリで、更新の前後の動きを確かめる（playwright/windows-update.spec.ts）。
+# 2 つの版のインストーラを作るので、更新とインストーラに関わる変更のときだけ走らせる。
+on:
+  push:
+    branches: [claude/project-thread-jdlkxv]
+  pull_request:
+    paths:
+      - '.github/workflows/windows-update.yml'
+      - 'installer/windows.nsh'
+      - 'electron-builder.cjs'
+      - 'electron/index.ts'
+      - 'electron/lib/appLifecycle.ts'
+      - 'electron/lib/host/electronUpdater.ts'
+      - 'playwright/windows-update.spec.ts'
+      - 'pnpm-lock.yaml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      WINDOWS_UPDATE_DIR: ${{ github.workspace }}/update-fixtures
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node and Install Dependencies
+        uses: ./.github/actions/setup-node-and-install
+
+      - name: Build
+        run: pnpm build
+        env:
+          NODE_ENV: production
+
+      # 確かめるのは入れ替えの順序なので、時間のかかる圧縮はしない
+      - name: Package two versions
+        shell: bash
+        run: |
+          for pair in old:900.0.0 new:900.0.1; do
+            dir="update-fixtures/${pair%%:*}"
+            pnpm exec electron-builder --config=electron-builder.cjs --win --publish never \
+              -c.extraMetadata.version="${pair##*:}" -c.compression=store \
+              -c.nsis.artifactName='VRChatAlbums-Setup-${version}.${ext}' \
+              -c.directories.output="dist-${pair%%:*}"
+            mkdir -p "$dir"
+            mv "dist-${pair%%:*}"/*.exe "dist-${pair%%:*}/latest.yml" "$dir"
+          done
+
+      - name: Update the installed app
+        run: pnpm exec playwright test windows-update --reporter=list
