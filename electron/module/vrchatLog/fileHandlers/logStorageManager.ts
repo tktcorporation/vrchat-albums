@@ -86,7 +86,7 @@ const BEFORE_ALL_LOGS = new Date(2000, 0, 1);
  * 読めないファイルがあっても、残りを読んで続ける。止めると、1 つ壊れただけで、ほかの記録も画面に出せなくなる。
  *
  * @param props.since この日時の月から後だけを読む。省くとすべて（月に分ける前の `logStore.txt` を含む）を読む
- * @param props.isNeeded 要る行か。要らない行は、ファイルを読むたびに捨てて、メモリに溜めない
+ * @param props.isNeeded 要る行か。省くとすべての行を返す
  * @param props.onFilesRead 読み始めるときと、何件か読み終えるたびに、読み終えたファイル数と総ファイル数を受け取る
  */
 export const readStoredLinesSince = async (props: {
