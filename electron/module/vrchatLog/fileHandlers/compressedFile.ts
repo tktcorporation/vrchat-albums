@@ -77,3 +77,23 @@ export const replaceLogFile = (
           }),
       }).pipe(Effect.flatMap((compressed) => replaceFile(filePath, compressed)))
     : replaceFile(filePath, content);
+
+/**
+ * 読む順にファイルの行を渡すと、同じ月の圧縮したファイルに既にある行を除いて返す関数を作る。
+ *
+ * 圧縮の後で元のファイルを消す前に落ちた月は、同じ行が 2 回続けて並ぶ。そのまま読むと、月の終わりにある
+ * ワールド参加の ID の行が、2 回目の初めにある別のワールドの名前と組になる。
+ */
+export const createLeftoverFilter = () => {
+  let compressed = { dir: '', lines: new Set<string>() };
+  return <Line extends string>(filePath: string, lines: Line[]): Line[] => {
+    const dir = path.dirname(filePath);
+    if (isCompressed(filePath)) {
+      compressed = { dir, lines: new Set(lines) };
+      return lines;
+    }
+    return dir === compressed.dir
+      ? lines.filter((line) => !compressed.lines.has(line))
+      : lines;
+  };
+};

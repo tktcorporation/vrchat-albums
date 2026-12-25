@@ -12,7 +12,7 @@ import type { VRChatLogLine, VRChatLogStoreFilePath } from '../model';
 import { castToVRChatLogLine } from '../model';
 import type { PartialSuccessResult } from '../types/partialSuccess';
 import { createPartialSuccessResult } from '../types/partialSuccess';
-import { openLogStream } from './compressedFile';
+import { createLeftoverFilter, openLogStream } from './compressedFile';
 
 /**
  * VRChatログファイルの読み込み機能
@@ -232,6 +232,7 @@ export const getLogLinesByLogFilePathListWithPartialSuccess = async (props: {
   const memoryMonitor = createMemoryMonitor();
   const logLineList: VRChatLogLine[] = [];
   const errors: { path: string; error: VRChatLogFileError }[] = [];
+  const excludeLeftover = createLeftoverFilter();
 
   // バッチ処理で並列数を制限
   for (let i = 0; i < props.logFilePathList.length; i += config.concurrency) {
@@ -249,8 +250,11 @@ export const getLogLinesByLogFilePathListWithPartialSuccess = async (props: {
     });
 
     // バッチの結果を統合
-    for (const lines of batchResults) {
-      pushAll(logLineList, lines);
+    for (const [index, lines] of batchResults.entries()) {
+      pushAll(
+        logLineList,
+        excludeLeftover(props.logFilePathList[i + index].value, lines),
+      );
 
       // メモリ使用量をチェックし、上限に近づいたら警告
       if (logLineList.length > config.maxLinesInMemory) {

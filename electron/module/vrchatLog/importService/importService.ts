@@ -27,7 +27,11 @@ import {
   type ImportBackupMetadata,
 } from '../backupService/backupService';
 import { isInPartialExport } from '../exportService/exportService';
-import { isCompressed, readLogFile } from '../fileHandlers/compressedFile';
+import {
+  createLeftoverFilter,
+  isCompressed,
+  readLogFile,
+} from '../fileHandlers/compressedFile';
 import {
   appendLinesByMonth,
   findUnstoredLines,
@@ -180,6 +184,7 @@ export class ImportService {
       }
 
       const logLines: VRChatLogLine[] = [];
+      const excludeLeftover = createLeftoverFilter();
       for (const filePath of filePaths) {
         const content = yield* Effect.tryPromise({
           try: () => readLogFile(filePath).then(String),
@@ -192,10 +197,13 @@ export class ImportService {
         });
         pushAll(
           logLines,
-          content
-            .split('\n')
-            .map((line) => castToVRChatLogLine(line.replace(/\r$/, '')))
-            .filter((line) => line.trim() !== ''),
+          excludeLeftover(
+            filePath,
+            content
+              .split('\n')
+              .map((line) => castToVRChatLogLine(line.replace(/\r$/, '')))
+              .filter((line) => line.trim() !== ''),
+          ),
         );
       }
       return { logLines, processedFiles: filePaths };

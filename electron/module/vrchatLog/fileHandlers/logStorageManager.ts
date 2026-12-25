@@ -17,6 +17,7 @@ import {
 } from '../model';
 import {
   compressedPathOf,
+  createLeftoverFilter,
   readLogFile,
   replaceLogFile,
 } from './compressedFile';
@@ -288,10 +289,14 @@ const readStoredLines = (
 ): Effect.Effect<string[], LogStoreAccessFailed> =>
   Effect.gen(function* () {
     const storedLines: string[] = [];
+    const excludeLeftover = createLeftoverFilter();
     for (const filePath of yield* accessLogStore(() =>
       listMonthLogStoreFiles(yearMonth),
     )) {
-      pushAll(storedLines, yield* readLines(filePath));
+      pushAll(
+        storedLines,
+        excludeLeftover(filePath, yield* readLines(filePath)),
+      );
     }
     return storedLines;
   });
@@ -479,24 +484,19 @@ export const compressMonth = (
     if (originalPaths.length === 0) {
       return;
     }
-    const compressedLines = filePaths.includes(compressedPath)
-      ? yield* readRawLines(compressedPath)
-      : [];
-    const alreadyCompressed = new Set(compressedLines);
-    const newLines: string[] = [];
-    for (const originalPath of originalPaths) {
-      pushAll(
-        newLines,
-        (yield* readRawLines(originalPath)).filter(
-          (line) => !alreadyCompressed.has(line),
-        ),
-      );
+    const excludeLeftover = createLeftoverFilter();
+    const lines: string[] = [];
+    let compressedLineCount = 0;
+    for (const filePath of filePaths) {
+      pushAll(lines, excludeLeftover(filePath, yield* readRawLines(filePath)));
+      if (filePath === compressedPath) {
+        compressedLineCount = lines.length;
+      }
     }
-    if (newLines.length > 0) {
-      const content = [...compressedLines, ...newLines, ''].join('\n');
+    if (lines.length > compressedLineCount) {
       yield* replaceStoredFile(
         compressedPath,
-        Buffer.from(content, RAW_LINE_ENCODING),
+        Buffer.from([...lines, ''].join('\n'), RAW_LINE_ENCODING),
       );
     }
     for (const originalPath of originalPaths) {

@@ -206,7 +206,14 @@ describe('古いログの圧縮', () => {
     expect(storedFiles()).toContain('logStore-2024-06.txt');
     expect(storedFiles()).toContain('logStore-2024-06.txt.gz');
 
+    const copied = nodeFs.mkdtempSync(path.join(os.tmpdir(), 'logStore-'));
+    nodeFs.cpSync(env.logStoreDir, copied, { recursive: true });
     expect(await rebuildRecords()).toEqual(records);
+
+    env.reset();
+    await caller.importLogStoreFiles({ filePaths: [copied] });
+    nodeFs.rmSync(copied, { recursive: true });
+    expect(readRecords()).toEqual(records);
   });
 
   it('圧縮した月に、同期や取り込みで後から足しても、読めて、次の圧縮でまとまる', async () => {
