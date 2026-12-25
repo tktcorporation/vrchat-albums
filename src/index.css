@@ -165,6 +165,7 @@
     --muted-foreground: 240 4% 78%;
     --ring: 32 95% 58%;
     --success: 142 70% 48%;
+    --destructive: 0 80% 77%;
   }
   @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
     html[data-glass],

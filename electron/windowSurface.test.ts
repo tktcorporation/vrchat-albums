@@ -198,6 +198,7 @@ describe('ガラスの地', () => {
     );
     expect(contrast(color('ring'), ground)).toBeGreaterThanOrEqual(3);
     expect(contrast(color('success'), ground)).toBeGreaterThanOrEqual(3);
+    expect(contrast(color('destructive'), ground)).toBeGreaterThanOrEqual(3);
   });
 
   // OS は、窓のいちばん外の 1px に白を重ねる。濃さは macOS 26 の画面で測った。
