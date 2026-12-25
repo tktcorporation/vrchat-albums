@@ -3,8 +3,6 @@ name: Windows Update
 # インストールした本物のアプリで、更新の前後の動きを確かめる（playwright/windows-update.spec.ts）。
 # 2 つの版のインストーラを作るので、更新とインストーラに関わる変更のときだけ走らせる。
 on:
-  push:
-    branches: [claude/project-thread-jdlkxv]
   pull_request:
     paths:
       - '.github/workflows/windows-update.yml'
@@ -15,6 +13,8 @@ on:
       - 'electron/lib/host/electronUpdater.ts'
       - 'playwright/windows-update.spec.ts'
       - 'pnpm-lock.yaml'
+      - 'src/v2/components/HeaderUpdateAction.tsx'
+      - 'src/v2/hooks/useAppUpdate.ts'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

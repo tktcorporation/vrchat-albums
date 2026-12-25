@@ -42,6 +42,7 @@ test.describe.configure({ mode: 'serial', retries: 0, timeout: 300_000 });
 const powershell = (command: string): string =>
   execFileSync('powershell', ['-NoProfile', '-Command', command], {
     encoding: 'utf8',
+    timeout: 60_000,
   }).trim();
 
 const installer = (dir: 'old' | 'new'): string => {
@@ -111,10 +112,12 @@ const closeApp = async (): Promise<void> => {
     `Get-Process VRChatAlbums | Where-Object MainWindowHandle -ne 0 | ForEach-Object { $_.CloseMainWindow() }`,
   );
   await expect
-    .poll(() =>
-      powershell(
-        '@(Get-Process VRChatAlbums -ErrorAction SilentlyContinue).Count',
-      ),
+    .poll(
+      () =>
+        powershell(
+          '@(Get-Process VRChatAlbums -ErrorAction SilentlyContinue).Count',
+        ),
+      { timeout: 30_000 },
     )
     .toBe('0');
 };

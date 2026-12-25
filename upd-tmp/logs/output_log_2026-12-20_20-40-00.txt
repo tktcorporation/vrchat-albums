@@ -1,7 +1,0 @@
-2026.12.20 20:39:30 Debug      -  VRC Analytics Initialized
-2026.12.20 20:40:00 Debug      -  [Behaviour] Joining wrld_00000005-ab96-43f2-82dc-ccf79f17c34f:47591~group(grp_3ba2a992-724c-4463-bc75-7e9f6674e8e0)~groupAccessType(plus)~region(jp)
-2026.12.20 20:40:00 Debug      -  [Behaviour] Joining or Creating Room: 星降る丘のキャンプ場
-2026.12.20 20:40:04 Debug      -  [Behaviour] OnPlayerJoined はると (usr_00000009-c3f1-4b9d-9823-5146c92e1110)
-2026.12.20 20:40:05 Debug      -  [Behaviour] OnPlayerJoined みなと (usr_00000001-c3f1-4b9d-9823-5146c92e1110)
-2026.12.20 20:40:06 Debug      -  [Behaviour] OnPlayerJoined まめもち (usr_00000007-c3f1-4b9d-9823-5146c92e1110)
-2026.12.20 20:40:07 Debug      -  [Behaviour] OnPlayerJoined Aoi (usr_00000000-c3f1-4b9d-9823-5146c92e1110)

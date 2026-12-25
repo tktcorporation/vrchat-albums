@@ -15,7 +15,7 @@
       ; 終わらせる側は 2 つあり時機も違うので、終わらせる直前に調べるのでなく、入れ替えの間ずっと別のプロセスで見張る。
       ; 閉じた側のアプリはまだ終わりきっていないことがあるので、インストーラより後に始まったものだけを数える
       System::Call 'kernel32::GetCurrentProcessId() i.r0'
-      ExecShell "open" "$PowerShellPath" `-NoProfile -NonInteractive -Command "$$installer = Get-Process -Id $0; while (-not $$installer.HasExited) { if (Get-Process '${PRODUCT_FILENAME}' -ErrorAction SilentlyContinue | Where-Object { $$_.StartTime -gt $$installer.StartTime }) { New-Item '$PLUGINSDIR\reopened' -ItemType File | Out-Null; break }; Start-Sleep -Milliseconds 100 }"` SW_HIDE
+      ExecShell "open" "$PowerShellPath" `-NoProfile -NonInteractive -Command "$$installer = Get-Process -Id $0; while ($$installer -and -not $$installer.HasExited) { if (Get-Process '${PRODUCT_FILENAME}' -ErrorAction SilentlyContinue | Where-Object { $$_.StartTime -gt $$installer.StartTime }) { New-Item '$PLUGINSDIR\reopened' -ItemType File | Out-Null; break }; Start-Sleep -Milliseconds 100 }"` SW_HIDE
     ${endIf}
     !insertmacro IS_POWERSHELL_AVAILABLE
     !insertmacro _CHECK_APP_RUNNING
