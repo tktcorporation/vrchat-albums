@@ -442,42 +442,97 @@ describe('ログの取り込みと、元に戻す処理', () => {
     ['最初の部分を残して変えた', (name: string) => `${name}-old`],
     ['まったく別の名前にした', () => '去年の取り込み'],
   ])(
-    '履歴のフォルダの名前を、%s取り込みも、いちばん新しければ先に元に戻す',
+    '履歴のフォルダの名前を、%s取り込みがあれば、それより古い取り込みを先に戻さない',
     async (_, rename) => {
       await importMonths({ '2019-05': OLD_MONTHS['2019-05'] });
       const { metadata } = await importMonths(OLD_MONTHS);
-      nodeFs.renameSync(
-        historyFolder(metadata.exportFolderPath),
-        historyFolder(rename(metadata.exportFolderPath)),
-      );
+      const folder = historyFolder(metadata.exportFolderPath);
+      const renamed = historyFolder(rename(metadata.exportFolderPath));
+      nodeFs.renameSync(folder, renamed);
 
       expect(await caller.getImportHistory()).toMatchObject([
-        { id: metadata.id, undoable: true },
+        { id: metadata.id, undoable: false },
         { undoable: false },
       ]);
 
+      nodeFs.renameSync(renamed, folder);
       await undoLatest();
-      expect(env.readLogStoreLines()).toEqual([
-        ...OLD_MONTHS['2019-05'],
-        ...CURRENT_LINES,
-      ]);
       await undoLatest();
       expect(env.readLogStoreLines()).toEqual(CURRENT_LINES);
       expect(recordedNames()).toEqual(CURRENT_RECORDS);
     },
   );
 
-  it('履歴の複製だけが残っていても、取り込みは 1 件として扱う', async () => {
+  it.each([
+    [
+      '名前を変えて',
+      (folder: string) => nodeFs.renameSync(folder, `${folder}-old`),
+    ],
+    ['消して', (folder: string) => nodeFs.rmSync(folder, { recursive: true })],
+  ])(
+    '戻し終えた取り込みの履歴のフォルダを%s、複製だけが残っても、もう一度戻せるようにはしない',
+    async (_, removeOriginal) => {
+      const { metadata } = await importMonths(OLD_MONTHS);
+      const folder = historyFolder(metadata.exportFolderPath);
+      nodeFs.cpSync(folder, `${folder} - コピー`, { recursive: true });
+      nodeFs.cpSync(folder, `${folder} - コピー (2)`, { recursive: true });
+      await undoLatest();
+
+      removeOriginal(folder);
+
+      expect(await caller.getImportHistory()).toMatchObject([
+        { id: metadata.id, undoable: false },
+      ]);
+    },
+  );
+
+  it('履歴のフォルダの名前が入れ替わっていても、どれも戻せるようにはしない', async () => {
+    await importMonths({ '2019-05': OLD_MONTHS['2019-05'] });
+    const second = await importMonths(OLD_MONTHS);
+    const third = await importMonths({
+      '2025-06': logLine.worldJoin('2025.06.01 10:00:00', 3),
+    });
+    const secondFolder = historyFolder(second.metadata.exportFolderPath);
+    nodeFs.renameSync(secondFolder, historyFolder('去年の取り込み'));
+    nodeFs.renameSync(
+      historyFolder(third.metadata.exportFolderPath),
+      secondFolder,
+    );
+
+    expect(await caller.getImportHistory()).toMatchObject([
+      { undoable: false },
+      { undoable: false },
+      { undoable: false },
+    ]);
+  });
+
+  it('権限が無くて中を見られない履歴があっても、新しく取り込める', async () => {
     const { metadata } = await importMonths(OLD_MONTHS);
-    const folder = historyFolder(metadata.exportFolderPath);
-    nodeFs.cpSync(folder, `${folder} - コピー`, { recursive: true });
-    nodeFs.cpSync(folder, `${folder} - コピー (2)`, { recursive: true });
-    nodeFs.rmSync(folder, { recursive: true });
+    const denied = historyFolder(metadata.exportFolderPath);
+    const deny =
+      <Args extends unknown[], Result>(
+        original: (...args: Args) => Promise<Result>,
+      ) =>
+      (...args: Args) =>
+        String(args[0]).startsWith(denied)
+          ? Promise.reject(
+              Object.assign(new Error('EACCES'), { code: 'EACCES' }),
+            )
+          : original(...args);
+    const { readFile, access } = nodeFs.promises;
+    vi.spyOn(nodeFs.promises, 'readFile').mockImplementation(
+      deny(readFile) as typeof readFile,
+    );
+    vi.spyOn(nodeFs.promises, 'access').mockImplementation(deny(access));
 
-    expect(await caller.getImportHistory()).toHaveLength(1);
-    await undoLatest();
+    await importMonths({
+      '2025-06': logLine.worldJoin('2025.06.01 10:00:00', 3),
+    });
 
-    expect(env.readLogStoreLines()).toEqual(CURRENT_LINES);
+    expect(recordedNames().worlds).toContain('World 3');
+    expect(await caller.getImportHistory()).toMatchObject([
+      { undoable: false },
+    ]);
   });
 
   it('DB の記録を取り除けなければ、やり直し方を伝え、もう一度押すと続きから戻る', async () => {
