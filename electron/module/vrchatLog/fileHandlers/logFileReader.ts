@@ -6,13 +6,13 @@ import { match, P } from 'ts-pattern';
 
 import { logger } from '../../../lib/logger';
 import { pushAll } from '../../../lib/pushAll';
-import * as fs from '../../../lib/wrappedFs';
 import type { VRChatLogFilePath } from '../../vrchatLogFileDir/model';
 import { VRChatLogFileError } from '../error';
 import type { VRChatLogLine, VRChatLogStoreFilePath } from '../model';
 import { castToVRChatLogLine } from '../model';
 import type { PartialSuccessResult } from '../types/partialSuccess';
 import { createPartialSuccessResult } from '../types/partialSuccess';
+import { openLogStream } from './compressedFile';
 
 /**
  * VRChatログファイルの読み込み機能
@@ -98,7 +98,7 @@ export const getLogLinesFromLogFile = (props: {
     .with(true, () =>
       Effect.tryPromise({
         try: async () => {
-          const stream = fs.createReadStream(props.logFilePath.value);
+          const stream = openLogStream(props.logFilePath.value);
           const reader = readline.createInterface({
             input: stream,
             crlfDelay: Number.POSITIVE_INFINITY,

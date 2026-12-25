@@ -65,7 +65,7 @@ const writeAndSync = async (filePath: string, data: Buffer): Promise<void> => {
  */
 export const replaceFile = (
   filePath: string,
-  content: string,
+  content: string | Buffer,
 ): Effect.Effect<void, FileReplaceFailed> => {
   const tempPath = `${filePath}.tmp`;
   return Effect.gen(function* () {

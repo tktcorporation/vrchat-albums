@@ -27,6 +27,7 @@ import {
   type ImportBackupMetadata,
 } from '../backupService/backupService';
 import { isInPartialExport } from '../exportService/exportService';
+import { isCompressed, readLogFile } from '../fileHandlers/compressedFile';
 import {
   appendLinesByMonth,
   findUnstoredLines,
@@ -107,11 +108,14 @@ export interface ImportResult {
   };
 }
 
-/** 並べ替えに使う、拡張子を除いた場所。拡張子があると、分けて書いた月の続き（`logStore-YYYY-MM-<日時>.txt`）が先に並ぶ */
-const readingOrder = (filePath: string): string => {
-  const { dir, name } = path.parse(filePath);
-  return path.join(dir, name);
-};
+/**
+ * 並べ替えに使う値。同じ月の中では、アプリが読む順（圧縮したもの、標準の名前、分けて書いた月の続き）に並べる。
+ * 拡張子のまま比べると、続き（`logStore-YYYY-MM-<日時>.txt`）が標準の名前より先に並ぶので、拡張子は除く
+ */
+const readingOrder = (filePath: string): string =>
+  isCompressed(filePath)
+    ? filePath.slice(0, -'.txt.gz'.length)
+    : `${filePath.slice(0, -'.txt'.length)}\0`;
 
 /**
  * インポートサービス
@@ -178,7 +182,7 @@ export class ImportService {
       const logLines: VRChatLogLine[] = [];
       for (const filePath of filePaths) {
         const content = yield* Effect.tryPromise({
-          try: () => fs.readFile(filePath, 'utf8'),
+          try: () => readLogFile(filePath).then(String),
           catch: (cause) =>
             new ImportFileAccessFailed({
               path: filePath,
@@ -320,11 +324,7 @@ export class ImportService {
       .catch(failAccess(dirPath));
 
     const files: string[] = [];
-    // 10MB を超えた月を分けて書いた版の続きのファイル（`logStore-YYYY-MM-<日時>.txt`）を、標準の名前の後に読む
-    const baseName = ({ name }: NodeDirent) => path.parse(name).name;
-    for (const entry of entries.toSorted((a, b) =>
-      baseName(a).localeCompare(baseName(b)),
-    )) {
+    for (const entry of entries) {
       const fullPath = path.join(dirPath, entry.name);
 
       if (entry.isFile()) {
@@ -356,11 +356,10 @@ export class ImportService {
    */
   private isLogStoreFile(filePath: string): boolean {
     const fileName = path.basename(filePath);
-    const extension = path.extname(filePath);
 
-    // .txt拡張子で、logStoreまたはvrchat-albums-exportを含む
+    // .txt（圧縮したものは .txt.gz）で、logStoreまたはvrchat-albums-exportを含む
     return (
-      extension === '.txt' &&
+      /\.txt(\.gz)?$/.test(fileName) &&
       (fileName.includes('logStore') ||
         filePath.includes('vrchat-albums-export'))
     );

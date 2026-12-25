@@ -10,12 +10,17 @@ import { toError } from '../../../lib/errorMapping';
 import { getHost } from '../../../lib/host';
 import { logger } from '../../../lib/logger';
 import { pushAll } from '../../../lib/pushAll';
-import { replaceFile } from '../../../lib/replaceFile';
 import type { VRChatLogLine, VRChatLogStoreFilePath } from '../model';
 import {
   VRChatLogStoreFilePathRegex,
   VRChatLogStoreFilePathSchema,
 } from '../model';
+import {
+  compressedPathOf,
+  isCompressed,
+  readLogFile,
+  replaceLogFile,
+} from './compressedFile';
 
 /**
  * VRChatログストレージの管理機能
@@ -51,9 +56,10 @@ export const getLegacyLogStoreFilePath =
   };
 
 /**
- * 1 か月分のログを持つファイルのパスを、読む順（標準の名前、タイムスタンプ付きの古い順）に返す。
+ * 1 か月分のログを持つファイルのパスを、読む順（圧縮したもの、標準の名前、タイムスタンプ付きの古い順）に返す。
  *
- * 書き込み先は標準の名前の 1 つだけ。タイムスタンプ付き（`logStore-YYYY-MM-<日時>.txt`）は、
+ * 足す先は標準の名前の 1 つだけ。圧縮したもの（`logStore-YYYY-MM.txt.gz`）と標準の名前が両方あるのは、圧縮した月に
+ * 後から足したときか、圧縮の後で元のファイルを消す前に落ちたとき。タイムスタンプ付き（`logStore-YYYY-MM-<日時>.txt`）は、
  * 10MB を超えた月を分けて書く版のアプリが残したもので、同じ月の一部として読む。
  */
 const listMonthLogStoreFiles = async (yearMonth: string): Promise<string[]> => {
@@ -72,10 +78,12 @@ const listMonthLogStoreFiles = async (yearMonth: string): Promise<string[]> => {
     .filter((fileName) => VRChatLogStoreFilePathRegex.test(fileName))
     .map((fileName) => path.join(monthDir, fileName))
     .toSorted((a, b) => {
-      if (a === standardFilePath || b === standardFilePath) {
-        return a === standardFilePath ? -1 : 1;
-      }
-      return a.localeCompare(b);
+      const order = (filePath: string) =>
+        match(filePath)
+          .with(compressedPathOf(standardFilePath), () => 0)
+          .with(standardFilePath, () => 1)
+          .otherwise(() => 2);
+      return order(a) - order(b) || a.localeCompare(b);
     });
 };
 
@@ -88,7 +96,8 @@ const listMonthLogStoreFilesLeniently = (
       message: `Failed to list logStore files of ${yearMonth}`,
       stack: toError(error),
     });
-    return [monthLogStoreFilePath(yearMonth)];
+    const standardFilePath = monthLogStoreFilePath(yearMonth);
+    return [compressedPathOf(standardFilePath), standardFilePath];
   });
 
 /**
@@ -150,8 +159,8 @@ const readStoredLinesLeniently = async (
 ): Promise<Set<string>> => {
   const storedLines = new Set<string>();
   for (const filePath of await listMonthLogStoreFilesLeniently(yearMonth)) {
-    const content = await nodeFs.promises
-      .readFile(filePath, 'utf8')
+    const content = await readLogFile(filePath)
+      .then(String)
       .catch((error: unknown) => {
         logger.warnWithSentry({
           message: `Failed to read stored log lines for dedup: ${path.basename(filePath)}`,
@@ -255,9 +264,20 @@ const accessLogStore = <A>(
       new LogStoreAccessFailed({ message: toError(cause).message, cause }),
   });
 
+const replaceStoredFile = (
+  filePath: string,
+  content: Buffer,
+): Effect.Effect<void, LogStoreAccessFailed> =>
+  replaceLogFile(filePath, content).pipe(
+    Effect.mapError(
+      (error) =>
+        new LogStoreAccessFailed({ message: error.message, cause: error }),
+    ),
+  );
+
 const readLines = (filePath: string) =>
-  accessLogStore(() => nodeFs.promises.readFile(filePath, 'utf8')).pipe(
-    Effect.map(splitLines),
+  accessLogStore(() => readLogFile(filePath)).pipe(
+    Effect.map((content) => splitLines(String(content))),
   );
 
 /** 1 か月分の保存済みの行を、保存した順に返す。読めないファイルが 1 つでもあれば失敗する */
@@ -325,18 +345,9 @@ export const readAllStoredLines = (): Effect.Effect<
 > =>
   Effect.gen(function* () {
     const legacyLines = groupByMonth(yield* readLegacyLines());
-    const names = yield* accessLogStore(() =>
-      nodeFs.promises.readdir(getLogStoreDir()).catch((error: unknown) =>
-        match(error)
-          .with({ code: 'ENOENT' }, (): string[] => [])
-          .otherwise(() => {
-            throw error;
-          }),
-      ),
-    );
     const months = new Set([
       ...legacyLines.keys(),
-      ...names.filter((name) => /^\d{4}-\d{2}$/.test(name)),
+      ...(yield* listStoredMonths()),
     ]);
     const storedLines: { yearMonth: string; line: string }[] = [];
     for (const yearMonth of [...months].toSorted()) {
@@ -391,22 +402,98 @@ export const removeLogLines = (
       for (const filePath of yield* accessLogStore(() =>
         listMonthLogStoreFiles(yearMonth),
       )) {
-        const content = yield* accessLogStore(() =>
-          nodeFs.promises.readFile(filePath, 'utf8'),
-        );
-        const stored = content.split('\n');
+        const content = yield* accessLogStore(() => readLogFile(filePath));
+        const stored = String(content).split('\n');
         const remaining = stored.filter((line) => !removing.has(line));
         if (remaining.length !== stored.length) {
-          yield* replaceFile(filePath, remaining.join('\n')).pipe(
-            Effect.mapError(
-              (error) =>
-                new LogStoreAccessFailed({
-                  message: error.message,
-                  cause: error,
-                }),
-            ),
-          );
+          yield* replaceStoredFile(filePath, Buffer.from(remaining.join('\n')));
         }
       }
+    }
+  });
+
+/** 月のフォルダの名前を、古い順に返す */
+const listStoredMonths = (): Effect.Effect<string[], LogStoreAccessFailed> =>
+  accessLogStore(() =>
+    nodeFs.promises.readdir(getLogStoreDir()).catch((error: unknown) =>
+      match(error)
+        .with({ code: 'ENOENT' }, (): string[] => [])
+        .otherwise(() => {
+          throw error;
+        }),
+    ),
+  ).pipe(
+    Effect.map((names) =>
+      names.filter((name) => /^\d{4}-\d{2}$/.test(name)).toSorted(),
+    ),
+  );
+
+/**
+ * 圧縮していないファイルのある月のうち、今月と先月より前のものを、古い順に返す。
+ *
+ * 今月と先月を残すのは、VRChat のログが残っている間は、起動や更新のたびに行が増えうるため。
+ */
+export const findMonthsToCompress = (
+  now: Date,
+): Effect.Effect<string[], LogStoreAccessFailed> =>
+  Effect.gen(function* () {
+    const lastMonth = datefns.format(datefns.subMonths(now, 1), 'yyyy-MM');
+    const months: string[] = [];
+    for (const yearMonth of yield* listStoredMonths()) {
+      if (yearMonth >= lastMonth) {
+        break;
+      }
+      const filePaths = yield* accessLogStore(() =>
+        listMonthLogStoreFiles(yearMonth),
+      );
+      if (filePaths.some((filePath) => !isCompressed(filePath))) {
+        months.push(yearMonth);
+      }
+    }
+    return months;
+  });
+
+/**
+ * 1 か月分のファイルを、圧縮した 1 つのファイルにまとめる。行の順番は、読む順のまま変えない。
+ *
+ * どこで落ちても、行は必ずどれかのファイルに残る。圧縮したファイルを、展開して元と同じになることを確かめてから置き、
+ * 元のファイルはその後で消す。消す前に落ちると両方が残るので、圧縮したファイルに既にある行は足さない。
+ * ログ同期の排他の中で呼ぶ。
+ */
+export const compressMonth = (
+  yearMonth: string,
+): Effect.Effect<void, LogStoreAccessFailed> =>
+  Effect.gen(function* () {
+    const filePaths = yield* accessLogStore(() =>
+      listMonthLogStoreFiles(yearMonth),
+    );
+    // 文字として読めないバイトも変えずに残すよう、1 バイトを 1 文字として扱う
+    const readRawLines = (filePath: string) =>
+      accessLogStore(() => readLogFile(filePath)).pipe(
+        Effect.map((content) => splitLines(content.toString('latin1'))),
+      );
+    const compressedPath = compressedPathOf(monthLogStoreFilePath(yearMonth));
+    const originalPaths = filePaths.filter(
+      (filePath) => filePath !== compressedPath,
+    );
+    const compressedLines = filePaths.includes(compressedPath)
+      ? yield* readRawLines(compressedPath)
+      : [];
+    const alreadyCompressed = new Set(compressedLines);
+    const newLines: string[] = [];
+    for (const originalPath of originalPaths) {
+      pushAll(
+        newLines,
+        (yield* readRawLines(originalPath)).filter(
+          (line) => !alreadyCompressed.has(line),
+        ),
+      );
+    }
+    if (newLines.length > 0) {
+      const content = [...compressedLines, ...newLines, ''].join('\n');
+      yield* replaceStoredFile(compressedPath, Buffer.from(content, 'latin1'));
+    }
+    for (const originalPath of originalPaths) {
+      yield* accessLogStore(() => nodeFs.promises.unlink(originalPath));
     }
   });

@@ -33,7 +33,7 @@ import { isValidVRChatWorldInstanceId } from '../../lib/vrchatIdValidation.js';
 
 /**
  * VRChatのログ行の保存先（標準形式）
- * 例: logStore-2024-05.txt
+ * 例: logStore-2024-05.txt、圧縮した月は logStore-2024-05.txt.gz
  */
 class VRChatLogStoreFilePath extends BaseValueObject<
   'VRChatLogStoreFilePath',
@@ -51,14 +51,14 @@ class VRChatWorldInstanceId extends BaseValueObject<
 export type { VRChatLogStoreFilePath, VRChatWorldInstanceId };
 
 export const VRChatLogStoreFilePathRegex =
-  /(logStore-\d{4}-\d{2}(?:-\d{14})?\.txt$|logStore\.txt$)/;
+  /(logStore-\d{4}-\d{2}(?:-\d{14})?\.txt(?:\.gz)?$|logStore\.txt$)/;
 export const VRChatLogStoreFilePathSchema = z
   .string()
   .superRefine((value, ctx) => {
     if (!VRChatLogStoreFilePathRegex.test(value)) {
       ctx.addIssue({
         code: 'custom',
-        message: `Invalid log store file path. Expected format: 'logStore-YYYY-MM.txt', 'logStore-YYYY-MM-YYYYMMDDHHMMSS.txt', or 'logStore.txt'. Received: "${value}"`,
+        message: `Invalid log store file path. Expected format: 'logStore-YYYY-MM.txt', 'logStore-YYYY-MM.txt.gz', 'logStore-YYYY-MM-YYYYMMDDHHMMSS.txt', or 'logStore.txt'. Received: "${value}"`,
       });
     }
   })

@@ -1,6 +1,7 @@
 import * as nodeFs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { gunzipSync } from 'node:zlib';
 
 import { TERMS_VERSION } from '../../../../src/v2/constants/terms/version';
 import * as client from '../../../lib/db/client';
@@ -80,14 +81,16 @@ export const createLogSyncTestEnv = async () => {
       nodeFs.existsSync(logStoreDir)
         ? nodeFs
             .readdirSync(logStoreDir, { recursive: true, encoding: 'utf8' })
-            .filter((name) => name.endsWith('.txt'))
+            .filter((name) => /\.txt(\.gz)?$/.test(name))
             .toSorted()
-            .flatMap((name) =>
-              nodeFs
-                .readFileSync(path.join(logStoreDir, name), 'utf8')
+            .flatMap((name) => {
+              const content = nodeFs.readFileSync(path.join(logStoreDir, name));
+              return String(
+                name.endsWith('.gz') ? gunzipSync(content) : content,
+              )
                 .split('\n')
-                .filter((line) => line !== ''),
-            )
+                .filter((line) => line !== '');
+            })
         : [],
   };
 };

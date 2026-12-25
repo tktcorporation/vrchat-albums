@@ -15,6 +15,11 @@ import { insertLogInfos } from '../logInfo/logRecords';
 import { loadLogInfoIndexFromVRChatLog } from '../logInfo/service';
 import { getSettingStore } from '../settingStore';
 import { VRChatLogFileError } from '../vrchatLog/error';
+import {
+  compressMonth,
+  findMonthsToCompress,
+  type LogStoreAccessFailed,
+} from '../vrchatLog/fileHandlers/logStorageManager';
 import { convertLogLinesToWorldAndPlayerJoinLogInfos } from '../vrchatLog/service';
 import type { AppendLoglinesResult } from '../vrchatLog/vrchatLogController';
 import { appendLoglinesToFileFromLogFilePathList } from '../vrchatLog/vrchatLogController';
@@ -237,6 +242,7 @@ const runSync = (
 
     // Fire-and-forget: ワールド参加画像の自動生成（syncLogs の結果をブロックしない）
     triggerWorldJoinImageGeneration();
+    scheduleLogCompression();
 
     return loadResult;
   });
@@ -299,6 +305,52 @@ function triggerWorldJoinImageGeneration(): void {
     });
   }
 }
+
+/** 同期の直後は、サムネイルなど画面に出すものを作っているので、それが落ち着くまで待つ */
+const LOG_COMPRESSION_DELAY_MS = 60 * 1000;
+
+let compressionTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** 古い月のログの圧縮を、少し後に 1 回だけ始める。待っている間に呼ばれても増やさない */
+const scheduleLogCompression = (): void => {
+  if (compressionTimer !== null) {
+    return;
+  }
+  compressionTimer = setTimeout(() => {
+    compressionTimer = null;
+    void Effect.runPromise(compressOldLogs());
+  }, LOG_COMPRESSION_DELAY_MS);
+  // 圧縮を待つためだけに、アプリの終了を遅らせない
+  compressionTimer.unref();
+};
+
+/** 圧縮できなくても、元のファイルのまま読める。残った月は、次の同期の後にもう一度試す */
+const reportCompressionFailure = (error: LogStoreAccessFailed) =>
+  Effect.sync(() => {
+    logger.warnWithSentry({
+      message: 'Failed to compress old logs',
+      stack: error,
+    });
+  });
+
+/**
+ * 今月と先月より前のログを圧縮する。1 か月ごとに排他を取り直し、間に来た同期や取り込みを待たせない。
+ * 圧縮できない月があっても、残りの月へ進む。
+ */
+export const compressOldLogs = (): Effect.Effect<void> =>
+  findMonthsToCompress(new Date()).pipe(
+    Effect.flatMap((yearMonths) =>
+      Effect.forEach(
+        yearMonths,
+        (yearMonth) =>
+          withLogSyncLock(() => compressMonth(yearMonth)).pipe(
+            Effect.catch(reportCompressionFailure),
+          ),
+        { discard: true },
+      ),
+    ),
+    Effect.catch(reportCompressionFailure),
+  );
 
 /**
  * バックグラウンド処理用のログ同期
