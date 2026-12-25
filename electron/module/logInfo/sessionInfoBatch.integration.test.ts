@@ -17,7 +17,7 @@ import { insertVRChatWorldJoinLogs } from '../vrchatWorldJoinLog/VRChatWorldJoin
 import { createVRChatWorldJoinLogFromPhoto } from '../vrchatWorldJoinLogFromPhoto/service';
 import { logInfoRouter } from './logInfoCointroller';
 
-/** 1 件ずつ順に動くテストでは、書き込みが重ならない */
+/** テストは 1 件ずつ順に動き、書き込みが重ならないので、排他を取らずに代わりの値を渡す */
 const lockStub = {} as LogSyncLock;
 
 /** テスト用にワールド参加ログを 1 件作る */

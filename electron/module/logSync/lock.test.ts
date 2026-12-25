@@ -14,7 +14,10 @@ import type { insertVRChatPlayerLeaveLogs } from '../VRChatPlayerLeaveLogModel/p
 import type { insertVRChatWorldJoinLogs } from '../vrchatWorldJoinLog/VRChatWorldJoinLogModel/s_model';
 import type { LogSyncLock } from './lock';
 
-/** 保存したログのファイルか、ログから作った DB の行を書き換える関数。足したら、ここにも足す */
+/**
+ * 保存したログのファイルか、ログから作った DB の行を書き換える関数。足したら、ここにも足す。
+ * 証拠を求めない関数が混ざると、テストの実行ではなく型検査（`pnpm lint`）が落ちる。
+ */
 type Writers = [
   typeof appendLinesByMonth,
   typeof appendLoglinesToFile,

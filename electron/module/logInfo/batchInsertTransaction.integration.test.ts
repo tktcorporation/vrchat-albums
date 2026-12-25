@@ -24,7 +24,7 @@ import { insertVRChatPlayerJoinLogs } from '../VRChatPlayerJoinLogModel/playerJo
 import { insertVRChatPlayerLeaveLogs } from '../VRChatPlayerLeaveLogModel/playerLeaveLog.model';
 import { insertVRChatWorldJoinLogs } from '../vrchatWorldJoinLog/VRChatWorldJoinLogModel/s_model';
 
-/** 1 件ずつ順に動くテストでは、書き込みが重ならない */
+/** テストは 1 件ずつ順に動き、書き込みが重ならないので、排他を取らずに代わりの値を渡す */
 const lockStub = {} as LogSyncLock;
 
 /**
