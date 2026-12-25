@@ -1,13 +1,14 @@
 import { Effect } from 'effect';
+import { match } from 'ts-pattern';
 import z from 'zod';
 
 import { runEffect } from '../../lib/effectTRPC';
+import { mapToUnknownError, toUserFacing } from '../../lib/errorMapping';
 import {
-  mapByTag,
-  mapToUnknownError,
-  toUserFacing,
-} from '../../lib/errorMapping';
-import { ERROR_CATEGORIES, ERROR_CODES } from '../../lib/errors';
+  ERROR_CATEGORIES,
+  ERROR_CODES,
+  type UserFacingError,
+} from '../../lib/errors';
 import { consentedProcedure, router as trpcRouter } from '../../trpc';
 import { LOG_SYNC_MODE, type LogSyncMode, syncLogs } from './service';
 
@@ -16,29 +17,28 @@ const logSyncModeSchema = z.enum([
   LOG_SYNC_MODE.INCREMENTAL,
 ]);
 
-/**
- * ログ同期エラーを UserFacingError に変換するヘルパー。
- *
- * VRChatLogFileError, VRChatLogError, LogInfoError, LogInfoServiceError を
- * `_tag` で分岐し、未知の tag は「ログ同期中にエラー」として扱う。
- */
-const mapSyncErrorToUserFacing = mapByTag<{ _tag?: string; message: string }>(
-  {
-    LogFileDirNotFound: toUserFacing({
-      code: ERROR_CODES.VRCHAT_DIRECTORY_SETUP_REQUIRED,
-      category: ERROR_CATEGORIES.SETUP_REQUIRED,
-      userMessage:
-        'VRChatのログディレクトリが見つかりません。VRChatがインストールされているか確認してください。',
-    }),
-    LogFilesNotFound: toUserFacing({
-      code: ERROR_CODES.FILE_NOT_FOUND,
-      category: ERROR_CATEGORIES.FILE_NOT_FOUND,
-      userMessage:
-        'VRChatのログファイルが見つかりません。VRChatを一度起動してから再度お試しください。',
-    }),
-  },
-  mapToUnknownError('ログ同期中にエラーが発生しました。'),
-);
+const mapDirNotFound = toUserFacing({
+  code: ERROR_CODES.VRCHAT_DIRECTORY_SETUP_REQUIRED,
+  category: ERROR_CATEGORIES.SETUP_REQUIRED,
+  userMessage:
+    'VRChatのログのフォルダが見つかりません。設定でフォルダの場所を確認してください。VRChatをまだ起動していなければ、一度起動してからもう一度お試しください。',
+});
+const mapFilesNotFound = toUserFacing({
+  code: ERROR_CODES.FILE_NOT_FOUND,
+  category: ERROR_CATEGORIES.FILE_NOT_FOUND,
+  userMessage:
+    'VRChatのログが見つかりません。VRChatを一度起動するか、設定でログのフォルダの場所を確認してください。',
+});
+const mapUnknown = mapToUnknownError('ログ同期中にエラーが発生しました。');
+
+/** ログ同期の失敗を、画面に出すエラーに変える */
+const mapSyncErrorToUserFacing = (
+  error: Effect.Error<ReturnType<typeof syncLogs>>,
+): UserFacingError =>
+  match(error)
+    .with({ code: 'LOG_FILE_DIR_NOT_FOUND' }, mapDirNotFound)
+    .with({ code: 'LOG_FILES_NOT_FOUND' }, mapFilesNotFound)
+    .otherwise(mapUnknown);
 
 /**
  * ログ同期のためのtRPCルーター
