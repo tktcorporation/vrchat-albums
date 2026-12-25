@@ -2,7 +2,6 @@ import { Effect, Exit } from 'effect';
 import { describe, expect, it } from 'vitest';
 
 import {
-  mapByTag,
   mapToFileOperationError,
   mapToOpenPathError,
   mapToUnknownError,
@@ -105,50 +104,5 @@ describe('プリセットマッパー', () => {
     const result = map({ message: 'svg parse error' });
 
     expect(result.userMessage).toBe('画像生成中にエラーが発生しました。');
-  });
-});
-
-describe('mapByTag', () => {
-  type SyncError =
-    | { _tag: 'LogFileDirNotFound'; message: string }
-    | { _tag: 'LogFilesNotFound'; message: string }
-    | { _tag: 'GenericError'; message: string };
-
-  const map = mapByTag<SyncError>(
-    {
-      LogFileDirNotFound: () =>
-        UserFacingError.withStructuredInfo({
-          code: ERROR_CODES.VRCHAT_DIRECTORY_SETUP_REQUIRED,
-          category: ERROR_CATEGORIES.SETUP_REQUIRED,
-          message: 'dir not found',
-          userMessage: 'ディレクトリ未設定',
-        }),
-      LogFilesNotFound: () =>
-        UserFacingError.withStructuredInfo({
-          code: ERROR_CODES.FILE_NOT_FOUND,
-          category: ERROR_CATEGORIES.FILE_NOT_FOUND,
-          message: 'files not found',
-          userMessage: 'ファイル未検出',
-        }),
-    },
-    mapToUnknownError('ログ同期中にエラーが発生しました。'),
-  );
-
-  it('登録した tag は対応する変換が呼ばれる', () => {
-    const result = map({ _tag: 'LogFileDirNotFound', message: 'm' });
-    expect(result.code).toBe(ERROR_CODES.VRCHAT_DIRECTORY_SETUP_REQUIRED);
-    expect(result.userMessage).toBe('ディレクトリ未設定');
-  });
-
-  it('未登録の tag は fallback が呼ばれる', () => {
-    const result = map({ _tag: 'GenericError', message: 'oops' });
-    expect(result.code).toBe(ERROR_CODES.UNKNOWN);
-    expect(result.userMessage).toBe('ログ同期中にエラーが発生しました。');
-  });
-
-  it('fallback 省略時はデフォルトの「予期しないエラー」', () => {
-    const mapNoFallback = mapByTag<SyncError>({});
-    const result = mapNoFallback({ _tag: 'GenericError', message: 'x' });
-    expect(result.userMessage).toBe('予期しないエラーが発生しました。');
   });
 });
