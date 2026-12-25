@@ -32,7 +32,7 @@ import { detectAndReportUnknownPatterns } from './parsers/unknownPatternDetector
 /** 保存したログから読んだ出来事 */
 export interface StoredLogInfos {
   logInfos: (VRChatWorldJoinLog | VRChatPlayerJoinLog | VRChatPlayerLeaveLog)[];
-  /** 読めなかったファイル。その中の出来事は `logInfos` に無い */
+  /** 読めなかったファイル。その中の出来事は `logInfos` に無い。ログのフォルダを開けなければ、そのフォルダ 1 件になる */
   unreadable: { path: string; cause: unknown }[];
   /** 読もうとしたファイルの数。読めなかったものも含む */
   totalFiles: number;
