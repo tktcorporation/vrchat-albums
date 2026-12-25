@@ -2,6 +2,7 @@ import * as nodeFs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
+import * as datefns from 'date-fns';
 import { Effect } from 'effect';
 import {
   afterAll,
@@ -528,7 +529,7 @@ describe('ログの取り込みと、元に戻す処理', () => {
     ]);
   });
 
-  it('権限が無くて中を見られない履歴があっても、新しく取り込める', async () => {
+  it('権限が無くて中を見られない履歴があっても、新しく取り込めて、順番も入れ替わらない', async () => {
     const { metadata } = await importMonths(OLD_MONTHS);
     const denied = historyFolder(metadata.exportFolderPath);
     const deny =
@@ -542,6 +543,10 @@ describe('ログの取り込みと、元に戻す処理', () => {
             )
           : original(...args);
     const { readFile, access } = nodeFs.promises;
+    vi.useFakeTimers({
+      toFake: ['Date'],
+      now: datefns.subDays(metadata.backupTimestamp, 1),
+    });
     vi.spyOn(nodeFs.promises, 'readFile').mockImplementation(
       deny(readFile) as typeof readFile,
     );
@@ -554,6 +559,13 @@ describe('ログの取り込みと、元に戻す処理', () => {
     expect(recordedNames().worlds).toContain('World 3');
     expect(await caller.getImportHistory()).toMatchObject([
       { undoable: false },
+    ]);
+
+    // 時計が戻っていても、中を見られるようになった古い取り込みを、先には戻さない
+    vi.restoreAllMocks();
+    expect(await caller.getImportHistory()).toMatchObject([
+      { undoable: true },
+      { id: metadata.id, undoable: false },
     ]);
   });
 

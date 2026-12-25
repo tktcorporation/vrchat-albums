@@ -24,10 +24,7 @@ import { type ImportJournal, ImportJournalSchema } from './importJournal';
 const METADATA_FILE_NAME = 'backup-metadata.json';
 const JOURNAL_FILE_NAME = 'import-journal.json';
 /** 取り込みごとのフォルダの名前。書き出しのフォルダと同じ形なのは、v0.34.0 以前の版が、取り込む前の記録をここへ書き出していたため */
-const FOLDER_PREFIX = 'vrchat-albums-export_';
-
-const toFolderName = (backupTimestamp: Date): string =>
-  `${FOLDER_PREFIX}${datefns.format(backupTimestamp, 'yyyy-MM-dd_HH-mm-ss-SSS')}`;
+const FOLDER_NAME_FORMAT = "'vrchat-albums-export_'yyyy-MM-dd_HH-mm-ss-SSS";
 
 const isNotFound = (error: unknown): boolean =>
   match(error)
@@ -153,24 +150,24 @@ export class ImportHistoryService {
   }): Effect.Effect<ImportMetadata, ImportHistoryError> {
     return Effect.gen({ self: this }, function* () {
       const now = new Date();
-      const [newest] = yield* this.getHistory();
-      // 履歴はこの日時の順に並び、元に戻せる 1 件もこの順で決まる。時計が戻っても、必ず最後の取り込みにする
-      let backupTimestamp =
-        newest === undefined
-          ? now
-          : datefns.max([
-              now,
-              datefns.addMilliseconds(newest.backupTimestamp, 1),
-            ]);
-      // 壊れて読めない履歴の日時は上の計算に入らないので、そのフォルダと同じ名前になることがある。上書きしないよう避ける
-      const usedNames = new Set(yield* this.listFolders());
-      while (usedNames.has(toFolderName(backupTimestamp))) {
-        backupTimestamp = datefns.addMilliseconds(backupTimestamp, 1);
-      }
+      // 履歴はこの日時の順に並び、元に戻せる 1 件もこの順で決まる。時計が戻っても、必ず最後の取り込みにする。
+      // 履歴を読めない取り込みもあるので、フォルダの名前の日時とも比べる。どれとも違う日時になるので、名前も重ならない
+      const known = [
+        ...(yield* this.getHistory()).map((entry) => entry.backupTimestamp),
+        ...(yield* this.listFolders()).map((name) =>
+          datefns.parse(name, FOLDER_NAME_FORMAT, now),
+        ),
+      ];
+      const backupTimestamp = datefns.max([
+        now,
+        ...known
+          .map((date) => datefns.addMilliseconds(date, 1))
+          .filter((date) => datefns.isValid(date)),
+      ]);
       const metadata: ImportMetadata = {
         id: `backup_${datefns.format(backupTimestamp, 'yyyyMMdd_HHmmss_SSS')}`,
         backupTimestamp,
-        exportFolderPath: toFolderName(backupTimestamp),
+        exportFolderPath: datefns.format(backupTimestamp, FOLDER_NAME_FORMAT),
         sourceFiles: props.sourceFiles,
         status: 'completed',
         importTimestamp: now,
