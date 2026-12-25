@@ -80,8 +80,8 @@ type FolderContent =
   | { kind: 'import'; metadata: ImportMetadata }
   /** 履歴に出せないが、取り込んでいるかもしれない */
   | { kind: 'unreadable' }
-  /** 何も取り込んでいない */
-  | { kind: 'notImport' };
+  /** 履歴に数えない。何も取り込まずに終わったものか、ほかの取り込みのフォルダの複製 */
+  | { kind: 'ignored' };
 
 /** 取り込みの履歴の 1 件 */
 export interface ImportHistoryEntry extends ImportMetadata {
@@ -204,7 +204,7 @@ export class ImportHistoryService {
           .with({ kind: 'unreadable' }, () =>
             unreadableFolders.push(folderName),
           )
-          .with({ kind: 'notImport' }, () => {})
+          .with({ kind: 'ignored' }, () => {})
           .exhaustive();
       }
       imports.sort((a, b) =>
@@ -265,7 +265,7 @@ export class ImportHistoryService {
         );
         // 履歴は logStore を変える前に書くので、ファイル自体が無ければ、何も取り込まずに終わっている
         return isNotFound(file.failure)
-          ? { kind: 'notImport' }
+          ? { kind: 'ignored' }
           : { kind: 'unreadable' };
       }
 
@@ -290,7 +290,7 @@ export class ImportHistoryService {
       // ユーザーがフォルダを複製したものは、同じ取り込みを 2 件に見せるので履歴に入れない
       if (parsed.success.exportFolderPath !== folderName) {
         logger.warn(`Skipping copied import folder: ${folderName}`);
-        return { kind: 'notImport' };
+        return { kind: 'ignored' };
       }
       return { kind: 'import', metadata: parsed.success };
     });

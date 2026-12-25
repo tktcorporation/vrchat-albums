@@ -383,23 +383,34 @@ describe('ログの取り込みと、元に戻す処理', () => {
     ]);
   });
 
-  it('いちばん新しい取り込みの履歴が壊れていれば、古い取り込みも元に戻せない', async () => {
-    await importMonths({ '2019-05': OLD_MONTHS['2019-05'] });
-    const { metadata } = await importMonths(OLD_MONTHS);
-    nodeFs.writeFileSync(
-      path.join(
-        env.dirs.userData,
-        'backups',
-        metadata.exportFolderPath,
-        'backup-metadata.json',
-      ),
-      '{"id":',
-    );
+  it.each([
+    ['壊れている', (file: string) => nodeFs.writeFileSync(file, '{"id":')],
+    [
+      '読めない',
+      (file: string) => {
+        nodeFs.rmSync(file);
+        nodeFs.mkdirSync(file);
+      },
+    ],
+  ])(
+    'いちばん新しい取り込みの履歴が%sなら、古い取り込みも元に戻せない',
+    async (_, breakFile) => {
+      await importMonths({ '2019-05': OLD_MONTHS['2019-05'] });
+      const { metadata } = await importMonths(OLD_MONTHS);
+      breakFile(
+        path.join(
+          env.dirs.userData,
+          'backups',
+          metadata.exportFolderPath,
+          'backup-metadata.json',
+        ),
+      );
 
-    expect(await caller.getImportHistory()).toMatchObject([
-      { undoable: false },
-    ]);
-  });
+      expect(await caller.getImportHistory()).toMatchObject([
+        { undoable: false },
+      ]);
+    },
+  );
 
   it('履歴のフォルダが複製されていても、取り込みは 1 件として扱う', async () => {
     const { metadata } = await importMonths(OLD_MONTHS);
