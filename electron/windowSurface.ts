@@ -65,7 +65,7 @@ const windowsBuild = (): number =>
 /**
  * 一覧の地に、ウィンドウの後ろをぼかして透かすか。
  *
- * ぼかすのは OS で、画面は薄い色だけを重ねる（`src/index.css` の `--glass-tint`）。
+ * ぼかすのは OS で、画面は色を一枚だけ重ねる（`src/index.css` の `--glass-tint`）。
  * ほかのウィンドウに切り替えると、OS が不透明な面に替える。
  */
 const isGlass = (surface: WindowSurface): boolean =>
