@@ -5,22 +5,33 @@ import * as datefns from 'date-fns';
 import { Effect } from 'effect';
 import { match } from 'ts-pattern';
 
+import { toError } from '../../../lib/errorMapping';
 import { getHost } from '../../../lib/host';
+import { pathExistsAsync } from '../../../lib/pathExists';
+import { pushAll } from '../../../lib/pushAll';
+import { renameWithRetry, replaceFile } from '../../../lib/replaceFile';
+import { type LogPeriod, listLogRecords } from '../../logInfo/logRecords';
+import { withLogSyncLock } from '../../logSync/service';
 import {
-  exportLogsToLogStore,
-  formatLogStoreContent,
-  type LogRecord,
+  logRecordsToLines,
+  type RecordLines,
 } from '../converters/dbToLogStore';
 import {
-  ExportDbQueryFailed,
-  ExportDirCreateFailed,
+  readAllStoredLines,
+  yearMonthOf,
+} from '../fileHandlers/logStorageManager';
+import { parseLogDateTime } from '../parsers/baseParser';
+import {
+  extractWorldName,
+  findWorldNameIndex,
+  isWorldIdLine,
+  toWorldNameLine,
+} from '../parsers/worldJoinParser';
+import {
   ExportFileWriteFailed,
+  ExportLogReadFailed,
   type ExportServiceError,
 } from './errors';
-
-/**
- * DBからlogStore形式でエクスポートするサービス
- */
 
 /**
  * ExportServiceErrorからユーザー向けメッセージを取得
@@ -28,16 +39,12 @@ import {
 export const getExportErrorMessage = (error: ExportServiceError): string =>
   match(error)
     .with(
-      { _tag: 'ExportDirCreateFailed' },
-      (e) => `ディレクトリ作成に失敗しました: ${e.path} (${e.message})`,
+      { _tag: 'ExportLogReadFailed' },
+      (e) => `保存済みのログを読めませんでした: ${e.message}`,
     )
     .with(
       { _tag: 'ExportFileWriteFailed' },
       (e) => `ファイル書き込みに失敗しました: ${e.path} (${e.message})`,
-    )
-    .with(
-      { _tag: 'ExportDbQueryFailed' },
-      (e) => `データベースクエリに失敗しました: ${e.message}`,
     )
     .exhaustive();
 
@@ -50,202 +57,419 @@ export interface ExportLogStoreOptions {
 export interface ExportResult {
   exportedFiles: string[];
   totalLogLines: number;
-  exportStartTime: Date;
-  exportEndTime: Date;
 }
 
-export type DBLogProvider = (
-  startDate?: Date,
-  endDate?: Date,
-) => Promise<LogRecord[]>;
+const EXPORT_DIR_PREFIX = 'vrchat-albums-export_';
+/** 書き出しの途中のフォルダに付ける。付いたまま残ったものは、途中で落ちた書き出し */
+const PARTIAL_EXPORT_SUFFIX = '.tmp';
 
-/**
- * デフォルトのlogStoreディレクトリパスを取得
- */
-const getDefaultLogStorePath = (): string =>
-  path.join(getHost().info.paths.downloads, 'logStore');
+/** 途中で落ちた書き出しのフォルダか、その中を指すパスかを調べる */
+export const isInPartialExport = (targetPath: string): boolean =>
+  path
+    .resolve(targetPath)
+    .split(path.sep)
+    .some(
+      (name) =>
+        name.startsWith(EXPORT_DIR_PREFIX) &&
+        name.endsWith(PARTIAL_EXPORT_SUFFIX),
+    );
 
-/**
- * エクスポート実行日時からフォルダ名を生成
- * @param exportDateTime エクスポート実行日時
- * @returns フォルダ名（例: vrchat-albums-export_2023-11-15_10-20-30）
- */
-const generateExportFolderName = (exportDateTime: Date): string => {
-  const formattedDateTime = datefns.format(
-    exportDateTime,
-    'yyyy-MM-dd_HH-mm-ss',
-  );
-  return `vrchat-albums-export_${formattedDateTime}`;
+const LOG_DATE_TIME = 'yyyy.MM.dd HH:mm:ss';
+
+const LOG_DATE_TIME_PATTERN = /^\d{4}\.\d{2}\.\d{2} \d{2}:\d{2}:\d{2}/;
+
+/** 行の日時が期間に入るかを調べる。日時の無い行では null を返す */
+const createPeriodTest = ({ from, to }: LogPeriod) => {
+  // 行の日時は桁がそろっているので、文字の順がそのまま日時の順になる
+  const first = from ? datefns.format(from, LOG_DATE_TIME) : '';
+  const last = to ? datefns.format(to, LOG_DATE_TIME) : '9999';
+  return (line: string): boolean | null => {
+    const [at] = LOG_DATE_TIME_PATTERN.exec(line) ?? [];
+    return at === undefined ? null : at >= first && at <= last;
+  };
 };
 
-/**
- * 日付からlogStore形式のファイルパスを生成
- * @param date 対象日付
- * @param basePath ベースパス（省略時はデフォルト）
- * @param exportDateTime エクスポート実行日時（省略時は現在時刻）
- * @returns logStore形式のファイルパス
- */
-export const getLogStoreExportPath = (
-  date: Date,
-  basePath?: string,
-  exportDateTime?: Date,
-): string => {
-  const base = basePath ?? getDefaultLogStorePath();
-  const yearMonth = datefns.format(date, 'yyyy-MM');
-  const fileName = `logStore-${yearMonth}.txt`;
-
-  // エクスポート実行日時のサブフォルダ名を生成
-  const exportTime = exportDateTime ?? new Date();
-  const exportFolder = generateExportFolderName(exportTime);
-
-  return path.join(base, exportFolder, yearMonth, fileName);
-};
-
-/**
- * ログレコードを月別にグループ化
- * @param logRecords ログレコード配列
- * @returns 月別にグループ化されたログレコード
- */
-const groupLogRecordsByMonth = (
-  logRecords: LogRecord[],
-): Map<string, LogRecord[]> => {
-  const groupedRecords = new Map<string, LogRecord[]>();
-
-  for (const logRecord of logRecords) {
-    const recordDate = match(logRecord)
-      .with(
-        { type: 'worldJoin' },
-        (record) => (record.record as { joinDateTime: Date }).joinDateTime,
-      )
-      .with(
-        { type: 'playerJoin' },
-        (record) => (record.record as { joinDateTime: Date }).joinDateTime,
-      )
-      .with(
-        { type: 'playerLeave' },
-        (record) => (record.record as { leaveDateTime: Date }).leaveDateTime,
-      )
-      // TODO: アプリイベントの処理は今後実装
-      // .with(
-      //   { type: 'appEvent' },
-      //   (record) => (record.record as { eventDateTime: Date }).eventDateTime,
-      // )
-      .exhaustive();
-
-    const yearMonth = datefns.format(recordDate, 'yyyy-MM');
-
-    if (!groupedRecords.has(yearMonth)) {
-      groupedRecords.set(yearMonth, []);
-    }
-
-    groupedRecords.get(yearMonth)?.push(logRecord);
+/** 行の先頭の日時（ミリ秒）。日時の無い行では NaN を返す */
+const timeOf = (line: string): number => {
+  const [at] = LOG_DATE_TIME_PATTERN.exec(line) ?? [];
+  if (at === undefined) {
+    return Number.NaN;
   }
-
-  return groupedRecords;
+  const [date, time] = at.split(' ');
+  return parseLogDateTime(date, time).getTime();
 };
 
 /**
- * ディレクトリを作成（再帰的）
- * @param dirPath 作成するディレクトリパス
+ * 離れた所にある名前の行を、参加と組とみなす時間の差の上限。
+ *
+ * 名前の行は、ID の行と同じ秒か、すぐ後に出る。1 つの VRChat が次の参加を始めるまでには読み込みの時間がかかるので、
+ * これより離れた名前の行は、別の参加のものとみなす。同じ参加のものだったときは、DB の名前の行を足し、残っていた行もそのまま書く。
  */
-const ensureDirectoryExists = (
-  dirPath: string,
-): Effect.Effect<void, ExportServiceError> =>
-  Effect.tryPromise({
-    try: () => fs.mkdir(dirPath, { recursive: true }).then(() => {}),
-    catch: (e) =>
-      new ExportDirCreateFailed({
-        path: dirPath,
-        message: e instanceof Error ? e.message : String(e),
-      }),
-  });
+const NAME_LINE_DELAY_LIMIT_MS = 10 * 1000;
+
+const isNameDelay = (delay: number): boolean =>
+  delay >= 0 && delay <= NAME_LINE_DELAY_LIMIT_MS;
+
+/** 同じ出来事の行なら同じになる値。ログの種別の欄と、古い版の DB に無いことがあるプレイヤー ID は除く */
+const identifyEvent = (line: string): string =>
+  line
+    .replace(/^(.{19}).*?\[Behaviour\] /, '$1 ')
+    .replace(/\s+\(usr_[^)]+\)$/, '')
+    .trimEnd();
+
+/** DB にあるワールド参加 */
+interface WorldJoin {
+  idLine: string;
+  name: string;
+  at: number;
+  /** 保存済みの ID の行の位置。行を失っていれば null */
+  idIndex: number | null;
+}
+
+const groupBy = <T, K>(
+  items: readonly T[],
+  keyOf: (item: T) => K,
+): Map<K, T[]> => {
+  const groups = new Map<K, T[]>();
+  for (const item of items) {
+    const group = groups.get(keyOf(item)) ?? [];
+    group.push(item);
+    groups.set(keyOf(item), group);
+  }
+  return groups;
+};
+
+interface StoredLine {
+  yearMonth: string;
+  line: string;
+}
 
 /**
- * ファイル書き込み（Effect版）
+ * DB にあるワールド参加ごとに、その名前の行がどれかを決める。
+ *
+ * 2 つ同時に動いた VRChat の行が混ざったり、行の一部を失ったりしていると、近くにある名前の行が自分のものとは限らない。
+ * 確かなものから順に、1 つの行を 1 つの参加にだけ割り当てる。
+ *
+ * @param worldJoins DB にあるワールド参加。ID の行が保存済みなら、その位置を持つ
+ * @returns 名前の行の位置から、参加を引く
  */
-const writeFileSafe = (
-  filePath: string,
-  content: string,
-): Effect.Effect<void, ExportServiceError> =>
-  Effect.tryPromise({
-    try: () => fs.writeFile(filePath, content, 'utf8'),
-    catch: (e) =>
-      new ExportFileWriteFailed({
-        path: filePath,
-        message: e instanceof Error ? e.message : String(e),
-      }),
-  });
+const assignNameLines = (
+  lines: readonly string[],
+  worldJoins: readonly WorldJoin[],
+): Map<number, WorldJoin> => {
+  const owners = new Map<number, WorldJoin>();
 
-/**
- * DBからlogStore形式でデータをエクスポート
- * @param options エクスポートオプション
- * @param getDBLogs DB取得関数
- * @returns エクスポート結果
- */
-export const exportLogStoreFromDB = (
-  options: ExportLogStoreOptions,
-  getDBLogs: DBLogProvider,
-): Effect.Effect<ExportResult, ExportServiceError> =>
-  Effect.gen(function* () {
-    const exportStartTime = new Date();
-
-    // DBからログデータを取得（期間指定がない場合は全データ取得）
-    const logRecords = yield* Effect.tryPromise({
-      try: () => getDBLogs(options.startDate, options.endDate),
-      catch: (e) =>
-        new ExportDbQueryFailed({
-          message: e instanceof Error ? e.message : String(e),
-        }),
-    });
-
-    if (logRecords.length === 0) {
-      return {
-        exportedFiles: [],
-        totalLogLines: 0,
-        exportStartTime,
-        exportEndTime: new Date(),
-      };
+  // 1. ID の行の次にある、同じ名前の行
+  const unassigned = worldJoins.filter((join) => {
+    const nameIndex =
+      join.idIndex === null ? null : findWorldNameIndex(lines, join.idIndex);
+    if (
+      nameIndex === null ||
+      extractWorldName(lines[nameIndex]) !== join.name
+    ) {
+      return true;
     }
+    owners.set(nameIndex, join);
+    return false;
+  });
 
-    // 月別にグループ化
-    const groupedRecords = groupLogRecordsByMonth(logRecords);
-
-    const exportedFiles: string[] = [];
-    let totalLogLines = 0;
-
-    // 月別にファイルを作成
-    for (const [yearMonth, monthRecords] of groupedRecords) {
-      // logStore形式に変換
-      const logLines = exportLogsToLogStore(monthRecords);
-      totalLogLines += logLines.length;
-
-      if (logLines.length > 0) {
-        // ファイルパスを生成
-        const sampleDate = datefns.parse(yearMonth, 'yyyy-MM', new Date());
-        const filePath = getLogStoreExportPath(
-          sampleDate,
-          options.outputBasePath,
-          exportStartTime,
-        );
-
-        // ディレクトリを作成
-        const dirPath = path.dirname(filePath);
-        yield* ensureDirectoryExists(dirPath);
-
-        // ファイルに書き込み
-        const content = formatLogStoreContent(logLines);
-        yield* writeFileSafe(filePath, content);
-
-        exportedFiles.push(filePath);
+  // 2. 残った参加と、残っている名前の行。間に別の VRChat の行が何行あるかは分からないので、日時の順に見て、直前の参加と組にする
+  const waitingByName = groupBy(unassigned, ({ name }) => name);
+  const nameLines = [...lines.entries()].flatMap(([index, line]) => {
+    const name = extractWorldName(line);
+    return name !== null &&
+      waitingByName.has(name) &&
+      !owners.has(index) &&
+      !Number.isNaN(timeOf(line))
+      ? [{ index, name, at: timeOf(line) }]
+      : [];
+  });
+  const nameLinesByName = groupBy(nameLines, ({ name }) => name);
+  for (const [name, joins] of waitingByName) {
+    const waiting = joins.toSorted((x, y) => x.at - y.at);
+    const passed: WorldJoin[] = [];
+    let next = 0;
+    for (const { index, at } of (nameLinesByName.get(name) ?? []).toSorted(
+      (x, y) => x.at - y.at,
+    )) {
+      while (next < waiting.length && waiting[next].at <= at) {
+        passed.push(waiting[next]);
+        next++;
+      }
+      const join = passed.at(-1);
+      if (join && isNameDelay(at - join.at)) {
+        owners.set(index, join);
+        passed.pop();
       }
     }
+  }
+  return owners;
+};
 
-    const exportEndTime = new Date();
-
-    return {
-      exportedFiles,
-      totalLogLines,
-      exportStartTime,
-      exportEndTime,
-    };
+/**
+ * 保存済みの行と DB の出来事を合わせて、書き出す行を月ごとに返す。
+ *
+ * ワールド参加は「ID の行」と「名前の行」の 2 行で 1 つの出来事で、取り込む側は、ID の行の次にある名前の行と
+ * 組にする。取り込んだ行は、それぞれの日時の月に保存する。そこで、DB にある参加は、ID の行の直後に、その名前の行を並べて書く。
+ * 同じ月と期間に名前の行が無ければ、DB の名前の行を足す。名前の行だけが残っていれば、その直前に ID の行を戻す。
+ *
+ * @param storedLines 保存済みのすべての行。月の順に並べる
+ * @param records DB のすべての出来事
+ */
+const mergeLines = (
+  storedLines: readonly StoredLine[],
+  records: readonly RecordLines[],
+  period: LogPeriod,
+): ReadonlyMap<string, readonly string[]> => {
+  const isWithin = createPeriodTest(period);
+  const lines = storedLines.map(({ line }) => line);
+  // 日時の無い行は、直前の行の続きとみなす
+  let isPreviousWithin = period.from === undefined;
+  const isSelected = lines.map((line) => {
+    isPreviousWithin = isWithin(line) ?? isPreviousWithin;
+    return isPreviousWithin;
   });
+  const linesByMonth = new Map<string, string[]>();
+  const addLines = (yearMonth: string, added: readonly string[]) => {
+    const monthLines = linesByMonth.get(yearMonth) ?? [];
+    pushAll(monthLines, added);
+    linesByMonth.set(yearMonth, monthLines);
+  };
+  /**
+   * ID の行が前の月にある名前の行。月の先頭に書く。取り込む側は月をまたいで続けて読むので、
+   * 失敗した参加の組にならないよう、その参加の 2 行は、前の月の最後に書く
+   */
+  const detachedLines = new Map<string, string[]>();
+  const lastJoins: { yearMonth: string; lines: readonly string[] }[] = [];
+
+  /** 同じ行が 2 回保存されていれば、取り込む側が残す、先の方の位置 */
+  const storedIndexes = new Map<string, number>();
+  for (const [index, line] of lines.entries()) {
+    const event = identifyEvent(line);
+    if (!storedIndexes.has(event)) {
+      storedIndexes.set(event, index);
+    }
+  }
+  const recordsByEvent = new Map(
+    records.map((record) => [identifyEvent(record[0]), record]),
+  );
+  const worldJoins = [...recordsByEvent].flatMap(
+    ([event, [idLine, nameLine]]): WorldJoin[] => {
+      const name = nameLine === undefined ? null : extractWorldName(nameLine);
+      return name === null
+        ? []
+        : [
+            {
+              idLine,
+              name,
+              at: timeOf(idLine),
+              idIndex: storedIndexes.get(event) ?? null,
+            },
+          ];
+    },
+  );
+  const owners = assignNameLines(lines, worldJoins);
+  const joinsByIdIndex = new Map(
+    worldJoins.map((join) => [join.idIndex, join]),
+  );
+  /** 名前の行が、別の月や期間の外も含めて、どこかに残っている参加 */
+  const namedJoins = new Set(owners.values());
+  /** 参加と同じ月・同じ期間にあって、ID の行の直後に並べる、名前の行の位置 */
+  const nameIndexes = new Map<WorldJoin, number>();
+  for (const [nameIndex, join] of owners) {
+    if (
+      isSelected[nameIndex] &&
+      isWithin(join.idLine) === true &&
+      storedLines[nameIndex].yearMonth === yearMonthOf(join.idLine)
+    ) {
+      nameIndexes.set(join, nameIndex);
+    }
+  }
+
+  /** 残っていた名前の行の直前に戻した、ID の行 */
+  const restoredIdLines = new Set<string>();
+  for (const [index, { yearMonth, line }] of storedLines.entries()) {
+    if (!isSelected[index]) {
+      continue;
+    }
+    const join = joinsByIdIndex.get(index);
+    const owner = owners.get(index);
+    if (join) {
+      const nameIndex = nameIndexes.get(join);
+      if (nameIndex !== undefined) {
+        addLines(yearMonth, [line, lines[nameIndex]]);
+      } else if (namedJoins.has(join)) {
+        lastJoins.push({
+          yearMonth,
+          lines: [line, toWorldNameLine(line, join.name)],
+        });
+      } else {
+        addLines(yearMonth, [line, toWorldNameLine(line, join.name)]);
+      }
+    } else if (owner && isWithin(owner.idLine) !== true) {
+      // 期間の外の参加なので、名前の行も書かない
+      continue;
+    } else if (owner && !nameIndexes.has(owner)) {
+      detachedLines.set(yearMonth, [
+        ...(detachedLines.get(yearMonth) ?? []),
+        line,
+      ]);
+    } else if (owner) {
+      if (owner.idIndex === null) {
+        addLines(yearMonth, [owner.idLine, line]);
+        restoredIdLines.add(owner.idLine);
+      }
+    } else {
+      addLines(yearMonth, [line]);
+      const nameIndex = isWorldIdLine(line)
+        ? findWorldNameIndex(lines, index)
+        : null;
+      // 名前の行が別の月か期間の外にあり、取り込む側では組にできない、DB に無い参加
+      if (
+        nameIndex !== null &&
+        !owners.has(nameIndex) &&
+        (!isSelected[nameIndex] ||
+          storedLines[nameIndex].yearMonth !== yearMonth)
+      ) {
+        addLines(yearMonth, [
+          toWorldNameLine(line, extractWorldName(lines[nameIndex]) ?? ''),
+        ]);
+      }
+    }
+  }
+
+  for (const [event, record] of recordsByEvent) {
+    if (
+      !storedIndexes.has(event) &&
+      !restoredIdLines.has(record[0]) &&
+      isWithin(record[0]) === true
+    ) {
+      addLines(yearMonthOf(record[0]), record);
+    }
+  }
+  for (const { yearMonth, lines: joinLines } of lastJoins) {
+    addLines(yearMonth, joinLines);
+  }
+  for (const [yearMonth, detached] of detachedLines) {
+    linesByMonth.set(yearMonth, [
+      ...detached,
+      ...(linesByMonth.get(yearMonth) ?? []),
+    ]);
+  }
+  return linesByMonth;
+};
+
+/** 書き出す行を月ごとに集める */
+const collectLines = (
+  period: LogPeriod,
+): Effect.Effect<ReadonlyMap<string, readonly string[]>, ExportLogReadFailed> =>
+  Effect.gen(function* () {
+    const storedLines = yield* readAllStoredLines();
+    const records = yield* Effect.try({
+      try: () => listLogRecords({}),
+      catch: toError,
+    });
+    return mergeLines(storedLines, logRecordsToLines(records), period);
+  }).pipe(
+    Effect.mapError(
+      (error) => new ExportLogReadFailed({ message: error.message }),
+    ),
+  );
+
+const writeFailed =
+  (filePath: string) =>
+  (error: unknown): ExportFileWriteFailed =>
+    new ExportFileWriteFailed({
+      path: filePath,
+      message: toError(error).message,
+    });
+
+/** まだ無い書き出し先のフォルダを決める。同じ秒に続けて書き出しても、前の書き出しに混ざらない */
+const findUnusedExportDir = (
+  baseDir: string,
+): Effect.Effect<string, ExportFileWriteFailed> =>
+  Effect.gen(function* () {
+    const name = `${EXPORT_DIR_PREFIX}${datefns.format(new Date(), 'yyyy-MM-dd_HH-mm-ss')}`;
+    let exportDir = path.join(baseDir, name);
+    for (
+      let n = 2;
+      yield* pathExistsAsync(exportDir).pipe(
+        Effect.mapError(writeFailed(exportDir)),
+      );
+      n++
+    ) {
+      exportDir = path.join(baseDir, `${name}_${n}`);
+    }
+    return exportDir;
+  });
+
+/** 月ごとのファイルを `dir` に書く。書いた場所を、`dir` からの相対パスで返す */
+const writeMonths = (
+  dir: string,
+  linesByMonth: ReadonlyMap<string, readonly string[]>,
+): Effect.Effect<string[], ExportFileWriteFailed> =>
+  Effect.forEach(linesByMonth, ([yearMonth, lines]) =>
+    Effect.gen(function* () {
+      const relativePath = path.join(yearMonth, `logStore-${yearMonth}.txt`);
+      const filePath = path.join(dir, relativePath);
+      yield* Effect.tryPromise({
+        try: () => fs.mkdir(path.dirname(filePath), { recursive: true }),
+        catch: writeFailed(filePath),
+      });
+      yield* replaceFile(filePath, `${lines.join('\n')}\n`).pipe(
+        Effect.mapError(writeFailed(filePath)),
+      );
+      return relativePath;
+    }),
+  );
+
+/**
+ * 保存済みのログを、取り込める形のフォルダに書き出す。
+ *
+ * 保存した行をそのまま写し、DB にだけ残っている出来事は行に戻して足す。DB だけから作ると、DB に入らない行
+ * （アプリの終了や、読み取れなかった行）が欠ける。
+ *
+ * 途中で落ちた書き出しを完成したものと取り違えないよう、`.tmp` の付いたフォルダに書き、
+ * すべて書けてから名前を付け替える。
+ */
+export const exportLogStore = (
+  options: ExportLogStoreOptions,
+): Effect.Effect<ExportResult, ExportServiceError> =>
+  withLogSyncLock(() =>
+    Effect.gen(function* () {
+      const linesByMonth = yield* collectLines({
+        from: options.startDate,
+        to: options.endDate,
+      });
+      if (linesByMonth.size === 0) {
+        return { exportedFiles: [], totalLogLines: 0 };
+      }
+
+      const exportDir = yield* findUnusedExportDir(
+        options.outputBasePath ??
+          path.join(getHost().info.paths.downloads, 'logStore'),
+      );
+      const partialDir = `${exportDir}${PARTIAL_EXPORT_SUFFIX}`;
+      const relativePaths = yield* writeMonths(partialDir, linesByMonth).pipe(
+        Effect.tap(() =>
+          renameWithRetry(partialDir, exportDir).pipe(
+            Effect.mapError(writeFailed(exportDir)),
+          ),
+        ),
+        Effect.tapError(() =>
+          Effect.promise(() =>
+            fs.rm(partialDir, { recursive: true, force: true }).catch(() => {}),
+          ),
+        ),
+      );
+      return {
+        exportedFiles: relativePaths.map((relativePath) =>
+          path.join(exportDir, relativePath),
+        ),
+        totalLogLines: [...linesByMonth.values()].reduce(
+          (total, lines) => total + lines.length,
+          0,
+        ),
+      };
+    }),
+  );

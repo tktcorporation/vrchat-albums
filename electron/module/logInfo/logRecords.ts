@@ -1,4 +1,4 @@
-import { and, between, eq } from 'drizzle-orm';
+import { and, asc, between, eq, gte, lte } from 'drizzle-orm';
 import type { Effect } from 'effect';
 import { match } from 'ts-pattern';
 import { z } from 'zod';
@@ -99,6 +99,42 @@ const LOG_TABLES = {
 } as const;
 
 const identify = (name: string, at: Date) => `${at.getTime()} ${name}`;
+
+/** 期間の両端を含む。省いた側には限りが無い */
+export interface LogPeriod {
+  from?: Date;
+  to?: Date;
+}
+
+/** DB に登録した出来事を、種類ごとに古い順で返す */
+export const listLogRecords = ({ from, to }: LogPeriod) => {
+  const db = getDB();
+  const within = (type: (typeof LOG_TYPES)[number]) => {
+    const { at } = LOG_TABLES[type];
+    return and(from && gte(at, from), to && lte(at, to));
+  };
+  return {
+    worldJoins: db
+      .select()
+      .from(vrchatWorldJoinLogs)
+      .where(within('worldJoin'))
+      .orderBy(asc(vrchatWorldJoinLogs.joinDateTime))
+      .all(),
+    playerJoins: db
+      .select()
+      .from(vrchatPlayerJoinLogs)
+      .where(within('playerJoin'))
+      .orderBy(asc(vrchatPlayerJoinLogs.joinDateTime))
+      .all(),
+    playerLeaves: db
+      .select()
+      .from(vrchatPlayerLeaveLogs)
+      .where(within('playerLeave'))
+      .orderBy(asc(vrchatPlayerLeaveLogs.leaveDateTime))
+      .all(),
+  };
+};
+export type LogRecords = ReturnType<typeof listLogRecords>;
 
 /** まだ DB に無い出来事だけを返す */
 export const findUnregistered = (

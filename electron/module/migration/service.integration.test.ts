@@ -305,6 +305,38 @@ describe('migration service integration', () => {
         'LogStore import failed: ImportBackupFailed',
       );
       expect(migrationResult.details.logStore).toBe(false);
+      // 次の起動で、もう一度移行を案内する
+      expect(
+        nodeFs.existsSync(
+          path.join(mockCurrentAppPath, '.migration-completed'),
+        ),
+      ).toBe(false);
+    });
+
+    it('移すログが無くても移行を終わらせ、次の起動で案内しない', async () => {
+      await nodeFsPromises.mkdir(path.join(mockOldAppPath, 'logStore'), {
+        recursive: true,
+      });
+      await nodeFsPromises.writeFile(
+        path.join(mockOldAppPath, 'config.json'),
+        '{}',
+      );
+      const { ImportNoFilesFound } =
+        await import('../vrchatLog/importService/errors');
+      vi.mocked(importService['importLogStoreFiles']).mockReturnValue(
+        Effect.fail(new ImportNoFilesFound({ paths: [] })),
+      );
+
+      const migrationResult = await Effect.runPromise(
+        migrationService.performMigration(),
+      );
+
+      expect(migrationResult.errors).toEqual([]);
+      expect(
+        nodeFs.existsSync(
+          path.join(mockCurrentAppPath, '.migration-completed'),
+        ),
+      ).toBe(true);
     });
 
     it('should use importService for logStore migration', async () => {

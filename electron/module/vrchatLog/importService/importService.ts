@@ -4,13 +4,12 @@ import * as path from 'node:path';
 
 type NodeDirent = Dirent;
 
-import { Effect, Result } from 'effect';
+import { Effect } from 'effect';
 import { match, P } from 'ts-pattern';
 
 import { getDBQueue } from '../../../lib/dbQueue';
 import { toError } from '../../../lib/errorMapping';
 import { logger } from '../../../lib/logger';
-import { pathExistsAsync } from '../../../lib/pathExists';
 import { pushAll } from '../../../lib/pushAll';
 import {
   findUnregistered,
@@ -28,6 +27,7 @@ import {
   getBackupErrorMessage,
   type ImportBackupMetadata,
 } from '../backupService/backupService';
+import { isInPartialExport } from '../exportService/exportService';
 import {
   appendLinesByMonth,
   findUnstoredLines,
@@ -50,7 +50,8 @@ export const getImportErrorMessage = (error: ImportServiceError): string =>
   match(error)
     .with(
       { _tag: 'ImportNoFilesFound' },
-      () => 'インポート対象のlogStoreファイルが見つかりませんでした',
+      (e) =>
+        `インポート対象のlogStoreファイルが見つかりませんでした: ${e.paths.map((p) => path.basename(p)).join(', ')}`,
     )
     .with(
       { _tag: 'ImportBackupFailed' },
@@ -72,6 +73,30 @@ export const getImportErrorMessage = (error: ImportServiceError): string =>
     .exhaustive();
 
 /**
+ * ドライブの直下に OS が作る、中を読めないフォルダ。ドライブごと選んだときに取り込みを止めないよう、読めなければ飛ばす。
+ * 大文字と小文字はドライブによって違う（`$Recycle.Bin` など）ので、小文字にそろえて比べる
+ */
+const SYSTEM_DIRS = new Set([
+  'system volume information',
+  '$recycle.bin',
+  'recovery',
+  '.trashes',
+  '.spotlight-v100',
+  '.fseventsd',
+]);
+
+/** 読めないパスがあれば取り込みを止める */
+const failAccess =
+  (targetPath: string) =>
+  (cause: unknown): never => {
+    throw new ImportFileAccessFailed({
+      path: targetPath,
+      message: toError(cause).message,
+      cause,
+    });
+  };
+
+/**
  * インポート結果
  */
 export interface ImportResult {
@@ -82,6 +107,12 @@ export interface ImportResult {
     processedFiles: string[];
   };
 }
+
+/** 並べ替えに使う、拡張子を除いた場所。拡張子があると、分けて書いた月の続き（`logStore-YYYY-MM-<日時>.txt`）が先に並ぶ */
+const readingOrder = (filePath: string): string => {
+  const { dir, name } = path.parse(filePath);
+  return path.join(dir, name);
+};
 
 /**
  * インポートサービス
@@ -131,9 +162,11 @@ export class ImportService {
         try: () => this.collectLogStoreFiles(paths),
         catch: (e): ImportServiceError =>
           match(e)
-            .with(P.instanceOf(ImportFileAccessFailed), (accessError) => {
-              return accessError;
-            })
+            .with(
+              P.instanceOf(ImportFileAccessFailed),
+              P.instanceOf(ImportNoFilesFound),
+              (expected) => expected,
+            )
             .otherwise((unexpected) => {
               // Unexpected errors should propagate
               throw unexpected;
@@ -191,6 +224,15 @@ export class ImportService {
             (error) => new ImportBackupFailed({ message: error.message }),
           ),
         );
+        const addedLines = new Set([...unstoredLines.values()].flat());
+        const { logInfos } =
+          convertLogLinesToWorldAndPlayerJoinLogInfos(logLines);
+        // 足した行を取り除いた後も、残る行だけから読める出来事。元に戻しても DB に残す
+        const remainingRecords = new Set(
+          convertLogLinesToWorldAndPlayerJoinLogInfos(
+            logLines.filter((line) => !addedLines.has(line)),
+          ).logInfos.map((logInfo) => JSON.stringify(toLogRecordKey(logInfo))),
+        );
         const backup = yield* backupService
           .createBackup({
             sourceFiles,
@@ -204,9 +246,9 @@ export class ImportService {
               ),
               // 既に保存してある行から登録する出来事は含めない。行が残るので、元に戻しても DB に残す
               addedRecords: findUnregistered(
-                convertLogLinesToWorldAndPlayerJoinLogInfos(
-                  [...unstoredLines.values()].flat(),
-                ).logInfos.map(toLogRecordKey),
+                logInfos
+                  .map(toLogRecordKey)
+                  .filter((key) => !remainingRecords.has(JSON.stringify(key))),
               ),
               rawLogsRead,
             },
@@ -220,8 +262,6 @@ export class ImportService {
             ),
           );
 
-        const { logInfos } =
-          convertLogLinesToWorldAndPlayerJoinLogInfos(logLines);
         yield* appendLinesByMonth(unstoredLines).pipe(
           Effect.andThen(
             getDBQueue()
@@ -244,46 +284,41 @@ export class ImportService {
 
   /**
    * 指定されたパスからlogStoreファイルを収集（ディレクトリ再帰検索対応）
+   * 選んだものの一部だけを取り込んで成功と伝えないよう、ログの無いパスが 1 つでもあれば失敗する
    * 予期しないエラーはthrowされる（Sentryに送信）
    */
   private async collectLogStoreFiles(paths: string[]): Promise<string[]> {
     const allFiles: string[] = [];
+    const pathsWithoutLogs: string[] = [];
 
     for (const targetPath of paths) {
-      // パスの存在確認
-      const accessExists = await this.checkPathExists(targetPath);
-      if (!accessExists) {
-        logger.warn(`Path not found, skipping: ${targetPath}`);
-        continue;
+      if (isInPartialExport(targetPath)) {
+        throw new ImportFileAccessFailed({
+          path: targetPath,
+          message: '書き出しの途中で止まったフォルダです',
+          cause: null,
+        });
       }
-
-      // stat は予期しないエラーなので throw
-      const stat = await fs.stat(targetPath);
-
-      if (stat.isFile()) {
-        // ファイルの場合：logStoreファイルかどうかチェック
-        if (this.isLogStoreFile(targetPath)) {
-          allFiles.push(targetPath);
-          logger.info(`Added file: ${path.basename(targetPath)}`);
-        } else {
-          logger.warn(
-            `Skipping non-logStore file: ${path.basename(targetPath)}`,
-          );
-        }
-      } else if (stat.isDirectory()) {
-        // ディレクトリの場合：再帰検索
-        const foundFiles = await this.findLogStoreFilesInDirectory(targetPath);
-        pushAll(allFiles, foundFiles);
-        logger.info(
-          `Found ${foundFiles.length} files in directory: ${path.basename(
-            targetPath,
-          )}`,
-        );
+      const stat = await fs.stat(targetPath).catch(failAccess(targetPath));
+      const files = await match(stat)
+        .when(
+          (target) => target.isDirectory(),
+          () => this.findLogStoreFilesInDirectory(targetPath),
+        )
+        .otherwise(() => (this.isLogStoreFile(targetPath) ? [targetPath] : []));
+      if (files.length === 0) {
+        pathsWithoutLogs.push(targetPath);
       }
+      pushAll(allFiles, files);
+    }
+    if (pathsWithoutLogs.length > 0) {
+      throw new ImportNoFilesFound({ paths: pathsWithoutLogs });
     }
 
-    // 重複除去
-    const uniqueFiles = [...new Set(allFiles)];
+    // ワールド参加の 2 行は月をまたぐことがあるので、どの順に選んでも、フォルダごとに古い月から続けて読む
+    const uniqueFiles = [...new Set(allFiles)].toSorted((a, b) =>
+      readingOrder(a) < readingOrder(b) ? -1 : 1,
+    );
     logger.info(
       `Collected ${uniqueFiles.length} unique logStore files from ${paths.length} paths`,
     );
@@ -292,56 +327,40 @@ export class ImportService {
   }
 
   /**
-   * パスの存在を確認する（Promise 版の内部実装から使う）
-   * 存在確認自体の失敗は「存在しない」と区別し、ImportFileAccessFailed を throw する
-   */
-  private async checkPathExists(targetPath: string): Promise<boolean> {
-    const result = await Effect.runPromise(
-      Effect.result(pathExistsAsync(targetPath)),
-    );
-    if (Result.isFailure(result)) {
-      throw new ImportFileAccessFailed({
-        path: targetPath,
-        message: result.failure.code ?? String(result.failure.cause),
-        cause: result.failure,
-      });
-    }
-    return result.success;
-  }
-
-  /**
    * ディレクトリ内のlogStoreファイルを再帰的に検索
-   * 読み取りエラーは警告ログを出力し、読めたファイルのみを返す（部分的成功パターン）
    */
   private async findLogStoreFilesInDirectory(
     dirPath: string,
   ): Promise<string[]> {
-    let entries: NodeDirent[];
-    // effect-lint-allow-try-catch: 非Effectプレーン関数、部分的成功パターンで読み取りエラーをスキップ
-    try {
-      entries = (await fs.readdir(dirPath, {
-        withFileTypes: true,
-      })) as NodeDirent[];
-    } catch (error) {
-      // ディレクトリ読み取り失敗は警告のみ（部分的成功を許容）
-      logger.warnWithSentry({
-        message: `Failed to read directory ${dirPath}: ${String(error)}`,
-        details: { dirPath },
-      });
-      return [];
-    }
+    const entries: NodeDirent[] = await fs
+      .readdir(dirPath, { withFileTypes: true })
+      .catch(failAccess(dirPath));
 
     const files: string[] = [];
-    for (const entry of entries) {
+    // 10MB を超えた月を分けて書いた版の続きのファイル（`logStore-YYYY-MM-<日時>.txt`）を、標準の名前の後に読む
+    const baseName = ({ name }: NodeDirent) => path.parse(name).name;
+    for (const entry of entries.toSorted((a, b) =>
+      baseName(a).localeCompare(baseName(b)),
+    )) {
       const fullPath = path.join(dirPath, entry.name);
 
       if (entry.isFile()) {
         if (this.isLogStoreFile(fullPath)) {
           files.push(fullPath);
         }
-      } else if (entry.isDirectory()) {
-        // 再帰検索
-        const subDirFiles = await this.findLogStoreFilesInDirectory(fullPath);
+      } else if (
+        entry.isDirectory() &&
+        // 途中で落ちた書き出し。欠けているので、並んでいる完成した書き出しに混ぜない
+        !isInPartialExport(fullPath)
+      ) {
+        const subDirFiles = await this.findLogStoreFilesInDirectory(
+          fullPath,
+        ).catch((error: unknown) => {
+          if (SYSTEM_DIRS.has(entry.name.toLowerCase())) {
+            return [];
+          }
+          throw error;
+        });
         pushAll(files, subDirFiles);
       }
     }

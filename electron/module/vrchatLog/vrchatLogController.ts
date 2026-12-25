@@ -18,8 +18,6 @@ import {
   router as trpcRouter,
 } from './../../trpc';
 import * as vrchatLogFileDirService from './../vrchatLogFileDir/service';
-import * as playerJoinLogService from './../VRChatPlayerJoinLogModel/playerJoinLog.service';
-import * as playerLeaveLogService from './../VRChatPlayerLeaveLogModel/playerLeaveLog.service';
 import * as worldJoinLogService from './../vrchatWorldJoinLog/service';
 import {
   backupService,
@@ -30,10 +28,9 @@ import {
   rollbackService,
 } from './backupService/rollbackService';
 import { FILTER_PATTERNS } from './constants/logPatterns';
-import type { LogRecord } from './converters/dbToLogStore';
 import { VRChatLogFileError } from './error';
 import {
-  exportLogStoreFromDB,
+  exportLogStore,
   getExportErrorMessage,
 } from './exportService/exportService';
 import {
@@ -200,115 +197,6 @@ export const appendLoglinesToFileFromLogFilePathList = async (
 };
 
 /**
- * DBからlogStore形式でエクスポートする
- * 期間指定がない場合は全データを取得
- */
-const getDBLogsFromDatabase = async (
-  startDate?: Date,
-  endDate?: Date,
-): Promise<LogRecord[]> => {
-  const logRecords: LogRecord[] = [];
-
-  // ワールド参加ログを取得
-  const worldJoinQueryOptions: Parameters<
-    typeof worldJoinLogService.findVRChatWorldJoinLogList
-  >[0] = {
-    orderByJoinDateTime: 'asc',
-  };
-
-  // 期間指定がある場合のみフィルタを追加
-  if (startDate) {
-    worldJoinQueryOptions.gtJoinDateTime = startDate;
-  }
-  if (endDate) {
-    worldJoinQueryOptions.ltJoinDateTime = endDate;
-  }
-
-  const worldJoinResult = await worldJoinLogService.findVRChatWorldJoinLogList(
-    worldJoinQueryOptions,
-  );
-
-  for (const log of worldJoinResult) {
-    logRecords.push({
-      type: 'worldJoin',
-      record: {
-        id: log.id,
-        worldId: log.worldId,
-        worldName: log.worldName,
-        worldInstanceId: log.worldInstanceId,
-        joinDateTime: log.joinDateTime,
-        createdAt: log.createdAt,
-        updatedAt: log.updatedAt ?? new Date(),
-      },
-    });
-  }
-
-  // プレイヤー参加ログを取得
-  let playerJoinStartDate = startDate;
-  // 期間指定がない場合は、最古の日付から現在までを取得
-  playerJoinStartDate ??= new Date('2017-01-01');
-
-  const playerJoinLogExit = await Effect.runPromiseExit(
-    playerJoinLogService.getVRChatPlayerJoinLogListByJoinDateTime({
-      startJoinDateTime: playerJoinStartDate,
-      endJoinDateTime: endDate ?? null,
-    }),
-  );
-
-  if (Exit.isSuccess(playerJoinLogExit)) {
-    for (const log of playerJoinLogExit.value) {
-      logRecords.push({
-        type: 'playerJoin',
-        record: {
-          id: log.id,
-          playerName: log.playerName,
-          playerId: log.playerId,
-          joinDateTime: log.joinDateTime,
-          createdAt: log.createdAt,
-          updatedAt: log.updatedAt || new Date(),
-        },
-      });
-    }
-  }
-
-  // プレイヤー退出ログを取得
-  const playerLeaveQueryOptions: Parameters<
-    typeof playerLeaveLogService.findVRChatPlayerLeaveLogList
-  >[0] = {
-    orderByLeaveDateTime: 'asc',
-  };
-
-  // 期間指定がある場合のみフィルタを追加
-  if (startDate) {
-    playerLeaveQueryOptions.gtLeaveDateTime = startDate;
-  }
-  if (endDate) {
-    playerLeaveQueryOptions.ltLeaveDateTime = endDate;
-  }
-
-  const playerLeaveResult =
-    await playerLeaveLogService.findVRChatPlayerLeaveLogList(
-      playerLeaveQueryOptions,
-    );
-
-  for (const log of playerLeaveResult) {
-    logRecords.push({
-      type: 'playerLeave',
-      record: {
-        id: log.id,
-        playerName: log.playerName,
-        playerId: log.playerId,
-        leaveDateTime: log.leaveDateTime,
-        createdAt: log.createdAt,
-        updatedAt: log.updatedAt || new Date(),
-      },
-    });
-  }
-
-  return logRecords;
-};
-
-/**
  * バックアップ・エクスポート・インポート系の Effect.mapError 用ヘルパー。
  *
  * 6 ハンドラで重複していた以下のボイラープレートを単一の関数に集約:
@@ -406,19 +294,16 @@ export const vrchatLogRouter = () => {
         const { input } = opts;
         const dateRangeMsg =
           input.startDate && input.endDate
-            ? `${input.startDate.toISOString()} to ${input.endDate.toISOString()} (received as local time, converted to UTC for DB query)`
+            ? `${input.startDate.toISOString()} to ${input.endDate.toISOString()}`
             : '全期間';
         logger.info(`exportLogStoreData: ${dateRangeMsg}`);
 
         const result = await runEffect(
-          exportLogStoreFromDB(
-            {
-              startDate: input.startDate,
-              endDate: input.endDate,
-              outputBasePath: input.outputPath,
-            },
-            getDBLogsFromDatabase,
-          ).pipe(Effect.mapError(mapExportError)),
+          exportLogStore({
+            startDate: input.startDate,
+            endDate: input.endDate,
+            outputBasePath: input.outputPath,
+          }).pipe(Effect.mapError(mapExportError)),
         );
 
         logger.info(
