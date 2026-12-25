@@ -216,13 +216,13 @@ export interface Translations {
       update: {
         checkForUpdates: string;
         checking: string;
-        available: string;
         upToDate: string;
-        downloaded: string;
-        installAndRestart: string;
+        downloading: string;
+        restartToUpdate: string;
         checkFailed: string;
+        downloadFailed: string;
+        retry: string;
         openDownloadPage: string;
-        installUpdate: string;
         availableOpenDownloadPage: string;
       };
       licenses: string;

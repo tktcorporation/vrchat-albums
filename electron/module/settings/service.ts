@@ -1,13 +1,4 @@
-import { Effect } from 'effect';
-
-import { getHost, type HostUpdateCheckResult } from '../../lib/host';
-import { logger } from '../../lib/logger';
-import { UpdateCheckFailed } from './errors';
-
-export interface UpdaterInfo {
-  isUpdateAvailable: boolean;
-  updateInfo: HostUpdateCheckResult | null;
-}
+import { getHost } from '../../lib/host';
 
 /**
  * アプリのバージョン文字列を取得するユーティリティ。
@@ -27,38 +18,4 @@ export const getAppVersion = (): string => {
   }
 
   return appVersion;
-};
-
-/**
- * アップデートの有無と更新情報を取得する関数。
- * SettingsModal から呼び出される。
- */
-export const getElectronUpdaterInfo = (): Effect.Effect<
-  UpdaterInfo,
-  UpdateCheckFailed
-> => {
-  return Effect.tryPromise({
-    try: () => getHost().updater.checkForUpdates(),
-    catch: (error): UpdateCheckFailed =>
-      new UpdateCheckFailed({
-        message:
-          error instanceof Error ? error.message : 'Unknown update check error',
-      }),
-  }).pipe(
-    Effect.map((updateInfo) => {
-      if (!updateInfo) {
-        return {
-          isUpdateAvailable: false,
-          updateInfo: null,
-        };
-      }
-      logger.debug('Update info:', updateInfo);
-      // 版の大小と配布チャンネルの判定は electron-updater に任せる。版の文字列が違うだけで
-      // 更新ありとすると、beta 版を動かしているときに古い安定版を更新として表示する。
-      return {
-        isUpdateAvailable: updateInfo.isUpdateAvailable,
-        updateInfo: updateInfo,
-      };
-    }),
-  );
 };

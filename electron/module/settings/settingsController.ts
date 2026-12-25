@@ -14,7 +14,7 @@ import {
   ERROR_CODES,
   UserFacingError,
 } from '../../lib/errors';
-import { getHost, type HostUpdateCheckResult } from '../../lib/host';
+import { getHost } from '../../lib/host';
 import { logger } from '../../lib/logger';
 import { beginInitProgressRun } from '../initProgress/emitter';
 import {
@@ -393,23 +393,6 @@ export const settingsRouter = () =>
       const version = settingService.getAppVersion();
       return version;
     }),
-    checkForUpdatesAndReturnResult: procedure.query(
-      async (): Promise<{
-        isUpdateAvailable: boolean;
-        updateInfo: HostUpdateCheckResult | null;
-      }> => {
-        const exit = await Effect.runPromiseExit(
-          settingService.getElectronUpdaterInfo(),
-        );
-        if (Exit.isFailure(exit)) {
-          return { isUpdateAvailable: false, updateInfo: null };
-        }
-        return {
-          isUpdateAvailable: exit.value.isUpdateAvailable,
-          updateInfo: exit.value.updateInfo,
-        };
-      },
-    ),
     throwErrorForSentryTest: procedure.mutation(async () => {
       logger.debug('Throwing test error for Sentry integration');
       const sentryTestError = new Error(

@@ -196,6 +196,7 @@ describe('createAppLifecycle', () => {
         forceQuit: () => lifecycle.forceQuit(),
         schedule: () => {},
       },
+      () => {},
       true,
     );
 
@@ -267,6 +268,7 @@ describe('更新のインストールの後の強制終了', () => {
         prepareQuit: () => env.lifecycle.shutdown(),
         forceQuit: () => env.lifecycle.forceQuit(),
       },
+      () => {},
       true,
     );
     return { ...env, updater };

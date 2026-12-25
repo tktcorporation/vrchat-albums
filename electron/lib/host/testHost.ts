@@ -58,13 +58,9 @@ const createNoopTestShell = (): HostShell => ({
 
 /** 開発時の electron-updater と同じく、更新の仕組みが動かない状態を返す既定の更新 */
 const createNoopTestUpdater = (): HostUpdater => ({
-  checkForUpdates: async () => null,
+  checkForUpdates: async () => false,
   quitAndInstall: async () => {},
-  getStatus: async () => ({
-    updateDownloaded: false,
-    availableVersion: null,
-    canAutoInstall: false,
-  }),
+  getStatus: async () => ({ status: 'none' }),
 });
 
 /**
