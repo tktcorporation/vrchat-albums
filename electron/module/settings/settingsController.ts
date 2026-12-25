@@ -23,7 +23,7 @@ import {
   type LogSyncMode,
   toInitSyncMode,
 } from '../logSync/mode';
-import type { UnreadableLogFile } from '../logSync/registerLogs';
+import type { RegisteredLogs } from '../logSync/registerLogs';
 import { syncLogsHoldingLock } from '../logSync/service';
 import { getSettingStore } from '../settingStore';
 import * as vrchatWorldJoinLogService from '../vrchatWorldJoinLog/service';
@@ -37,8 +37,8 @@ import * as settingService from './service';
 /** 起動時の初期化の結果 */
 interface InitializationResult {
   success: true;
-  /** 保存したログのうち、読めなかったファイル。画面で知らせる */
-  unreadableLogFiles: UnreadableLogFile[];
+  /** 画面で知らせる */
+  unreadableLogs: RegisteredLogs['unreadableLogs'];
 }
 
 /**
@@ -367,8 +367,8 @@ const runInitializationHoldingLock = async (
     logger.info('=== Application data initialization completed ===');
     return {
       success: true,
-      unreadableLogFiles: Exit.isSuccess(logSyncExit)
-        ? logSyncExit.value.unreadableLogFiles
+      unreadableLogs: Exit.isSuccess(logSyncExit)
+        ? logSyncExit.value.unreadableLogs
         : [],
     };
   } catch (error) {

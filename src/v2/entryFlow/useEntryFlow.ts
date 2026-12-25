@@ -5,10 +5,7 @@ import { trpcClient, trpcReact } from '@/trpc';
 
 import { terms } from '../constants/terms/ja';
 import { useToast } from '../hooks/use-toast';
-import {
-  type UnreadableLogFile,
-  useUnreadableLogsNotice,
-} from '../hooks/useUnreadableLogsNotice';
+import { useUnreadableLogsNotice } from '../hooks/useUnreadableLogsNotice';
 import { useI18n } from '../i18n/store';
 import { initRendererSentry } from '../lib/rendererSentry';
 import { type ParsedErrorInfo, parseErrorFromTRPC } from '../types/errors';
@@ -27,7 +24,7 @@ const MIN_LOADING_DISPLAY_MS = 800;
 type InitResult =
   | {
       readonly ok: true;
-      readonly unreadableLogFiles: readonly UnreadableLogFile[];
+      readonly unreadableLogs: readonly string[];
     }
   | { readonly ok: false; readonly error: ParsedErrorInfo };
 
@@ -45,13 +42,13 @@ const initialize = async (
 ): Promise<InitResult> => {
   const deadline = Date.now() + MIN_LOADING_DISPLAY_MS;
   return trpcClient.settings.initializeAppData.mutate().then(
-    async ({ unreadableLogFiles }): Promise<InitResult> => {
+    async ({ unreadableLogs }): Promise<InitResult> => {
       await waitUntil(deadline);
       // キャッシュを捨てられなくてもギャラリーは開ける。古い表示は次の再取得で直る
       await invalidatePhotoGalleryQueries(utils).catch((error: unknown) => {
         console.warn('Failed to invalidate query cache:', error);
       });
-      return { ok: true, unreadableLogFiles };
+      return { ok: true, unreadableLogs };
     },
     (error: unknown): InitResult => ({
       ok: false,
@@ -122,7 +119,7 @@ export const useEntryFlow = () => {
           : { type: 'initFailed', attempt: initAttempt, error: result.error },
       );
       if (result.ok) {
-        notifyRef.current(result.unreadableLogFiles);
+        notifyRef.current(result.unreadableLogs);
       }
     });
     return () => {

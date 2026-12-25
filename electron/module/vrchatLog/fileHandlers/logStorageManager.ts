@@ -34,7 +34,7 @@ import {
  * logStoreディレクトリのパスを取得
  * logStoreディレクトリは、VRChatログから抽出した必要な情報のみを保存するディレクトリ
  */
-const getLogStoreDir = (): string => {
+export const getLogStoreDir = (): string => {
   return path.join(getHost().info.paths.userData, 'logStore');
 };
 
@@ -100,6 +100,23 @@ export const readStoredLinesSkippingUnreadable = async (props: {
   onFilesRead?: (filesRead: number, totalFiles: number) => void;
 }): Promise<LogStoreFilesContent & { totalFiles: number }> => {
   const { range } = props;
+  const storeDir = getLogStoreDir();
+  const listError = await nodeFs.promises.readdir(storeDir).then(
+    () => null,
+    (error: unknown) =>
+      match(error)
+        .with({ code: 'ENOENT' }, () => null)
+        .otherwise(() => ({ cause: error })),
+  );
+  if (listError !== null) {
+    // 中を見られないので、どの月があるかも分からない。フォルダそのものを 1 件として返す
+    return {
+      sections: [],
+      unreadable: [{ path: storeDir, cause: listError.cause }],
+      totalFiles: 1,
+    };
+  }
+
   const filePaths = range === 'all' ? await listLegacyFiles() : [];
   const end = datefns.endOfMonth(new Date());
   for (

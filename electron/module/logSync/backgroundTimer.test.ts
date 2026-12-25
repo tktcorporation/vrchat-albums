@@ -2,6 +2,7 @@ import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TERMS_VERSION } from '../../../src/v2/constants/terms/version';
+import { getHost } from '../../lib/host';
 import type { SettingStore } from '../settingStore';
 import {
   stopBackgroundSyncTimer,
@@ -12,6 +13,11 @@ import { syncLogsInBackground } from './service';
 vi.mock('../../lib/logger', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }));
+
+vi.mock('../../lib/host', () => {
+  const notify = vi.fn().mockResolvedValue(undefined);
+  return { getHost: () => ({ shell: { notify } }) };
+});
 
 vi.mock('./service', () => ({
   syncLogsInBackground: vi.fn(),
@@ -37,6 +43,7 @@ describe('startBackgroundSyncTimer', () => {
         createdVRChatPhotoPathModelList: [],
         createdWorldJoinLogModelList: [],
         createdPlayerJoinLogModelList: [],
+        unreadableLogs: [],
       }) as unknown as ReturnType<typeof syncLogsInBackground>,
     );
   });
@@ -56,6 +63,24 @@ describe('startBackgroundSyncTimer', () => {
     await vi.advanceTimersByTimeAsync(SIX_HOURS_MS);
 
     expect(syncLogsInBackground).toHaveBeenCalledTimes(1);
+  });
+
+  it('読めないログがあれば、新しい記録が無くても通知する', async () => {
+    vi.mocked(syncLogsInBackground).mockReturnValue(
+      Effect.succeed({
+        createdVRChatPhotoPathModelList: [],
+        createdWorldJoinLogModelList: [],
+        createdPlayerJoinLogModelList: [],
+        unreadableLogs: ['2024-05', '2024-06'],
+      }) as unknown as ReturnType<typeof syncLogsInBackground>,
+    );
+    startBackgroundSyncTimer(storeOf({}));
+
+    await vi.advanceTimersByTimeAsync(SIX_HOURS_MS);
+
+    expect(vi.mocked(getHost().shell.notify).mock.calls).toEqual([
+      [{ title: '読めないログがあります', body: '2024-05、2024-06' }],
+    ]);
   });
 
   it('バックグラウンド処理が無効なら同期しない', async () => {

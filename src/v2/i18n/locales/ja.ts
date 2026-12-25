@@ -10,8 +10,7 @@ const ja: Translations = {
     syncFailed: 'ログを読み込めませんでした',
     unreadableLogs: {
       title: '読めないログがあります',
-      beforeMonthly: '古い版',
-      more: 'ほか{count}か月',
+      more: 'ほか{count}件',
     },
     search: {
       open: '検索を開く',

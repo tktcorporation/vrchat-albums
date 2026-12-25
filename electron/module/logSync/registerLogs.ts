@@ -12,7 +12,7 @@ import {
   toLogRecordKey,
 } from '../logInfo/logRecords';
 import type { StoredLogRange } from '../vrchatLog/fileHandlers/logStorageManager';
-import { monthOfFile } from '../vrchatLog/fileHandlers/logStoreFiles';
+import { displayNameOf } from '../vrchatLog/fileHandlers/logStoreFiles';
 import type { VRChatLogLine } from '../vrchatLog/model';
 import * as vrchatLogService from '../vrchatLog/service';
 import type { VRChatPlayerJoinLogModel } from '../VRChatPlayerJoinLogModel/playerJoinInfoLog.model';
@@ -49,13 +49,6 @@ export type LogSource =
       readonly rawLogLines: VRChatLogLine[];
     };
 
-/** 保存したログのうち、読めなかったファイル */
-export interface UnreadableLogFile {
-  path: string;
-  /** どの月（`YYYY-MM`）のログか。月に分ける前のファイルなら null */
-  yearMonth: string | null;
-}
-
 /** 新しく登録した記録。登録済みだったものは含まない */
 interface CreatedLogs {
   createdWorldJoinLogModelList: VRChatWorldJoinLogModel[];
@@ -64,8 +57,11 @@ interface CreatedLogs {
 }
 
 export interface RegisteredLogs extends CreatedLogs {
-  /** 読めなかったので、登録していないファイル。画面で知らせる */
-  unreadableLogFiles: UnreadableLogFile[];
+  /**
+   * 保存したログのうち、読めなかったので登録していないもの。月（`YYYY-MM`）か、月に分ける前のファイルの名前。
+   * 保存したログを読まなかった同期では、空になる
+   */
+  unreadableLogs: string[];
 }
 
 /** 保存したログを読む範囲を決めるための、DB の最新の記録を読めなかった */
@@ -124,7 +120,7 @@ const dropOlderThanLatest = (
 /** 登録する出来事と、それを読み終えた時点の log_load の進捗（%） */
 interface LogInfosToRegister {
   logInfos: LogInfo[];
-  unreadableLogFiles: UnreadableLogFile[];
+  unreadableLogs: string[];
   progressPercent: number;
 }
 
@@ -167,10 +163,9 @@ const readStoredLogInfos = (
     }
     return {
       logInfos,
-      unreadableLogFiles: unreadable.map(({ path }) => ({
-        path,
-        yearMonth: monthOfFile(path),
-      })),
+      unreadableLogs: [
+        ...new Set(unreadable.map(({ path }) => displayNameOf(path))),
+      ],
       progressPercent: LOG_LOAD_READ_SHARE_PERCENT,
     };
   });
@@ -192,7 +187,7 @@ const readLogInfos = (
       const latest = yield* findLatestRecordDates().pipe(Effect.orDie);
       return {
         logInfos: dropOlderThanLatest(logInfos, latest),
-        unreadableLogFiles: [],
+        unreadableLogs: [],
         progressPercent: 0,
       };
     }
@@ -280,5 +275,5 @@ export const registerLogs = (
       `DB insert of ${toRegister.logInfos.length} logs`,
       insertAll(lock, toRegister, progress),
     );
-    return { ...created, unreadableLogFiles: toRegister.unreadableLogFiles };
+    return { ...created, unreadableLogs: toRegister.unreadableLogs };
   });

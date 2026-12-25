@@ -49,7 +49,7 @@ const NO_REGISTERED_LOGS: RegisteredLogs = {
   createdWorldJoinLogModelList: [],
   createdPlayerJoinLogModelList: [],
   createdPlayerLeaveLogModelList: [],
-  unreadableLogFiles: [],
+  unreadableLogs: [],
 };
 
 const RAW_LOG_LINES = [VRChatLogLineSchema.parse('2024.02.12 10:00:00 A')];

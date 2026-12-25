@@ -36,7 +36,6 @@ export interface Translations {
     syncFailed: string;
     unreadableLogs: {
       title: string;
-      beforeMonthly: string;
       more: string;
     };
     search: {

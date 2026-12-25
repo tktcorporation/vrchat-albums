@@ -162,31 +162,26 @@ describe('registerLogs が読む範囲', () => {
     });
   });
 
-  it('保存したログに読めないファイルがあれば、続けたうえで、どの月のファイルかを返す', async () => {
+  it('保存したログに読めないファイルがあれば、続けたうえで、どの月かを 1 度ずつ返す', async () => {
     vi.mocked(vrchatLogService.loadStoredLogInfos).mockReturnValueOnce(
       Effect.succeed({
         logInfos: [],
         unreadable: [
           { path: '/logStore/logStore.txt', cause: 'broken' },
+          { path: '/logStore/2024-02/logStore-2024-02.txt', cause: 'broken' },
           {
             path: '/logStore/2024-02/logStore-2024-02-20240210000000.txt',
             cause: 'broken',
           },
         ],
-        totalFiles: 2,
+        totalFiles: 3,
       }),
     );
 
     expect(await run({ kind: 'allStored' })).toEqual(
       Exit.succeed(
         expect.objectContaining({
-          unreadableLogFiles: [
-            { path: '/logStore/logStore.txt', yearMonth: null },
-            {
-              path: '/logStore/2024-02/logStore-2024-02-20240210000000.txt',
-              yearMonth: '2024-02',
-            },
-          ],
+          unreadableLogs: ['logStore.txt', '2024-02'],
         }),
       ),
     );

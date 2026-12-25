@@ -47,9 +47,7 @@ describe('logSyncController.syncLogs', () => {
         createdPlayerJoinLogModelList: [],
         createdPlayerLeaveLogModelList: [],
         createdVRChatPhotoPathModelList: [],
-        unreadableLogFiles: [
-          { path: '/logStore/logStore-2024-05.txt', yearMonth: '2024-05' },
-        ],
+        unreadableLogs: ['2024-05'],
       }) as unknown as ReturnType<typeof syncLogs>,
     );
   });
@@ -58,9 +56,7 @@ describe('logSyncController.syncLogs', () => {
     vi.mocked(getSettingStore).mockReturnValue(storeOf(true, TERMS_VERSION));
 
     await expect(callSyncLogs()).resolves.toEqual({
-      unreadableLogFiles: [
-        { path: '/logStore/logStore-2024-05.txt', yearMonth: '2024-05' },
-      ],
+      unreadableLogs: ['2024-05'],
     });
     expect(syncLogs).toHaveBeenCalledWith(LOG_SYNC_MODE.INCREMENTAL);
   });

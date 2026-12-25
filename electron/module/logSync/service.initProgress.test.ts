@@ -55,7 +55,7 @@ const NO_REGISTERED_LOGS: RegisteredLogs = {
   createdWorldJoinLogModelList: [],
   createdPlayerJoinLogModelList: [],
   createdPlayerLeaveLogModelList: [],
-  unreadableLogFiles: [],
+  unreadableLogs: [],
 };
 
 const waitTicks = () => new Promise((resolve) => setTimeout(resolve, 10));

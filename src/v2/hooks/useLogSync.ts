@@ -41,10 +41,10 @@ export const useLogSync = (options?: UseLogSyncOptions) => {
   const notifyUnreadableLogs = useUnreadableLogsNotice();
 
   const syncLogsMutation = trpcReact.logSync.syncLogs.useMutation({
-    onSuccess: ({ unreadableLogFiles }) => {
+    onSuccess: ({ unreadableLogs }) => {
       // キャッシュの無効化
       void invalidatePhotoGalleryQueries(utils);
-      notifyUnreadableLogs(unreadableLogFiles);
+      notifyUnreadableLogs(unreadableLogs);
       options?.onSuccess?.();
     },
     onError: (error) => {

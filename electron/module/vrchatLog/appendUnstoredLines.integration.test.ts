@@ -223,6 +223,14 @@ describe('logStore のファイルの読み書き', () => {
     });
   });
 
+  it('ログのフォルダそのものを開けなければ、月を並べずに、フォルダを 1 件だけ返す', async () => {
+    seed(logStoreDir, '');
+
+    expect(
+      await readStoredLinesSkippingUnreadable({ range: 'all' }),
+    ).toMatchObject({ sections: [], unreadable: [{ path: logStoreDir }] });
+  });
+
   it('月に分ける前のファイルがあるのに開けなければ、書き出しに使う読み方は失敗する', async () => {
     nodeFs.mkdirSync(logStoreDir, { recursive: true });
     const legacy = path.join(logStoreDir, 'logStore.txt');

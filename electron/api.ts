@@ -130,6 +130,14 @@ export const router = trpcRouter({
     );
     return true;
   }),
+  openLogStoreOnExplorer: procedure.mutation(async () => {
+    await runEffect(
+      service
+        .openLogStoreOnExplorer()
+        .pipe(Effect.mapError(mapToFileOperationError)),
+    );
+    return true;
+  }),
   openDirOnExplorer: procedure.input(z.string()).mutation(async (ctx) => {
     await runEffect(
       service

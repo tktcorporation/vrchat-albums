@@ -10,8 +10,7 @@ const en: Translations = {
     syncFailed: 'Could not read the logs',
     unreadableLogs: {
       title: 'Some logs could not be read',
-      beforeMonthly: 'Older version',
-      more: '{count} more months',
+      more: '{count} more',
     },
     search: {
       open: 'Open search',
