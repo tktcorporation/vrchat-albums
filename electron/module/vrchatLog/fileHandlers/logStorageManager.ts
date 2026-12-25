@@ -118,22 +118,22 @@ export const readStoredLinesSkippingUnreadable = async (props: {
     isNeeded: props.isNeeded,
     onFilesRead: props.onFilesRead,
   });
-  if (content.sections.length === 0 && content.unreadable.length > 0) {
-    // フォルダそのものを開けないと、ログの無い月まで読めなかったことになるので、フォルダ 1 件にまとめる
-    const storeDir = getLogStoreDir();
-    const listed = await nodeFs.promises.readdir(storeDir).then(
-      () => ({ ok: true }) as const,
-      (cause: unknown) => ({ ok: false, cause }) as const,
-    );
-    if (!listed.ok) {
-      return {
-        sections: [],
-        unreadable: [{ path: storeDir, cause: listed.cause }],
-        totalFiles: 1,
-      };
-    }
+  if (content.sections.length > 0) {
+    return { ...content, totalFiles: filePaths.length };
   }
-  return { ...content, totalFiles: filePaths.length };
+  // 1 行も読めなければ、フォルダそのものを開けないのかもしれない。中のファイルを開いたときのエラーでは決められない。
+  // 無いだけのときと同じになる OS（Windows）があり、ほかの OS では、ログの無い月まで読めなかったことになる
+  const storeDir = getLogStoreDir();
+  const storeDirError = await nodeFs.promises.readdir(storeDir).then(
+    () => null,
+    (cause: unknown) =>
+      match(cause)
+        .with({ code: 'ENOENT' }, () => null)
+        .otherwise(() => ({ path: storeDir, cause })),
+  );
+  return storeDirError === null
+    ? { ...content, totalFiles: filePaths.length }
+    : { sections: [], unreadable: [storeDirError], totalFiles: 1 };
 };
 
 /**
