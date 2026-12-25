@@ -521,6 +521,32 @@ describe('ログの取り込みと、元に戻す処理', () => {
     expect(recordedNames()).toEqual(CURRENT_RECORDS);
   });
 
+  it('前からあった、改行だけが違う行は、元に戻しても残る', async () => {
+    const [stored] = OLD_MONTHS['2019-05'];
+    await importMonths({ '2019-05': [stored] });
+    // 改行の違いで別の行とみなす版で取り込むと、前からあった行の隣に、同じ行が足される
+    nodeFs.writeFileSync(env.monthFile('2019-05'), `${stored}\r\n${stored}\n`);
+
+    await undoLatest();
+
+    expect(nodeFs.readFileSync(env.monthFile('2019-05'), 'utf8')).toBe(
+      `${stored}\r\n`,
+    );
+  });
+
+  it('改行の変換が重なったファイルを取り込んでも、保存済みの行を増やさず、元に戻しても失わない', async () => {
+    const lines = OLD_MONTHS['2019-05'];
+    env.writeMonth(
+      '2019-05',
+      lines.map((line) => `${line}\r`),
+    );
+
+    await importMonths({ '2019-05': lines.map((line) => `${line}\r\r`) });
+    await undoLatest();
+
+    expect(env.readLogStoreLines()).toEqual([...lines, ...CURRENT_LINES]);
+  });
+
   // 読めないファイルに同じ出来事の行があるかもしれないので、欠けたまま DB から消さない
   it.each([
     ['月に分ける前のファイル', 'logStore.txt'],

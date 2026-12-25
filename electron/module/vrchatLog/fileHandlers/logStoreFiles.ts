@@ -75,8 +75,8 @@ const readFileLines = async (
       data
         .toString('utf8', start, end)
         .split('\n')
-        // 改行の書き方を変えるエディタで保存し直すと、行末に付く。付いたままだと、同じ行を別の行とみなす
-        .map((line) => (line.endsWith('\r') ? line.slice(0, -1) : line))
+        // 改行の書き方を変えるエディタで保存し直すと、行末に付く（変換が重なると 2 つ以上）。付いたままだと、同じ行を別の行とみなす
+        .map((line) => (line.endsWith('\r') ? line.replace(/\r+$/, '') : line))
         .filter((line) => line !== '' && isNeeded(line)),
     );
     start = end;
