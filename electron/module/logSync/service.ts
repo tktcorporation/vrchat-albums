@@ -189,7 +189,7 @@ export const isRawLogMissing = (error: unknown): boolean =>
 
 /**
  * 今ある VRChat のログをすべて読み、logStore と DB に無い分を足す。
- * 差分同期は DB の最新の日時より前の行を読まないので、途中の行を取り除いた後に使う。
+ * 差分同期は DB の最新の日時より前の行を読まないので、古い記録を足す前と、途中の行を取り除いた後に使う。
  */
 export const reloadRawLogsHoldingLock = (
   _lock: LogSyncLock,

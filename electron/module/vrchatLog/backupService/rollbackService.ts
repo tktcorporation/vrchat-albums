@@ -3,13 +3,18 @@ import { match } from 'ts-pattern';
 
 import { toError } from '../../../lib/errorMapping';
 import { logger } from '../../../lib/logger';
-import { deleteLogRecords } from '../../logInfo/logRecords';
+import { deleteLogRecords, toLogRecordKey } from '../../logInfo/logRecords';
 import {
   isRawLogMissing,
   reloadRawLogsHoldingLock,
   withLogSyncLock,
 } from '../../logSync/service';
-import { removeLogLines } from '../fileHandlers/logStorageManager';
+import {
+  readAllStoredLines,
+  removeLogLines,
+} from '../fileHandlers/logStorageManager';
+import { castToVRChatLogLine } from '../model';
+import { convertLogLinesToWorldAndPlayerJoinLogInfos } from '../parsers';
 import {
   backupService,
   getBackupErrorMessage,
@@ -75,12 +80,25 @@ export class RollbackService {
 
         const journal = yield* backupService.readJournal(backup);
         yield* removeLogLines(new Map(Object.entries(journal.addedLines)));
-        // DBQueueError は Error ではない値なので、defect にする前に Error に変換する
-        yield* deleteLogRecords(journal.addedRecords).pipe(
+        // 残った行からも読める出来事は、DB に残す。同じ出来事が、版の違うログでは別の行として保存されている
+        const remainingLines = (yield* readAllStoredLines()).map(({ line }) =>
+          castToVRChatLogLine(line),
+        );
+        const remainingRecords = new Set(
+          convertLogLinesToWorldAndPlayerJoinLogInfos(
+            remainingLines,
+          ).logInfos.map((logInfo) => JSON.stringify(toLogRecordKey(logInfo))),
+        );
+        yield* deleteLogRecords(
+          journal.addedRecords.filter(
+            (key) => !remainingRecords.has(JSON.stringify(key)),
+          ),
+        ).pipe(
+          // DBQueueError は Error ではない値なので、defect にする前に Error に変換する
           Effect.catch((error) => Effect.die(toError(error))),
         );
-        // 取り込む前の差分同期は、DB の最新の日時より前の行を読まない。ログのフォルダが無いと何も読めない。
-        // どちらのときも、取り除いた行が VRChat のログにもあるので、残っているログをすべて読んで足し直す
+        // 取り込むときに VRChat のログのフォルダが無かったか、別のフォルダだったときは、取り除いた行が
+        // 今の VRChat のログにもあるので、すべて読んで足し直す
         yield* reloadRawLogsHoldingLock(lock).pipe(
           Effect.catchIf(isRawLogMissing, () => Effect.void),
           Effect.mapError(

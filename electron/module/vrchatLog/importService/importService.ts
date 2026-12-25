@@ -18,8 +18,7 @@ import {
 } from '../../logInfo/logRecords';
 import {
   isRawLogMissing,
-  LOG_SYNC_MODE,
-  syncLogsHoldingLock,
+  reloadRawLogsHoldingLock,
   withLogSyncLock,
 } from '../../logSync/service';
 import {
@@ -206,9 +205,10 @@ export class ImportService {
   ): Effect.Effect<ImportBackupMetadata, ImportServiceError> {
     return withLogSyncLock((lock) =>
       Effect.gen(function* () {
-        // 取り込む記録の方が新しいと、次の差分同期は、まだ読んでいない VRChat のログを読み飛ばす。
+        // 先に VRChat のログをすべて読む。差分同期は DB の最新の日時より前の行を読まないので、前の取り込みで
+        // 新しい記録が入っていると、VRChat のログにもある行が「この取り込みで増えた行」に混ざってしまう。
         // VRChat のログが無い PC への取り込みでは、読むものが無いので続ける
-        yield* syncLogsHoldingLock(lock, LOG_SYNC_MODE.INCREMENTAL).pipe(
+        yield* reloadRawLogsHoldingLock(lock).pipe(
           Effect.catchIf(isRawLogMissing, () => Effect.void),
           Effect.mapError(
             (error) => new ImportSyncFailed({ message: error.message }),
@@ -220,15 +220,8 @@ export class ImportService {
             (error) => new ImportBackupFailed({ message: error.message }),
           ),
         );
-        const addedLines = new Set([...unstoredLines.values()].flat());
         const { logInfos } =
           convertLogLinesToWorldAndPlayerJoinLogInfos(logLines);
-        // 足した行を取り除いた後も、残る行だけから読める出来事。元に戻しても DB に残す
-        const remainingRecords = new Set(
-          convertLogLinesToWorldAndPlayerJoinLogInfos(
-            logLines.filter((line) => !addedLines.has(line)),
-          ).logInfos.map((logInfo) => JSON.stringify(toLogRecordKey(logInfo))),
-        );
         const backup = yield* backupService
           .createBackup({
             sourceFiles,
@@ -240,12 +233,7 @@ export class ImportService {
                   [...lines],
                 ]),
               ),
-              // 既に保存してある行から登録する出来事は含めない。行が残るので、元に戻しても DB に残す
-              addedRecords: findUnregistered(
-                logInfos
-                  .map(toLogRecordKey)
-                  .filter((key) => !remainingRecords.has(JSON.stringify(key))),
-              ),
+              addedRecords: findUnregistered(logInfos.map(toLogRecordKey)),
             },
           })
           .pipe(

@@ -427,18 +427,64 @@ describe('ログの取り込みと、元に戻す処理', () => {
     expect(recordedNames().worlds).toEqual(['World 1', 'World 2', 'World 3']);
   });
 
-  it('先の取り込みより古い日時のために同期が読まなかった VRChat のログの行も、元に戻しても残る', async () => {
+  it('先の取り込みより古い日時のために同期が読まなかった VRChat のログの行は、VRChat がログを消した後に元に戻しても残る', async () => {
     await importMonths({
       '2025-05': logLine.worldJoin('2025.05.10 10:00:00', 9),
     });
     const rawLines = logLine.worldJoin('2025.05.03 10:00:00', 2);
     env.writeRawLog(rawLines);
     await importMonths({ ...OLD_MONTHS, '2025-05': rawLines });
+    nodeFs.rmSync(env.dirs.rawLogs, { recursive: true });
 
     await rollbackLatest();
+    nodeFs.mkdirSync(env.dirs.rawLogs);
 
     expect(env.readLogStoreLines()).toEqual(expect.arrayContaining(rawLines));
     expect(recordedNames().worlds).toEqual(['World 1', 'World 2', 'World 9']);
+  });
+
+  it('同じ出来事の行が違う形でも保存されていれば、元に戻しても DB に残る', async () => {
+    const importedLines = [
+      ...logLine.worldJoin('2025.05.03 10:00:00', 2),
+      logLine.playerJoin('2025.05.03 10:00:05', 3),
+    ];
+    // VRChat が書く行は `Debug`、v0.34.0 以前の版が DB から書き出した行は `Log`
+    const rawLines = importedLines.map((line) =>
+      line.replace('Log        -', 'Debug      -'),
+    );
+    await importMonths({ ...OLD_MONTHS, '2025-05': importedLines });
+    env.writeRawLog(rawLines);
+    await sync();
+    nodeFs.rmSync(env.dirs.rawLogs, { recursive: true });
+
+    await rollbackLatest();
+    nodeFs.mkdirSync(env.dirs.rawLogs);
+
+    expect(env.readLogStoreLines()).toEqual([...CURRENT_LINES, ...rawLines]);
+    expect(recordedNames()).toEqual({
+      worlds: ['World 1', 'World 2'],
+      joined: ['Player1', 'Player3'],
+      left: ['Player1'],
+    });
+  });
+
+  it('VRChat のログを読み直せなければ失敗を伝え、もう一度押すと戻し終える', async () => {
+    await importMonths(OLD_MONTHS);
+    // ファイルとして読めないものを、VRChat のログの名前で置く
+    const unreadableLog = path.join(
+      env.dirs.rawLogs,
+      'output_log_2025-05-05_00-00-00.txt',
+    );
+    nodeFs.mkdirSync(unreadableLog);
+    await expect(rollbackLatest()).rejects.toThrow(
+      'VRChatのログを読み直せませんでした',
+    );
+    nodeFs.rmdirSync(unreadableLog);
+
+    await rollbackLatest();
+
+    expect(env.readLogStoreLines()).toEqual(CURRENT_LINES);
+    expect(recordedNames()).toEqual(CURRENT_RECORDS);
   });
 
   it('保存済みで DB に無かった記録は、取り込みで登録され、元に戻しても残る', async () => {
