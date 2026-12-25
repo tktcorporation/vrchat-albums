@@ -4,7 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createInitProgressRunStub } from '../initProgress/__tests__/initProgressRunStub';
 import type { InitProgressRun } from '../initProgress/emitter';
 import * as vrchatLogService from '../vrchatLog/service';
+import type { VRChatPhotoPathModel } from '../vrchatPhoto/model/vrchatPhotoPath.model';
 import * as vrchatPhotoService from '../vrchatPhoto/vrchatPhoto.service';
+import { MetadataDbError } from '../vrchatPhotoMetadata/errors';
+import * as metadataService from '../vrchatPhotoMetadata/service';
 import { withLogSyncLock } from './lock';
 import { LOG_SYNC_MODE, type LogSyncMode } from './mode';
 import { registerPhotos } from './registerPhotos';
@@ -71,6 +74,30 @@ describe('registerPhotos', () => {
     const importOrder = vi.mocked(vrchatLogService.importLogLinesFromPhotoPaths)
       .mock.invocationCallOrder[0];
     expect(indexOrder).toBeLessThan(importOrder);
+  });
+
+  it('新しい写真の埋め込み情報を登録する。失敗しても、続きの取り込みまで進む', async () => {
+    const photo = { photoPath: '/mock/photos/new.png' } as VRChatPhotoPathModel;
+    vi.mocked(vrchatPhotoService.createVRChatPhotoPathIndex).mockResolvedValue({
+      createdModels: [photo],
+      worldJoinPhotoPaths: [],
+    });
+    vi.mocked(metadataService.extractAndSaveMetadataBatch).mockReturnValueOnce(
+      Effect.fail(new MetadataDbError({ message: 'disk full' })),
+    );
+
+    const created = await Effect.runPromise(
+      register(LOG_SYNC_MODE.INCREMENTAL, createInitProgressRunStub()),
+    );
+
+    expect(metadataService.extractAndSaveMetadataBatch).toHaveBeenCalledWith(
+      [photo.photoPath],
+      expect.anything(),
+    );
+    expect(vrchatLogService.importLogLinesFromPhotoPaths).toHaveBeenCalledTimes(
+      1,
+    );
+    expect(created).toEqual([photo]);
   });
 
   it('写真インデックス作成が失敗したら写真ファイル名からのログ取り込みは行わない', async () => {

@@ -100,7 +100,7 @@ describe('registerLogs が読む範囲', () => {
     expect(readStart()).toBeUndefined();
   });
 
-  it('この同期が保存した行があれば、それを使い、保存したログは読まない', async () => {
+  it('VRChat のログから読んだ行があれば、それを使い、保存したログは読まない', async () => {
     await run(APPENDED_LINES);
 
     expect(
@@ -109,7 +109,7 @@ describe('registerLogs が読む範囲', () => {
     expect(vrchatLogService.loadStoredLogInfos).not.toHaveBeenCalled();
   });
 
-  it('この同期が保存した行が無ければ、DB の最新の記録の日時から後の、保存したログを読む', async () => {
+  it('VRChat のログから読んだ行が無ければ、DB の最新の記録の日時から後の、保存したログを読む', async () => {
     const latestPlayerJoinDate = new Date('2024-02-12');
     vi.mocked(worldJoinLogService.findLatestWorldJoinLog).mockReturnValue(
       Effect.succeed({
@@ -130,7 +130,7 @@ describe('registerLogs が読む範囲', () => {
     expect(readStart()).toEqual(latestPlayerJoinDate);
   });
 
-  it('DB が空なら、保存したログを 1 年前から読む', async () => {
+  it('VRChat のログから読んだ行も DB の記録も無ければ、保存したログを 1 年前から読む', async () => {
     const now = new Date('2024-02-15');
     vi.setSystemTime(now);
     try {
@@ -158,7 +158,7 @@ describe('registerLogs が読む範囲', () => {
       );
     });
 
-    it('この同期が保存した行を使うときは、予期しない失敗として止まる', async () => {
+    it('VRChat のログから読んだ行を使うときは、予期しない失敗として止まる', async () => {
       const exit = await run(APPENDED_LINES);
 
       expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true);
@@ -226,5 +226,18 @@ describe('registerLogs が読む範囲', () => {
 
     expect(await insertStart({ kind: 'allStored' })).toBe(40);
     expect(await insertStart(APPENDED_LINES)).toBe(0);
+  });
+
+  it('登録する出来事が無くても、登録が終わったことを進捗に伝える', async () => {
+    const progress = createInitProgressRunStub();
+
+    await run({ kind: 'allStored' }, progress);
+
+    expect(progress.stage).toHaveBeenLastCalledWith('log_load', 100, {
+      current: 0,
+      total: 0,
+      unit: 'logs',
+    });
+    expect(progress.dbUpdated).toHaveBeenCalledWith({ logsChanged: true });
   });
 });

@@ -178,6 +178,8 @@ const readLogInfos = (
         vrchatLogService.convertLogLinesToWorldAndPlayerJoinLogInfos(
           source.appendedLines,
         );
+      // 読む範囲は決まっているので、DB を読めないのは登録もできない失敗として defect にする。
+      // 起動処理は、defect なら起動の失敗にし、型付きのエラーなら記録を残して起動を続ける
       const latest = yield* findLatestRecordDates().pipe(Effect.orDie);
       return {
         logInfos: dropOlderThanLatest(logInfos, latest),

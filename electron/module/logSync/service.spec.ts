@@ -7,6 +7,7 @@ import {
   type InitProgressRun,
 } from '../initProgress/emitter';
 import { appendLoglinesToFileFromLogFilePathList } from '../vrchatLog/vrchatLogController';
+import type { VRChatPhotoPathModel } from '../vrchatPhoto/model/vrchatPhotoPath.model';
 import { runWithLogSyncLock } from './lock';
 import { LOG_SYNC_MODE } from './mode';
 import { type RegisteredLogs, registerLogs } from './registerLogs';
@@ -98,6 +99,22 @@ describe('syncLogs', () => {
       );
     },
   );
+
+  it('登録したログと写真を、1 つの結果にまとめて返す', async () => {
+    const registered = {
+      createdWorldJoinLogModelList: [{ id: 'world' }],
+      createdPlayerJoinLogModelList: [{ id: 'join' }],
+      createdPlayerLeaveLogModelList: [{ id: 'leave' }],
+    } as RegisteredLogs;
+    const photos = [{ id: 'photo' }] as VRChatPhotoPathModel[];
+    mockAppend.mockResolvedValue(appendResult);
+    mockRegisterLogs.mockReturnValue(Effect.succeed(registered));
+    mockRegisterPhotos.mockReturnValue(Effect.succeed(photos));
+
+    expect(
+      await Effect.runPromise(syncLogs(LOG_SYNC_MODE.INCREMENTAL)),
+    ).toEqual({ ...registered, createdVRChatPhotoPathModelList: photos });
+  });
 
   it('並行呼び出しはセマフォで直列化され append→load の順序が崩れない', async () => {
     // append 中に待機を挟む。直列化されていなければ待機中に2件目の append が割り込み、
