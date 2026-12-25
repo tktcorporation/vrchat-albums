@@ -14,6 +14,7 @@ public static class WinMouse
     [DllImport("user32.dll")] static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
     [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int size);
     [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr window, uint flags);
     [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr w, IntPtr l, uint flags, uint timeout, out IntPtr result);
     [DllImport("user32.dll")] static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);
@@ -23,13 +24,16 @@ public static class WinMouse
 
     static void PerMonitorDpi() { SetThreadDpiAwarenessContext(new IntPtr(-4)); }
 
-    /// その点を OS が何と見ているか（WM_NCHITTEST）。1 は画面の中身、2 は窓を動かす場所
+    /// その点を OS が何と見ているか（WM_NCHITTEST）。1 は画面の中身、2 は窓を動かす場所。ほかのアプリの窓に隠れていれば失敗する
     public static int HitTest(int x, int y)
     {
         PerMonitorDpi();
         Point point; point.X = x; point.Y = y;
         IntPtr result;
         IntPtr window = GetAncestor(WindowFromPoint(point), 2);
+        var name = new System.Text.StringBuilder(256);
+        GetClassName(window, name, 256);
+        if (!name.ToString().StartsWith("Chrome_WidgetWin")) throw new Exception("covered by " + name);
         SendMessageTimeout(window, 0x84, IntPtr.Zero, new IntPtr((y << 16) | (x & 0xffff)), 2, 3000, out result);
         return result.ToInt32();
     }

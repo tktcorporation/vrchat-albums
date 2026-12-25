@@ -108,7 +108,8 @@ const act = (kind: Kind, action?: Action) =>
           w !== cover &&
           w.webContents.getURL().endsWith('#viewer') === (target === 'viewer'),
       );
-      if (!window?.isVisible()) {
+      // 最小化している間は isVisible も false になる
+      if (!window?.isVisible() && !window?.isMinimized()) {
         return null;
       }
       if (what === 'normal') {

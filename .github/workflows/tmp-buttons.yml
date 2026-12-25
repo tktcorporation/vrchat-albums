@@ -25,7 +25,13 @@ jobs:
           if (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) { Set-DisplayResolution -Width 1920 -Height 1080 -Force }
           Add-Type -Path playwright/win-mouse.cs
           [WinMouse]::SetScale(1)
-      - run: pnpm exec playwright test window-buttons --reporter=list
+      - run: pnpm exec playwright test window-buttons --reporter=list --retries=0
+      - if: failure()
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object System.Drawing.Bitmap 1920,1080; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,(New-Object System.Drawing.Size 1920,1080)); New-Item -ItemType Directory -Force test-results | Out-Null; $i.Save("$pwd\test-results\screen.png"); $b.ToString()
+          Get-Process | Where-Object MainWindowTitle | Select-Object Name,MainWindowTitle
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "r-${{ matrix.os }}-${{ matrix.css }}", path: test-results, if-no-files-found: ignore }
