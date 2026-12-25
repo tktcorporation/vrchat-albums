@@ -1,0 +1,33 @@
+name: Tmp Update
+on: { push: { branches: ['claude/window-edge-glass-rpwmo3'], paths: ['.probe/up.ps1', '.github/workflows/tmp-update.yml'] } }
+jobs:
+  t:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-node-and-install
+      - uses: actions/cache@v4
+        id: d
+        with: { path: dist, key: tmp-update-dist-1 }
+      - if: steps.d.outputs.cache-hit != 'true'
+        shell: bash
+        env: { NODE_ENV: production }
+        run: |
+          sed -i 's/"version": "0.36.[0-9]*"/"version": "0.36.1"/' package.json
+          pnpm build
+          pnpm exec electron-builder --config=electron-builder.cjs --win --publish never
+          rm -rf dist/win-unpacked; ls -la dist; cat dist/latest.yml
+      - shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release download v0.36.0 -p 'VRChatAlbums-Setup-0.36.0.exe' -D old
+      - shell: powershell
+        timeout-minutes: 12
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Copy-Item playwright/win-mouse.cs $env:TEMP/m.cs
+          (Get-Content playwright/win-mouse.cs -Raw).Replace('    static void Key(', "    public static void RightClick(int x, int y) { PerMonitorDpi(); SetCursorPos(x, y); Thread.Sleep(300); mouse_event(8, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(60); mouse_event(16, 0, 0, 0, UIntPtr.Zero); }`n    static void Key(") | Set-Content playwright/win-mouse.cs -Encoding UTF8
+          powershell -ExecutionPolicy Bypass -File .probe/up.ps1
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: update, path: out }

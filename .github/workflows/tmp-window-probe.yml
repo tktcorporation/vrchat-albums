@@ -1,0 +1,73 @@
+name: tmp window probe
+on:
+  push:
+    branches: ['claude/window-edge-glass-rpwmo3']
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025, effects: true }
+          - { os: macos-26, effects: true }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          path: tool
+      - uses: ./.github/actions/setup-node-and-install
+      - name: Build
+        shell: bash
+        env:
+          SENTRY_DSN: ''
+        run: pnpm build:vite && pnpm build:electron
+      # 仮想環境でも、OS の透ける素材と角丸を描かせる
+      - name: Desktop effects
+        if: runner.os == 'Windows' && matrix.effects
+        shell: powershell
+        run: |
+          New-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\Dwm' -Name ForceEffectMode -Value 2 -PropertyType DWord -Force
+          New-ItemProperty -Path 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name EnableTransparency -Value 1 -PropertyType DWord -Force
+          Stop-Process -Name dwm -Force
+          Start-Sleep 5
+          Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint b, IntPtr c, uint d);'
+          [W.U]::SystemParametersInfo(0x1025, 0, [IntPtr]1, 3)
+      - name: Transparency on
+        if: runner.os == 'macOS'
+        run: |
+          defaults write com.apple.universalaccess reduceTransparency -bool false || sudo defaults write com.apple.universalaccess reduceTransparency -bool false || true
+          killall cfprefsd || true
+          killall Dock || true
+          sleep 3
+      - name: Shoot
+        shell: bash
+        timeout-minutes: 12
+        run: node tool/.probe/app.mjs . out dark
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.os }}-${{ matrix.effects }}
+          path: out
+  # 画像をこのブランチに置く（PR の前に消す）
+  collect:
+    needs: probe
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: rm -rf docs/pr-shots
+      - uses: actions/download-artifact@v4
+        with:
+          path: docs/pr-shots
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -f docs/pr-shots
+          git commit -m "chore: 検証で撮った画面を置く（PR の前に消す）"
+          git push
