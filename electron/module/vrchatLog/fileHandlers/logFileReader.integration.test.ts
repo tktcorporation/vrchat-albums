@@ -72,7 +72,6 @@ describe('複数のログファイルの読み込み', () => {
   });
 
   afterEach(() => {
-    vi.restoreAllMocks();
     nodeFs.rmSync(dir, { recursive: true, force: true });
   });
 
