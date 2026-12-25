@@ -168,10 +168,10 @@ describe('ガラスの地', () => {
   });
 
   it('透ける地と四角い角を、画面へ伝える', () => {
-    expect(frameArguments('page')).toEqual([GLASS_ARGUMENT]);
+    expect(frameArguments('page')).toEqual([`${GLASS_ARGUMENT}vibrancy`]);
     expect(frameArguments('stage')).toEqual([]);
     runOn('win32', WINDOWS_11);
-    expect(frameArguments('page')).toEqual([GLASS_ARGUMENT]);
+    expect(frameArguments('page')).toEqual([`${GLASS_ARGUMENT}acrylic`]);
     runOn('win32', WINDOWS_11_21H2);
     expect(frameArguments('page')).toEqual([]);
     runOn('win32', WINDOWS_10);
@@ -180,16 +180,31 @@ describe('ガラスの地', () => {
   });
 
   const light = ['html[data-glass]', ':root'];
-  const dark = ['html[data-glass].dark', '.dark'];
+  const mac = ['html[data-glass].dark', '.dark'];
+  const windows = [`html[data-glass='acrylic'].dark`, ...mac];
+  /** ぼかす素材に、テーマの色を重ねた地の色 */
+  const glass = (theme: string[], material: string): string => {
+    const [tint] = cssNumbers('glass-tint', String.raw`(\d+)%`, theme);
+    const ground = theme === windows ? 'glass-ground' : 'background';
+    return over(cssColor(ground, theme), tint / 100, material);
+  };
 
-  // 素材の明るさは、macOS 26 の画面を撮って測った。文字が最も読みにくくなる、テーマと逆の色の背景での値
+  // 素材の明るさは、それぞれの OS の画面を撮って測った。文字が最も読みにくくなる、テーマと逆の色の背景での値
   it.each([
     { name: '明るいテーマ、真っ黒な背景', theme: light, material: '#707070' },
-    { name: '暗いテーマ、真っ白な背景', theme: dark, material: '#a0a0a0' },
+    {
+      name: 'macOS の暗いテーマ、真っ白な背景',
+      theme: mac,
+      material: '#a0a0a0',
+    },
+    {
+      name: 'Windows の暗いテーマ、真っ白な背景',
+      theme: windows,
+      material: '#929293',
+    },
   ])('$name でも、地に載る色を読める濃さにする', ({ theme, material }) => {
     const color = (name: string) => cssColor(name, theme);
-    const [tint] = cssNumbers('glass-tint', String.raw`(\d+)%`, theme);
-    const ground = over(color('background'), tint / 100, material);
+    const ground = glass(theme, material);
     // 検索欄の、ポインターを重ねたときの面（SearchCombobox.tsx）
     const field = over(color('foreground'), 0.08, ground);
     expect(contrast(color('foreground'), ground)).toBeGreaterThanOrEqual(5);
@@ -202,6 +217,19 @@ describe('ガラスの地', () => {
     expect(contrast(color('success'), hovered)).toBeGreaterThanOrEqual(3);
     expect(contrast(color('destructive'), hovered)).toBeGreaterThanOrEqual(3);
   });
+
+  // 素材の明るさは、それぞれの画面を撮って測った
+  it.each([
+    { name: 'macOS', theme: mac, material: '#121212' },
+    { name: 'Windows', theme: windows, material: '#363637' },
+  ])(
+    '黒い背景では、$name のガラスを不透明な地より明るくしない',
+    ({ theme, material }) => {
+      expect(luminance(glass(theme, material))).toBeLessThanOrEqual(
+        luminance(cssColor('background', theme)),
+      );
+    },
+  );
 
   // OS は、窓のいちばん外の 1px に白を重ねる。濃さは macOS 26 の画面で測った。
   // 写真のウィンドウはいつも暗いので、OS が明るい外観でも暗い面のまま縁を見せる

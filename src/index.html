@@ -12,8 +12,8 @@
       if (location.hash === '#viewer') {
         document.documentElement.classList.add('dark');
       }
-      if (window.Main?.frame.isGlass) {
-        document.documentElement.dataset.glass = '';
+      if (window.Main?.frame.glass) {
+        document.documentElement.dataset.glass = window.Main.frame.glass;
       }
       if (window.Main?.frame.isSquare) {
         document.documentElement.dataset.square = '';

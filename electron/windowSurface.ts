@@ -8,7 +8,11 @@ import {
 import { match } from 'ts-pattern';
 import { z } from 'zod';
 
-import { GLASS_ARGUMENT, SQUARE_ARGUMENT } from './lib/windowFrameArguments';
+import {
+  GLASS_ARGUMENT,
+  type GlassMaterial,
+  SQUARE_ARGUMENT,
+} from './lib/windowFrameArguments';
 
 /**
  * ウィンドウの面の色と、OS が描く縁の色。
@@ -63,17 +67,20 @@ const windowsBuild = (): number =>
   Number(process.getSystemVersion().split('.')[2]);
 
 /**
- * 一覧の地に、ウィンドウの後ろをぼかして透かすか。
+ * 一覧の地に、ウィンドウの後ろをぼかして透かす素材。null なら不透明にする。
  *
- * ぼかすのは OS で、画面は薄い色だけを重ねる（`src/index.css` の `--glass-tint`）。
+ * ぼかすのは OS で、画面は色を一枚だけ重ねる（`src/index.css` の `--glass-tint`）。
  * ほかのウィンドウに切り替えると、OS が不透明な面に替える。
  */
-const isGlass = (surface: WindowSurface): boolean =>
-  surface === 'page' &&
-  match(process.platform)
-    .with('darwin', () => true)
-    .with('win32', () => windowsBuild() >= WINDOWS_11_22H2)
-    .otherwise(() => false);
+const glassMaterial = (surface: WindowSurface): GlassMaterial | null =>
+  surface === 'page'
+    ? match(process.platform)
+        .with('darwin', () => 'vibrancy' as const)
+        .with('win32', () =>
+          windowsBuild() >= WINDOWS_11_22H2 ? ('acrylic' as const) : null,
+        )
+        .otherwise(() => null)
+    : null;
 
 /**
  * ウィンドウを作るときの地。
@@ -82,22 +89,23 @@ const isGlass = (surface: WindowSurface): boolean =>
  */
 export const surfaceOptions = (
   surface: WindowSurface,
-): BrowserWindowConstructorOptions => {
-  if (!isGlass(surface)) {
-    return { backgroundColor: surfaceColor(surface) };
-  }
-  return process.platform === 'darwin'
-    ? { vibrancy: 'hud' }
-    : { backgroundMaterial: 'acrylic' };
-};
+): BrowserWindowConstructorOptions =>
+  match(glassMaterial(surface))
+    .with('vibrancy', () => ({ vibrancy: 'hud' as const }))
+    .with('acrylic', () => ({ backgroundMaterial: 'acrylic' as const }))
+    .with(null, () => ({ backgroundColor: surfaceColor(surface) }))
+    .exhaustive();
 
 /** ウィンドウの描き方のうち、画面が最初の描画から合わせるもの。preload が受け取る */
-export const frameArguments = (surface: WindowSurface): string[] => [
-  ...(isGlass(surface) ? [GLASS_ARGUMENT] : []),
-  ...(process.platform === 'win32' && windowsBuild() < WINDOWS_11
-    ? [SQUARE_ARGUMENT]
-    : []),
-];
+export const frameArguments = (surface: WindowSurface): string[] => {
+  const glass = glassMaterial(surface);
+  return [
+    ...(glass ? [`${GLASS_ARGUMENT}${glass}`] : []),
+    ...(process.platform === 'win32' && windowsBuild() < WINDOWS_11
+      ? [SQUARE_ARGUMENT]
+      : []),
+  ];
+};
 
 /**
  * macOS のウィンドウの角の丸み（pt）。操作バーを持つ Finder などと同じにする。
@@ -119,7 +127,7 @@ export const followTheme = (
   surface: WindowSurface,
 ): void => {
   const paint = (): void => {
-    if (!isGlass(surface)) {
+    if (!glassMaterial(surface)) {
       window.setBackgroundColor(surfaceColor(surface));
     }
     if (process.platform === 'win32') {

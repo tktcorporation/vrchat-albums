@@ -161,15 +161,21 @@
     --success: 142 72% 26%;
   }
   html[data-glass].dark {
-    --glass-tint: 50%;
+    --glass-tint: 80%;
     --muted-foreground: 240 4% 78%;
     --ring: 32 95% 58%;
     --success: 142 70% 49%;
     --destructive: 0 80% 80%;
   }
+  /* Windows の素材は、後ろが真っ黒でも灰色まで明るくなる。黒に近い色を重ね、macOS の素材に --background を重ねた地と暗さを揃える。 */
+  html[data-glass='acrylic'].dark {
+    --glass-ground: 240 6% 2%;
+    --glass-tint: 70%;
+  }
   @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
     html[data-glass],
     html[data-glass].dark {
+      --glass-ground: var(--background);
       --glass-tint: 100%;
     }
   }
@@ -196,7 +202,9 @@
     font-feature-settings:
       'rlig' 1,
       'calt' 1;
-    background: hsl(var(--background) / var(--glass-tint, 100%));
+    background: hsl(
+      var(--glass-ground, var(--background)) / var(--glass-tint, 100%)
+    );
   }
   #root {
     height: 100vh;
