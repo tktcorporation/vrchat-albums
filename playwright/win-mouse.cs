@@ -50,12 +50,11 @@ public static class WinMouse
 
     static void Key(byte key, uint flags) { keybd_event(key, 0, flags, UIntPtr.Zero); }
 
-    /// Windows キーと同時に押して、画面の端へ寄せる。続けて出る「隣に並べる窓」の一覧は Esc で閉じる
+    /// Windows キーと同時に押して、画面の端へ寄せる
     public static void Snap(byte arrow)
     {
         Key(0x5B, 1); Key(arrow, 1); Key(arrow, 3); Key(0x5B, 3);
         Thread.Sleep(1200);
-        Key(0x1B, 0); Key(0x1B, 2);
     }
 
     /// 主画面の拡大率。step は 100% から数えた段で、1 が 125%。設定アプリが使う、公開されていない種類の要求を送る

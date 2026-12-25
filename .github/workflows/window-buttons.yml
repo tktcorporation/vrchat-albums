@@ -32,6 +32,8 @@ jobs:
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           Add-Type -Path playwright/win-mouse.cs
           [WinMouse]::SetScale(1)
+          # 画面の端へ寄せたとき、隣に並べる窓の一覧を出さない
+          Set-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced SnapAssist 0
 
       - name: Click the buttons
         run: pnpm exec playwright test window-buttons --reporter=list
