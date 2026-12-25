@@ -318,25 +318,18 @@ const scheduleLogCompression = (): void => {
   }
   compressionTimer = setTimeout(() => {
     compressionTimer = null;
-    void Effect.runPromise(compressOldLogs()).catch((error: unknown) => {
-      logger.error({
-        message: 'Unexpected error while compressing old logs',
-        stack: match(error)
-          .with(P.instanceOf(Error), (err) => err)
-          .otherwise((err) => new Error(String(err))),
-      });
-    });
+    void Effect.runPromise(compressOldLogs());
   }, LOG_COMPRESSION_DELAY_MS);
   // 圧縮を待つためだけに、アプリの終了を遅らせない
   compressionTimer.unref();
 };
 
 /** 圧縮できなくても、元のファイルのまま読める。残った月は、次の同期の後にもう一度試す */
-const reportCompressionFailure = (error: LogStoreAccessFailed) =>
+const reportCompressionFailure = (cause: Cause.Cause<LogStoreAccessFailed>) =>
   Effect.sync(() => {
     logger.warnWithSentry({
       message: 'Failed to compress old logs',
-      stack: error,
+      stack: toError(Cause.squash(cause)),
     });
   });
 
@@ -351,12 +344,12 @@ export const compressOldLogs = (): Effect.Effect<void> =>
         yearMonths,
         (yearMonth) =>
           withLogSyncLock(() => compressMonth(yearMonth)).pipe(
-            Effect.catch(reportCompressionFailure),
+            Effect.catchCause(reportCompressionFailure),
           ),
         { discard: true },
       ),
     ),
-    Effect.catch(reportCompressionFailure),
+    Effect.catchCause(reportCompressionFailure),
   );
 
 /**
