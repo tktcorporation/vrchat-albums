@@ -15,8 +15,7 @@ export type VRChatPlayerLeaveLogModel =
  * プレイヤー退出ログを一括登録し、新しく登録した行を返す。
  *
  * 同期で実行するので、ログの一括登録のトランザクション（`logInfo/service.ts`）の中から
- * そのトランザクションを渡して呼べる。主キー以外に一意制約が無いため、重複の除去はしない。
- * 一意制約に当たった行は、どの制約かを問わず挿入しない（ON CONFLICT DO NOTHING）。
+ * そのトランザクションを渡して呼べる。同じ人の同じ日時の退出が既にあれば、挿入しない。
  */
 export const insertVRChatPlayerLeaveLogs = (
   executor: DBExecutor,

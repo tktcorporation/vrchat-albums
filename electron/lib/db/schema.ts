@@ -111,13 +111,23 @@ export const vrchatPlayerJoinLogs = sqliteTable(
 );
 
 /** VRChat のログから読んだプレイヤーの退出 */
-export const vrchatPlayerLeaveLogs = sqliteTable('VRChatPlayerLeaveLogModels', {
-  id: uuidPrimaryKey(),
-  leaveDateTime: utcDateTime('leaveDateTime').notNull(),
-  playerName: text('playerName').notNull(),
-  playerId: text('playerId'),
-  ...timestamps,
-});
+export const vrchatPlayerLeaveLogs = sqliteTable(
+  'VRChatPlayerLeaveLogModels',
+  {
+    id: uuidPrimaryKey(),
+    leaveDateTime: utcDateTime('leaveDateTime').notNull(),
+    playerName: text('playerName').notNull(),
+    playerId: text('playerId'),
+    ...timestamps,
+  },
+  (table) => [
+    // 同じログを読み直しても 1 行にする。日時を先に置き、同期のたびに最新の退出を探すのにも使う
+    uniqueIndex('leaveDateTime-playerName').on(
+      table.leaveDateTime,
+      table.playerName,
+    ),
+  ],
+);
 
 /**
  * 写真ファイルの場所・撮影日時・大きさ。

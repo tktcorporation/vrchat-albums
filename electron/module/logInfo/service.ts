@@ -465,22 +465,25 @@ export function loadLogInfoIndexFromVRChatLog({
           );
 
           const filterStartTime = performance.now();
+          // 最新の日時と同じ秒の行も登録に回す。ログの日時は秒までなので、同じ秒に何人も入る途中で
+          // 前の同期が走ると、残りの人は DB の最新と同じ日時になる。登録済みの行は、一意インデックスに
+          // 当たって挿入されない
           const filtered = logInfoList.filter((log) => {
             switch (log.logType) {
               case 'worldJoin':
                 return (
                   !latestWorldJoinDate ||
-                  log.joinDate > latestWorldJoinDate.joinDateTime
+                  log.joinDate >= latestWorldJoinDate.joinDateTime
                 );
               case 'playerJoin':
                 return (
                   !latestPlayerJoinDate ||
-                  log.joinDate > latestPlayerJoinDate.joinDateTime
+                  log.joinDate >= latestPlayerJoinDate.joinDateTime
                 );
               case 'playerLeave':
                 return (
                   !latestPlayerLeaveDate ||
-                  log.leaveDate > latestPlayerLeaveDate.leaveDateTime
+                  log.leaveDate >= latestPlayerLeaveDate.leaveDateTime
                 );
               // TODO: アプリイベントの処理は今後実装
               // case 'appStart':
