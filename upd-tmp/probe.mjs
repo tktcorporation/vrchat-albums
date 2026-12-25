@@ -30,3 +30,4 @@ L('click'); await ev(`${BTN}?.click()`);
 await sleep(+(process.env.AFTER??70000)); 
 for(const n of ['vrchat-albums','VRChatAlbums']){const d=path.join(process.env.APPDATA,n,'logs');if(fs.existsSync(d))fs.cpSync(d,out+'/logs-'+n,{recursive:true})}
 process.exit(0);
+// 1798200313

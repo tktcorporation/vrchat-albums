@@ -106,7 +106,8 @@
 - `ui-control` がフォーカス、無効、アイコンの線幅、動きの軽減を扱う。入力欄には `ui-field` を組み合わせ、エラーは `aria-invalid` と説明文で伝える。
 - [Button](src/components/ui/button.tsx) は確定に default、代替に secondary、操作バーに ghost。アイコンだけのボタンには名前を付ける。
 - [SegmentedControl](src/components/ui/segmented-control.tsx) は少数の選択肢、[Switch](src/components/ui/switch.tsx) はすぐに反映する設定に使う。
-- [ProgressBar と ProgressRing](src/components/ui/progress.tsx) は、割合の分かる待ち時間に使う。操作バーでは輪、設定の行では棒にする。終わったら、同じ場所を次の操作のボタンに替える（[アプリの更新](src/v2/components/HeaderUpdateAction.tsx)）。
+- [ProgressBar と ProgressRing](src/components/ui/progress.tsx) は、割合の分かる待ち時間に使う。操作バーでは輪、設定の行では棒にする。終わったら、同じ場所を次の操作のボタンに替える（[アプリの更新](src/v2/components/HeaderUpdateAction.tsx)）。割合の分からない待ち時間では、棒の `value` を省いて帯を流す。
+- アプリが自分から閉じて開き直すときは、閉じるまでの間を [UpdateInstallingScreen](src/v2/components/UpdateInstallingScreen.tsx) に替える。何も出さずにウィンドウを消すと、落ちたように見える。
 - [DialogContent](src/components/ui/dialog.tsx) では閉じるボタンに翻訳済みの `closeLabel` を渡す。初回の利用規約では `showCloseButton` を false にして、同意操作だけを表示する。
 
 部品の変更はシートにも反映する。実際の Electron では 800×600 と 1280×800、ライトとダーク、日本語と英語、写真 0 枚・1 枚・多数の日、検索結果なしを確認する。文言は [i18n](src/v2/i18n) の両言語に追加する。
