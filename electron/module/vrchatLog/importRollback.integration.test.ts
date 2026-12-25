@@ -470,6 +470,39 @@ describe('ログの取り込みと、元に戻す処理', () => {
     });
   });
 
+  it('ワールドの名前の行が次の月に入っていても、保存済みの参加は DB に残る', async () => {
+    const [idLine, nameLine] = logLine.worldJoin('2019.05.31 23:59:59', 52);
+    const splitJoin = {
+      '2019-05': [idLine],
+      '2019-06': [
+        nameLine.replace('2019.05.31 23:59:59', '2019.06.01 00:00:00'),
+      ],
+    };
+    writeMonths(env.logStoreDir, splitJoin);
+    await importMonths({
+      '2019-05': [...OLD_MONTHS['2019-05'], ...splitJoin['2019-05']],
+      '2019-06': splitJoin['2019-06'],
+    });
+
+    await rollbackLatest();
+
+    expect(recordedNames().worlds).toEqual(['World 1', 'World 52']);
+  });
+
+  it('取り込みと関係の無い月のファイルが読めなくても、元に戻せる', async () => {
+    await importMonths(OLD_MONTHS);
+    const brokenMonth = path.join(env.logStoreDir, '2018-01');
+    nodeFs.mkdirSync(path.join(brokenMonth, 'logStore-2018-01.txt'), {
+      recursive: true,
+    });
+
+    await rollbackLatest();
+    nodeFs.rmSync(brokenMonth, { recursive: true });
+
+    expect(env.readLogStoreLines()).toEqual(CURRENT_LINES);
+    expect(recordedNames()).toEqual(CURRENT_RECORDS);
+  });
+
   it('VRChat のログを読み直せなければ失敗を伝え、もう一度押すと戻し終える', async () => {
     await importMonths(OLD_MONTHS);
     // ファイルとして読めないものを、VRChat のログの名前で置く

@@ -289,6 +289,32 @@ const readLegacyLines = (): Effect.Effect<string[], LogStoreAccessFailed> =>
   ).pipe(Effect.map(splitLines));
 
 /**
+ * 渡した月と、その次の月の保存済みの行を、月の順に返す。`logStore.txt` の行も、それぞれの月に入れる。
+ *
+ * 次の月も読むのは、ワールド参加の名前の行が、ID の行の次の月に入ることがあるため。
+ * 読めないファイルが 1 つでもあれば失敗する。
+ */
+export const readStoredLinesAround = (
+  yearMonths: Iterable<string>,
+): Effect.Effect<string[], LogStoreAccessFailed> =>
+  Effect.gen(function* () {
+    const legacyLines = groupByMonth(yield* readLegacyLines());
+    const months = new Set(
+      [...yearMonths].flatMap((yearMonth) => {
+        const [year, month] = yearMonth.split('-').map(Number);
+        // Date の月は 0 から数えるので、month がそのまま次の月になる
+        return [yearMonth, datefns.format(new Date(year, month), 'yyyy-MM')];
+      }),
+    );
+    const storedLines: string[] = [];
+    for (const yearMonth of [...months].toSorted()) {
+      pushAll(storedLines, legacyLines.get(yearMonth) ?? []);
+      pushAll(storedLines, yield* readStoredLines(yearMonth));
+    }
+    return storedLines;
+  });
+
+/**
  * 保存済みの行をすべて、月の順に返す。`logStore.txt` の行も、それぞれの月に入れる。
  *
  * 書き出しに使う。一部が欠けたまま「書き出せた」と伝えないよう、読めないファイルが 1 つでもあれば失敗する。
