@@ -10,7 +10,8 @@ import {
   type UserFacingError,
 } from '../../lib/errors';
 import { consentedProcedure, router as trpcRouter } from '../../trpc';
-import { LOG_SYNC_MODE, type LogSyncMode, syncLogs } from './service';
+import { LOG_SYNC_MODE, type LogSyncMode } from './mode';
+import { syncLogs } from './service';
 
 const logSyncModeSchema = z.enum([
   LOG_SYNC_MODE.FULL,

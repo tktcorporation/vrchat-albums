@@ -203,7 +203,7 @@ export type TableRebuildSource = 'logStore' | 'photoFolder' | 'none';
  * テーブルを足したときは、ここに書くまで型エラーになる。`none` のテーブルが 1 つでもあれば、
  * 引き継げなかった DB は作り直さずに起動を止める（`../db/client.ts` の `migrateRDBClient`）。
  *
- * @see electron/module/logInfo/service.ts - loadLogInfoIndexFromVRChatLog（ログ同期と写真インデックスの作成）
+ * @see electron/module/logSync/registerPhotos.ts（ログ同期の中での、写真の登録）
  */
 export const TABLE_REBUILD_SOURCES = {
   VRChatWorldJoinLogModels: 'logStore',

@@ -10,17 +10,20 @@ import {
   INIT_PROGRESS_CHANNEL,
   type InitRunPayload,
 } from '../initProgress/schema';
-import { loadLogInfoIndexFromVRChatLog } from '../logInfo/service';
 import { appendLoglinesToFileFromLogFilePathList } from '../vrchatLog/vrchatLogController';
 import { runWithLogSyncLock } from './lock';
-import { LOG_SYNC_MODE, syncLogs, syncLogsHoldingLock } from './service';
+import { LOG_SYNC_MODE } from './mode';
+import { type RegisteredLogs, registerLogs } from './registerLogs';
+import { syncLogs, syncLogsHoldingLock } from './service';
 
 vi.mock('../../lib/logger', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }));
 
-vi.mock('../logInfo/service', () => ({
-  loadLogInfoIndexFromVRChatLog: vi.fn(),
+vi.mock('./registerLogs', () => ({ registerLogs: vi.fn() }));
+
+vi.mock('./registerPhotos', () => ({
+  registerPhotos: vi.fn(() => Effect.succeed([])),
 }));
 
 vi.mock('../vrchatLog/vrchatLogController', () => ({
@@ -50,6 +53,12 @@ vi.mock('../vrchatPhoto/vrchatPhoto.service', () => ({
   getVRChatPhotoDirPath: vi.fn(() => ({ value: '/tmp/photos' })),
 }));
 
+const NO_REGISTERED_LOGS: RegisteredLogs = {
+  createdWorldJoinLogModelList: [],
+  createdPlayerJoinLogModelList: [],
+  createdPlayerLeaveLogModelList: [],
+};
+
 const appendResult = {
   processedLogLines: [],
   totalProcessed: 0,
@@ -71,11 +80,7 @@ describe('進捗ストリームの実行とログ同期のセマフォ', () => {
     vi.mocked(appendLoglinesToFileFromLogFilePathList).mockResolvedValue(
       appendResult,
     );
-    vi.mocked(loadLogInfoIndexFromVRChatLog).mockReturnValue(
-      Effect.succeed([]) as unknown as ReturnType<
-        typeof loadLogInfoIndexFromVRChatLog
-      >,
-    );
+    vi.mocked(registerLogs).mockReturnValue(Effect.succeed(NO_REGISTERED_LOGS));
   });
 
   afterEach(() => {

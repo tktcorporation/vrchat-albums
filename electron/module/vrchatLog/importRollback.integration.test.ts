@@ -26,7 +26,8 @@ import {
   logLine,
 } from '../logSync/__tests__/logSyncTestEnv';
 import type { LogSyncLock } from '../logSync/lock';
-import { LOG_SYNC_MODE, syncLogs } from '../logSync/service';
+import { LOG_SYNC_MODE } from '../logSync/mode';
+import { syncLogs } from '../logSync/service';
 import { insertVRChatPlayerJoinLogs } from '../VRChatPlayerJoinLogModel/playerJoinInfoLog.model';
 import { VRChatPlayerNameSchema } from './model';
 import { vrchatLogRouter } from './vrchatLogController';

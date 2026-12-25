@@ -1,0 +1,270 @@
+import * as datefns from 'date-fns';
+import { Data, Effect } from 'effect';
+
+import { getDBQueue } from '../../lib/dbQueue';
+import { toError } from '../../lib/errorMapping';
+import { logger } from '../../lib/logger';
+import type { InitProgressRun } from '../initProgress/emitter';
+import {
+  insertLogInfos,
+  type LogInfo,
+  type LogRecordKey,
+  toLogRecordKey,
+} from '../logInfo/logRecords';
+import type { VRChatLogFileError } from '../vrchatLog/error';
+import type { VRChatLogLine } from '../vrchatLog/model';
+import * as vrchatLogService from '../vrchatLog/service';
+import type { VRChatPlayerJoinLogModel } from '../VRChatPlayerJoinLogModel/playerJoinInfoLog.model';
+import * as playerJoinLogService from '../VRChatPlayerJoinLogModel/playerJoinLog.service';
+import type { VRChatPlayerLeaveLogModel } from '../VRChatPlayerLeaveLogModel/playerLeaveLog.model';
+import * as playerLeaveLogService from '../VRChatPlayerLeaveLogModel/playerLeaveLog.service';
+import * as worldJoinLogService from '../vrchatWorldJoinLog/service';
+import type { VRChatWorldJoinLogModel } from '../vrchatWorldJoinLog/VRChatWorldJoinLogModel/s_model';
+import type { LogSyncLock } from './lock';
+import { logStep } from './logStep';
+
+/**
+ * log_load ステージの進捗のうち、ログストアファイルの読み込みに割り当てる割合（%）。
+ * 残りを DB 書き込みに割り当てる。全件同期では読み込みと書き込みがどちらも件数に比例して時間がかかり、
+ * 書き込みの方が重いため、書き込みに多く割り当てる。
+ */
+const LOG_LOAD_READ_SHARE_PERCENT = 40;
+
+/** 1 回に登録する出来事の数。登録の進捗は、この数ごとに送る */
+const INSERT_BATCH_SIZE = 5000;
+
+/** 登録する出来事を、どこから読むか */
+export type LogSource =
+  /** 保存したログのすべて */
+  | { readonly kind: 'allStored' }
+  /**
+   * DB にある最新の記録から後。
+   * `appendedLines` は、この同期が VRChat のログから読んで保存した行。あればそれだけを使い、保存したログは読まない。
+   * 無ければ、保存したログを最新の記録の月から読む。前の同期が保存の後で止まると、保存だけ済んだ行が残るため。
+   */
+  | {
+      readonly kind: 'sinceLatestRecord';
+      readonly appendedLines: VRChatLogLine[];
+    };
+
+/** 新しく登録した記録。登録済みだったものは含まない */
+export interface RegisteredLogs {
+  createdWorldJoinLogModelList: VRChatWorldJoinLogModel[];
+  createdPlayerJoinLogModelList: VRChatPlayerJoinLogModel[];
+  createdPlayerLeaveLogModelList: VRChatPlayerLeaveLogModel[];
+}
+
+/** 保存したログを読む範囲を決めるための、DB の最新の記録を読めなかった */
+export class LatestRecordsReadFailed extends Data.TaggedError(
+  'LatestRecordsReadFailed',
+)<{ message: string }> {}
+
+/** 種類ごとの、DB にある最新の記録の日時。記録が無い種類は undefined */
+type LatestRecordDates = Record<LogRecordKey['type'], Date | undefined>;
+
+const findLatestRecordDates = (): Effect.Effect<LatestRecordDates, Error> =>
+  Effect.tryPromise({
+    try: async () => {
+      const [worldJoin, playerJoin, playerLeave] = await Promise.all([
+        // DBHelperError は Error ではない値なので、reject されたときにメッセージとスタックが残るよう Error に変換する
+        Effect.runPromise(
+          worldJoinLogService
+            .findLatestWorldJoinLog()
+            .pipe(Effect.mapError(toError)),
+        ),
+        Effect.runPromise(playerJoinLogService.findLatestPlayerJoinLog()),
+        playerLeaveLogService.findLatestPlayerLeaveLog(),
+      ]);
+      return {
+        worldJoin: worldJoin?.joinDateTime,
+        playerJoin: playerJoin?.joinDateTime,
+        playerLeave: playerLeave?.leaveDateTime,
+      };
+    },
+    catch: toError,
+  });
+
+/** 保存したログを読み始める日時。DB にある最新の記録の日時で、DB が空なら 1 年前 */
+const toReadStart = (latest: LatestRecordDates): Date =>
+  Object.values(latest)
+    .filter((date) => date !== undefined)
+    .toSorted(datefns.compareAsc)
+    .at(-1) ?? datefns.subYears(new Date(), 1);
+
+/**
+ * 同じ種類の最新の記録と、同じ秒か、それより後の出来事だけを残す。
+ *
+ * 同じ秒の出来事も残すのは、ログの日時が秒までのため。同じ秒に何人も入る途中で前の同期が走ると、残りの人は
+ * DB の最新と同じ日時になる。登録済みの出来事は、一意インデックスに当たって挿入されない。
+ */
+const dropOlderThanLatest = (
+  logInfos: readonly LogInfo[],
+  latest: LatestRecordDates,
+): LogInfo[] =>
+  logInfos.filter((logInfo) => {
+    const { type, at } = toLogRecordKey(logInfo);
+    const latestAt = latest[type];
+    return latestAt === undefined || at >= latestAt;
+  });
+
+/**
+ * 保存したログから出来事を読む。読めないファイルは記録に残して飛ばし、読めた分を返す。1 つも読めなければ失敗する。
+ *
+ * @param since この日時の月から後を読む。省けばすべて
+ */
+const readStoredLogInfos = (
+  since: Date | undefined,
+  progress: InitProgressRun,
+): Effect.Effect<LogInfo[], VRChatLogFileError> =>
+  Effect.gen(function* () {
+    const result = yield* logStep(
+      `stored log read since ${since?.toISOString() ?? 'the beginning'}`,
+      vrchatLogService.loadStoredLogInfos({
+        since,
+        onFilesRead: (filesRead, totalFiles) => {
+          progress.stage(
+            'log_load',
+            totalFiles > 0
+              ? (filesRead / totalFiles) * LOG_LOAD_READ_SHARE_PERCENT
+              : LOG_LOAD_READ_SHARE_PERCENT,
+            { current: filesRead, total: totalFiles, unit: 'files' },
+          );
+        },
+      }),
+    );
+
+    if (result.errorCount > 0) {
+      logger.warnWithSentry({
+        message: `Failed to process ${result.errorCount} log files out of ${result.totalProcessed}`,
+        details: {
+          errorDetails: result.errors.map((e) => ({
+            path: e.path,
+            code: e.error.code,
+          })),
+        },
+      });
+      if (result.successCount === 0) {
+        return yield* Effect.fail(result.errors[0].error);
+      }
+    }
+    return result.data;
+  });
+
+/** 登録する出来事と、それを読み終えた時点の log_load の進捗（%） */
+interface LogInfosToRegister {
+  logInfos: LogInfo[];
+  progressPercent: number;
+}
+
+const readLogInfos = (
+  source: LogSource,
+  progress: InitProgressRun,
+): Effect.Effect<
+  LogInfosToRegister,
+  VRChatLogFileError | LatestRecordsReadFailed
+> =>
+  Effect.gen(function* () {
+    if (source.kind === 'allStored') {
+      return {
+        logInfos: yield* readStoredLogInfos(undefined, progress),
+        progressPercent: LOG_LOAD_READ_SHARE_PERCENT,
+      };
+    }
+
+    if (source.appendedLines.length > 0) {
+      progress.stage('log_load', 0);
+      const { logInfos } =
+        vrchatLogService.convertLogLinesToWorldAndPlayerJoinLogInfos(
+          source.appendedLines,
+        );
+      const latest = yield* findLatestRecordDates().pipe(Effect.orDie);
+      return {
+        logInfos: dropOlderThanLatest(logInfos, latest),
+        progressPercent: 0,
+      };
+    }
+
+    const latest = yield* findLatestRecordDates().pipe(
+      Effect.mapError(
+        ({ message }) => new LatestRecordsReadFailed({ message }),
+      ),
+    );
+    const logInfos = yield* readStoredLogInfos(toReadStart(latest), progress);
+    return {
+      logInfos: dropOlderThanLatest(logInfos, latest),
+      progressPercent: LOG_LOAD_READ_SHARE_PERCENT,
+    };
+  });
+
+/**
+ * 出来事を、1 つのトランザクションで DB に登録する。途中で失敗すれば、1 件も登録しない。
+ *
+ * 同期で書き込むので、書き込みの間は進捗の送信が処理本体のイベントループで止まり、コミットの後でまとめて届く。
+ */
+const insertAll = (
+  lock: LogSyncLock,
+  { logInfos, progressPercent }: LogInfosToRegister,
+  progress: InitProgressRun,
+): Effect.Effect<RegisteredLogs> =>
+  Effect.gen(function* () {
+    const reportInserted = (inserted: number) => {
+      progress.stage(
+        'log_load',
+        logInfos.length > 0
+          ? progressPercent +
+              (inserted / logInfos.length) * (100 - progressPercent)
+          : 100,
+        { current: inserted, total: logInfos.length, unit: 'logs' },
+      );
+    };
+    reportInserted(0);
+
+    const registered = yield* (
+      getDBQueue()
+        .transaction((tx) => {
+          const results: RegisteredLogs = {
+            createdWorldJoinLogModelList: [],
+            createdPlayerJoinLogModelList: [],
+            createdPlayerLeaveLogModelList: [],
+          };
+          for (let i = 0; i < logInfos.length; i += INSERT_BATCH_SIZE) {
+            const batch = logInfos.slice(i, i + INSERT_BATCH_SIZE);
+            const inserted = insertLogInfos(lock, tx, batch);
+            results.createdWorldJoinLogModelList.push(...inserted.worldJoins);
+            results.createdPlayerJoinLogModelList.push(...inserted.playerJoins);
+            results.createdPlayerLeaveLogModelList.push(
+              ...inserted.playerLeaves,
+            );
+            reportInserted(i + batch.length);
+          }
+          return results;
+        }, 'logInfo.batchInsert')
+        // DBQueueError は予期しない失敗なので defect にする。Error ではない値なので、先に Error に変換する
+        .pipe(Effect.catch((error) => Effect.die(toError(error))))
+    );
+
+    // 登録が 0 件でもステージを完了させる（コミットの後なので、ワールド数・人数も更新できる）
+    reportInserted(logInfos.length);
+    progress.dbUpdated({ logsChanged: true });
+    return registered;
+  });
+
+/**
+ * ログの出来事（ワールド参加・プレイヤーの参加と退出）を DB に登録する。
+ * 登録済みの出来事は飛ばすので、同じログから何度登録しても行は増えない。
+ */
+export const registerLogs = (
+  lock: LogSyncLock,
+  source: LogSource,
+  progress: InitProgressRun,
+): Effect.Effect<
+  RegisteredLogs,
+  VRChatLogFileError | LatestRecordsReadFailed
+> =>
+  Effect.gen(function* () {
+    const toRegister = yield* readLogInfos(source, progress);
+    return yield* logStep(
+      `DB insert of ${toRegister.logInfos.length} logs`,
+      insertAll(lock, toRegister, progress),
+    );
+  });

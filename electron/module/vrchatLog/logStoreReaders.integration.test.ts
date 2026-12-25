@@ -18,7 +18,8 @@ import {
   createLogSyncTestEnv,
   logLine,
 } from '../logSync/__tests__/logSyncTestEnv';
-import { LOG_SYNC_MODE, type LogSyncMode, syncLogs } from '../logSync/service';
+import { LOG_SYNC_MODE, type LogSyncMode } from '../logSync/mode';
+import { syncLogs } from '../logSync/service';
 import { vrchatPhotoRouter } from '../vrchatPhoto/vrchatPhoto.controller';
 import { vrchatWorldJoinLogRouter } from '../vrchatWorldJoinLog/vrchatWorldJoinLog.controller';
 import { vrchatLogRouter } from './vrchatLogController';

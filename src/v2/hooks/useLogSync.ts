@@ -31,7 +31,7 @@ interface UseLogSyncOptions {
 
 /**
  * ログの同期処理を統一的に扱うカスタムフック
- * appendLoglines → loadLogInfo の順序を保証する
+ * ログの保存 → DB への登録の順序を保証する
  */
 export const useLogSync = (options?: UseLogSyncOptions) => {
   const { toast: showToast } = useToast();
