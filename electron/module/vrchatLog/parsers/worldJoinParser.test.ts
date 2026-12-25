@@ -1,7 +1,7 @@
 import { Cause, Effect, Exit, Option } from 'effect';
 import { describe, expect, it } from 'vitest';
 
-import { convertLogLinesToWorldAndPlayerJoinLogInfos } from '.';
+import { parseLogLines } from '.';
 import { VRChatLogLineSchema } from '../model';
 import { extractWorldJoinInfoFromLogs } from './worldJoinParser';
 
@@ -51,8 +51,7 @@ describe('worldJoinParser', () => {
         `2023.10.08 15:30:46 Log        -  [Behaviour] Joining or Creating Room: ${name}`,
       ].map((line) => VRChatLogLineSchema.parse(line));
 
-      const { logInfos, errors } =
-        convertLogLinesToWorldAndPlayerJoinLogInfos(logLines);
+      const { logInfos, errors } = parseLogLines(logLines);
 
       expect(errors).toEqual([]);
       expect(logInfos).toHaveLength(1);

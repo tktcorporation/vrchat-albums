@@ -4,41 +4,40 @@ import {
   DETECTION_BROAD_PATTERNS,
   FILTER_PATTERNS,
 } from './constants/logPatterns';
-import { VRChatLogFileError } from './error';
 // ファイルハンドラー機能のインポート
 import {
-  appendLoglinesToFile,
+  appendUnstoredLines,
   createDedupCache,
-  getLogLinesByLogFilePathListStreaming,
-  importLogLinesFromPhotoPaths,
+  streamRawLogLines,
+  registerWorldJoinsFromPhotoPaths,
   readStoredLinesSkippingUnreadable,
 } from './fileHandlers';
 import { castToVRChatLogLine } from './model';
 // パーサー機能のインポート
 import {
-  convertLogLinesToWorldAndPlayerJoinLogInfos,
+  parseLogLines,
   filterLogLinesByDate,
   type VRChatPlayerJoinLog,
   type VRChatPlayerLeaveLog,
   type VRChatWorldJoinLog,
 } from './parsers';
 import { detectAndReportUnknownPatterns } from './parsers/unknownPatternDetector';
-import {
-  createPartialSuccessResult,
-  type PartialSuccessResult,
-} from './types/partialSuccess';
 
 /**
  * VRChatログサービスのメインインターフェース
  * ログファイルの処理と情報抽出を提供
  */
 
-export type LogInfoPartialSuccessResult = PartialSuccessResult<
-  (VRChatWorldJoinLog | VRChatPlayerJoinLog | VRChatPlayerLeaveLog)[],
-  { path: string; error: VRChatLogFileError }
->;
+/** 保存したログから読んだ出来事 */
+export interface StoredLogInfos {
+  logInfos: (VRChatWorldJoinLog | VRChatPlayerJoinLog | VRChatPlayerLeaveLog)[];
+  /** 読めなかったファイル。その中の出来事は `logInfos` に無い */
+  unreadable: { path: string; cause: unknown }[];
+  /** 読もうとしたファイルの数。読めなかったものも含む */
+  totalFiles: number;
+}
 
-/** 保存した行のうち、出来事として読む行と、未知の形を見つけるための行に含まれる文字列 */
+/** 保存した行のうち、パーサーに渡す行と、未知の形を見つけるための行に含まれる文字列 */
 const LOADED_PATTERNS = [
   ...new Set([...FILTER_PATTERNS, ...DETECTION_BROAD_PATTERNS]),
 ];
@@ -54,7 +53,7 @@ export const loadStoredLogInfos = (
     Parameters<typeof readStoredLinesSkippingUnreadable>[0],
     'range' | 'onFilesRead'
   >,
-): Effect.Effect<LogInfoPartialSuccessResult> =>
+): Effect.Effect<StoredLogInfos> =>
   Effect.promise(async () => {
     const { lines, unreadable, totalFiles } =
       await readStoredLinesSkippingUnreadable({
@@ -63,33 +62,23 @@ export const loadStoredLogInfos = (
           LOADED_PATTERNS.some((pattern) => line.includes(pattern)),
       });
     const logLines = lines.map(castToVRChatLogLine);
-    const { logInfos } = convertLogLinesToWorldAndPlayerJoinLogInfos(logLines);
+    const { logInfos } = parseLogLines(logLines);
 
     // 未知の [Behaviour] パターンがあれば Sentry に送信して早期検出する
     detectAndReportUnknownPatterns(logLines);
 
-    return createPartialSuccessResult(
-      logInfos,
-      unreadable.map(({ path, cause }) => ({
-        path,
-        error: new VRChatLogFileError({
-          code: 'UNKNOWN',
-          message: String(cause),
-        }),
-      })),
-      totalFiles,
-    );
+    return { logInfos, unreadable, totalFiles };
   });
 
 // ファイルハンドラー機能の再エクスポート
 export {
-  appendLoglinesToFile,
+  appendUnstoredLines,
   createDedupCache,
-  getLogLinesByLogFilePathListStreaming,
-  importLogLinesFromPhotoPaths,
+  streamRawLogLines,
+  registerWorldJoinsFromPhotoPaths,
 };
 // 型定義の再エクスポート
 export type { VRChatWorldJoinLog, VRChatPlayerJoinLog, VRChatPlayerLeaveLog };
 
 // パーサー機能の再エクスポート
-export { convertLogLinesToWorldAndPlayerJoinLogInfos, filterLogLinesByDate };
+export { parseLogLines, filterLogLinesByDate };

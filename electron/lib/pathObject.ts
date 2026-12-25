@@ -6,7 +6,7 @@ import { BaseValueObject } from './baseValueObject.js';
 /**
  * VRChat の写真ファイルのパス
  *
- * @see electron/module/vrchatLog/fileHandlers/photoLogImporter.ts - 利用箇所
+ * @see electron/module/vrchatLog/fileHandlers/photoWorldJoins.ts - 利用箇所
  */
 class VRChatPhotoPathObject extends BaseValueObject<
   'VRChatPhotoPathObject',

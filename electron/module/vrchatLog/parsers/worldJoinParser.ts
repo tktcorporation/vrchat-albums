@@ -38,8 +38,8 @@ export type WorldJoinParseError =
  * ワールド参加ログのパース機能
  */
 
-// 実測値: 通常は 2-5行以内に出現。20行は安全マージンを含んだ上限値。
-// VRChat のログ形式が変わり、20行以上離れるケースが発生した場合は上限を引き上げること。
+// 数えるのは、`LOG_PATTERNS` で絞り込んだ後の行。名前の行はふつう ID の行のすぐ後に出るが、2 つ同時に動いた
+// VRChat の行が間に入ることがあるので、余裕を持たせる。
 const WORLD_NAME_SEARCH_LIMIT = 20;
 // 行の最初の [Behaviour] だけを見る。ワールドや人の名前は自由に付けられ、ログの行に似た文字列を含みうるため。
 const WORLD_NAME_REGEX = /^[^[]*\[Behaviour\] Joining or Creating Room: (.+)/;

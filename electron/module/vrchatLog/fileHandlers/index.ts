@@ -1,15 +1,7 @@
-/**
- * VRChatログのファイル操作機能をまとめたモジュール
- */
-
-// ログファイル読み込み
-export { getLogLinesByLogFilePathListStreaming } from './logFileReader';
-// ログストレージ管理
+export { streamRawLogLines } from './rawLogReader';
 export {
-  appendLoglinesToFile,
+  appendUnstoredLines,
   createDedupCache,
   readStoredLinesSkippingUnreadable,
 } from './logStorageManager';
-
-// 写真からのログインポート
-export { importLogLinesFromPhotoPaths } from './photoLogImporter';
+export { registerWorldJoinsFromPhotoPaths } from './photoWorldJoins';

@@ -20,7 +20,7 @@ import {
   removeLogLines,
 } from '../fileHandlers/logStorageManager';
 import { castToVRChatLogLine } from '../model';
-import { convertLogLinesToWorldAndPlayerJoinLogInfos } from '../parsers';
+import { parseLogLines } from '../parsers';
 import {
   ImportNotUndoable,
   UndoReloadFailed,
@@ -76,7 +76,7 @@ const findRemainingRecords = (
     const addedKeys = new Set(
       journal.addedRecords.map((key) => JSON.stringify(key)),
     );
-    return convertLogLinesToWorldAndPlayerJoinLogInfos(
+    return parseLogLines(
       remainingLines.map((line) => castToVRChatLogLine(line)),
     ).logInfos.filter((logInfo) =>
       addedKeys.has(JSON.stringify(toLogRecordKey(logInfo))),

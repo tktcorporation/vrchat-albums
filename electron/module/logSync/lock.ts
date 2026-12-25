@@ -3,7 +3,7 @@ import { Cause, Effect, Exit, Semaphore } from 'effect';
 /**
  * ログ同期の並行実行を直列化するセマフォ (permit=1)。
  *
- * logSyncController の定期バックグラウンド同期と、ユーザー操作による FULL/INCREMENTAL 同期が
+ * 定期的なバックグラウンド同期（backgroundTimer.ts）と、ユーザー操作による FULL/INCREMENTAL 同期が
  * 同時に走ると、ログの保存 → 登録の順序前提が崩れ、DB 二重書き込みやキャッシュ不整合を
  * 招く (ADR-001)。モジュールスコープで単一インスタンスを保持し、全ての syncLogs 呼び出しを直列化する。
  * 進捗ストリームの実行（initProgress/emitter.ts）も permit を持っている間に開始・終了するので、
@@ -21,6 +21,8 @@ const syncMutex = Effect.runSync(Semaphore.make(1));
  *
  * logStore のファイルや、ログから作った DB の行を書き換える関数は、必ずこれを受け取る。書き換えが重なると、
  * 互いの行を壊したり、取り込みを元に戻すときに消す行を取り違えたりするため。受け取った値は、task が終わった後に使わない。
+ *
+ * 写真の索引と、写真のファイル名から作った行は含まない。取り込みも、それを元に戻す処理も、触らないため。
  *
  * 例外は 2 つある。調査用の SQL コンソール（`debug/debugController.ts`）は、打った SQL をそのまま流すので、排他を取らない。
  * 起動時の DB の移行（`lib/db/client.ts` の `migrateRDBClient`）は、排他を取った初期化の中で呼ぶが、この値は受け取らない。

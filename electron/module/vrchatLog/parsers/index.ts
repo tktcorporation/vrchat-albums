@@ -63,9 +63,7 @@ const extractFailure = <E>(exit: Exit.Exit<unknown, E>): E | null => {
  * @param logLines パース対象のログ行
  * @returns 抽出されたログ情報とエラー情報
  */
-export const convertLogLinesToWorldAndPlayerJoinLogInfos = (
-  logLines: VRChatLogLine[],
-): ParseResult => {
+export const parseLogLines = (logLines: VRChatLogLine[]): ParseResult => {
   const logInfos: ParseResult['logInfos'] = [];
   const errors: ParseErrorInfo[] = [];
 

@@ -4,17 +4,18 @@ import type { VRChatWorldJoinLogFromPhoto } from '../../vrchatWorldJoinLogFromPh
 import type { WorldId } from '../type';
 
 /**
- * 写真ファイル名からログ情報をインポートする機能
- * 旧アプリで生成された写真ファイル名にはワールドIDと参加日時が含まれている
+ * 写真のファイル名からのワールド参加の登録。
+ * 旧アプリと、このアプリのワールド参加画像の生成（`worldJoinImage`）は、入ったワールドの ID と参加した日時を
+ * ファイル名に入れた画像を、写真のフォルダに置く。VRChat のログが残っていない参加も、これで分かる
  */
 
 /**
- * 写真ファイルのパスからワールド参加ログを抽出する
+ * 写真のパスから、ワールド参加を読み取る
  * ファイル名のパターン:
  * VRChat_YYYY-MM-DD_HH-mm-ss.SSS_wrld_xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx.ext
  * このパターンに合わないパスは捨てる
  */
-const getLogLinesFromPhotoPaths = (
+const parsePhotoPaths = (
   photoPaths: readonly string[],
 ): VRChatWorldJoinLogFromPhoto[] =>
   photoPaths
@@ -32,17 +33,17 @@ const getLogLinesFromPhotoPaths = (
     .filter((log) => log !== null);
 
 /**
- * 写真として保存されているワールドへのJoinログをデータベースに保存
+ * 写真のファイル名から分かるワールド参加を、DB に登録する
  *
  * パスの列挙は写真インデックスの作成（createVRChatPhotoPathIndex の worldJoinPhotoPaths）が担う。
  * 写真フォルダを辿るのはインデックス作成の 1 回だけにするため、ここではパスを受け取るだけにしている。
  * @param photoPaths ファイル名にワールドIDを含む写真の候補の絶対パス
  */
-export const importLogLinesFromPhotoPaths = async ({
+export const registerWorldJoinsFromPhotoPaths = async ({
   photoPaths,
 }: Readonly<{
   photoPaths: readonly string[];
 }>): Promise<void> => {
-  const worldJoinLogs = getLogLinesFromPhotoPaths(photoPaths);
+  const worldJoinLogs = parsePhotoPaths(photoPaths);
   await createVRChatWorldJoinLogFromPhoto(worldJoinLogs);
 };

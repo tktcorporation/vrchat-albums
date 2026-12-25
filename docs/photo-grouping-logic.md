@@ -18,10 +18,10 @@ VRChat の写真を、撮影したときに居たワールドのセッション�
 
 判定には、2 種類の参加ログを `mergeVRChatWorldJoinLogs`（`electron/module/vrchatWorldJoinLog/service.ts`）でマージしたものを渡す。
 
-| 種類               | 出どころ                                                                                                                                 | 保存先                                                        |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| 通常の参加ログ     | VRChat のログの `Joining wrld_` 行                                                                                                       | `electron/module/vrchatWorldJoinLog/VRChatWorldJoinLogModel/` |
-| 写真由来の参加ログ | 写真のファイル名 `VRChat_YYYY-MM-DD_HH-mm-ss.SSS_wrld_<id>.<ext>`（`electron/module/vrchatLog/fileHandlers/photoLogImporter.ts` が抽出） | `electron/module/vrchatWorldJoinLogFromPhoto/`                |
+| 種類               | 出どころ                                                                                                                                | 保存先                                                        |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| 通常の参加ログ     | VRChat のログの `Joining wrld_` 行                                                                                                      | `electron/module/vrchatWorldJoinLog/VRChatWorldJoinLogModel/` |
+| 写真由来の参加ログ | 写真のファイル名 `VRChat_YYYY-MM-DD_HH-mm-ss.SSS_wrld_<id>.<ext>`（`electron/module/vrchatLog/fileHandlers/photoWorldJoins.ts` が抽出） | `electron/module/vrchatWorldJoinLogFromPhoto/`                |
 
 写真由来の参加ログは、ログファイルが残っていない期間の写真をワールドへ結び付けるために使う。worldId と参加日時がどちらも一致する組は同じ参加とみなし、通常の参加ログの方を残す。
 
@@ -31,11 +31,11 @@ VRChat の写真を、撮影したときに居たワールドのセッション�
 
 3 つの画面が同じ判定を使うので、同じ時刻の写真が画面によって別のワールドへ振り分けられることはない。
 
-| 画面                     | 実装                                                                     | 判定の使い方                                                                                                                                                        |
-| ------------------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ギャラリーのグループ分け | `src/v2/components/PhotoGallery/useGroupPhotos.ts`                       | 撮影時刻が属するセッションへ写真を入れる。最初の参加ログより前の写真は、最も古いセッションへ寄せて表示する                                                          |
-| グループのプレイヤー一覧 | `getSessionInfoBatch`（`electron/module/logInfo/logInfoCointroller.ts`） | グループの開始日時で始まるセッションを `findSessionStartingAt` で引き、その区間 `[join, nextJoin)` に参加したプレイヤーを返す。開始日時に当たらない日時には空を返す |
-| プレイヤー検索           | `searchSessionsByPlayerName`（`electron/module/logInfo/service.ts`）     | プレイヤーの参加時刻が属するセッションの開始日時を返す。最初の参加ログより前の参加は対象外                                                                          |
+| 画面                     | 実装                                                                    | 判定の使い方                                                                                                                                                        |
+| ------------------------ | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ギャラリーのグループ分け | `src/v2/components/PhotoGallery/useGroupPhotos.ts`                      | 撮影時刻が属するセッションへ写真を入れる。最初の参加ログより前の写真は、最も古いセッションへ寄せて表示する                                                          |
+| グループのプレイヤー一覧 | `getSessionInfoBatch`（`electron/module/logInfo/logInfoController.ts`） | グループの開始日時で始まるセッションを `findSessionStartingAt` で引き、その区間 `[join, nextJoin)` に参加したプレイヤーを返す。開始日時に当たらない日時には空を返す |
+| プレイヤー検索           | `searchSessionsByPlayerName`（`electron/module/logInfo/service.ts`）    | プレイヤーの参加時刻が属するセッションの開始日時を返す。最初の参加ログより前の参加は対象外                                                                          |
 
 ## テスト
 

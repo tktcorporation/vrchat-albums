@@ -11,7 +11,7 @@ import { withLogSyncLock } from '../logSync/lock';
 import { readStoredLinesSkippingUnreadable } from './fileHandlers';
 import { readAllStoredLinesOrFail } from './fileHandlers/logStorageManager';
 import { type VRChatLogLine, VRChatLogLineSchema } from './model';
-import { appendLoglinesToFile, createDedupCache } from './service';
+import { appendUnstoredLines, createDedupCache } from './service';
 
 /** 実際のファイルで、保存済みの行を失わずに足し、範囲の月をすべて読めることを確かめる */
 describe('logStore のファイルの読み書き', () => {
@@ -24,7 +24,7 @@ describe('logStore のファイルの読み書き', () => {
   const append = (lines: string[], dedupCache = createDedupCache()) =>
     Effect.runPromise(
       withLogSyncLock((lock) =>
-        appendLoglinesToFile(lock, { logLines: toLines(lines), dedupCache }),
+        appendUnstoredLines(lock, { logLines: toLines(lines), dedupCache }),
       ),
     );
 

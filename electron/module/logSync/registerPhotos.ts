@@ -183,7 +183,7 @@ export const registerPhotos = (
     yield* logStep(
       'world join import from photo names',
       Effect.promise(() =>
-        vrchatLogService.importLogLinesFromPhotoPaths({
+        vrchatLogService.registerWorldJoinsFromPhotoPaths({
           photoPaths: worldJoinPhotoPaths,
         }),
       ),

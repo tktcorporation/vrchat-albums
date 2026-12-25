@@ -9,10 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { VRChatLogFilePathSchema } from '../../vrchatLogFileDir/model';
 import { VRChatLogFileError } from '../error';
-import {
-  getLogLinesByLogFilePathListStreaming,
-  getLogLinesFromLogFile,
-} from './logFileReader';
+import { streamRawLogLines, readRawLogFile } from './rawLogReader';
 
 /** 使われていないメモリを、すぐに片付ける */
 const collectGarbage = (): void => {
@@ -21,7 +18,7 @@ const collectGarbage = (): void => {
 };
 
 /** VRChat が書き込んでいる途中のログを読むときの、最後の行の扱い */
-describe('getLogLinesFromLogFile の skipUnterminatedLastLine', () => {
+describe('readRawLogFile の skipUnterminatedLastLine', () => {
   let dir: string;
 
   beforeEach(() => {
@@ -36,7 +33,7 @@ describe('getLogLinesFromLogFile の skipUnterminatedLastLine', () => {
     const filePath = path.join(dir, 'output_log_2024-01-01_00-00-00.txt');
     nodeFs.writeFileSync(filePath, content);
     return Effect.runPromise(
-      getLogLinesFromLogFile({
+      readRawLogFile({
         logFilePath: VRChatLogFilePathSchema.parse(filePath),
         includesList: ['keep'],
         skipUnterminatedLastLine,
@@ -87,13 +84,10 @@ describe('複数のログファイルの読み込み', () => {
     return VRChatLogFilePathSchema.parse(filePath);
   };
   const collect = async (
-    options: Omit<
-      Parameters<typeof getLogLinesByLogFilePathListStreaming>[0],
-      'includesList'
-    >,
+    options: Omit<Parameters<typeof streamRawLogLines>[0], 'includesList'>,
   ) => {
     const batches: string[][] = [];
-    for await (const batch of getLogLinesByLogFilePathListStreaming({
+    for await (const batch of streamRawLogLines({
       includesList: ['keep'],
       ...options,
     })) {
