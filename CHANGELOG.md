@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.35.0
+
+### Minor Changes
+
+- [#933](https://github.com/tktcorporation/vrchat-albums/pull/933) [`930dc18`](https://github.com/tktcorporation/vrchat-albums/commit/930dc183fba3624a20ee661ecafb82a5af6cc413) Thanks [@tktcorporation](https://github.com/tktcorporation)! - アプリの更新が、いまどこまで進んでいるか分かるようになりました。ダウンロード中は上の操作バーと設定に進み具合が出て、終わるとそのまま「再起動して更新」のボタンに変わります。ダウンロードや確認に失敗したときも画面に出て、やり直せます。
+
+### Patch Changes
+
+- [#934](https://github.com/tktcorporation/vrchat-albums/pull/934) [`888c549`](https://github.com/tktcorporation/vrchat-albums/commit/888c5495f823c3a5ecbdbfe07939fd36240b0262) Thanks [@tktcorporation](https://github.com/tktcorporation)! - VRChatのログから書き写した記録が、量の多い月やアプリが途中で終わった後に失われることがある問題を直しました。
+
+- [#937](https://github.com/tktcorporation/vrchat-albums/pull/937) [`4a37575`](https://github.com/tktcorporation/vrchat-albums/commit/4a375756d0306af4c613e334d39ecd035771eea8) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 書き出しに、保存しているログの行がすべて入るようになりました。別の PC に取り込むと、同じ記録が戻ります。期間を選んだときに、最初の秒の記録が抜けることもなくなりました。
+  
+  選んだものの中に、読めないものやログの無いものがあるのに、取り込みが成功と表示されることもなくなりました。
+  
+  参加に失敗したワールドの記録に、次に入ったワールドの名前を付けないようにしました。
+  
+  名前が変わる前のアプリからログを引き継ぐのに失敗したとき、次の起動でもう一度案内するようにしました。
+
+- [#936](https://github.com/tktcorporation/vrchat-albums/pull/936) [`66e9d4d`](https://github.com/tktcorporation/vrchat-albums/commit/66e9d4d03460a8a5606a09e40071a488012fdb09) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 取り込みを「元に戻す」と、その取り込みで増えた分だけが消えるようになりました。取り込みの後に貯まった記録は残り、途中でアプリが落ちても記録を失いません。続けて取り込んだときは、新しい方から順に戻せます。前の版での取り込みは、この版では元に戻せません。
+  
+  今より古い記録を取り込んでも画面に出ない問題も直しました。
+
+- [#935](https://github.com/tktcorporation/vrchat-albums/pull/935) [`d9d9afe`](https://github.com/tktcorporation/vrchat-albums/commit/d9d9afe613627e8771345f32b920d1dc9e141a32) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 同じ秒に何人も入ってきたときに、一部の人が記録に出ないことがある問題を直しました。記録を作り直すたびに退出の記録が重複して増える問題も直しました。すでに抜けている人は、設定の「訪問の記録を作り直す」で記録に入ります（VRChatのログがアプリに残っている分）。
+
+- [#939](https://github.com/tktcorporation/vrchat-albums/pull/939) [`7db42e0`](https://github.com/tktcorporation/vrchat-albums/commit/7db42e0d2ab627bb255e8be075fc83afe4d8c753) Thanks [@tktcorporation](https://github.com/tktcorporation)! - VRChat のログやそのフォルダが見つからずに同期が失敗したとき、何を確かめればよいかを表示するようにしました。
+
+- [#942](https://github.com/tktcorporation/vrchat-albums/pull/942) [`d5734b5`](https://github.com/tktcorporation/vrchat-albums/commit/d5734b57b876948e343bf00607700f1e18f81f97) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 別の PC の新しい記録を取り込んだ後に、もう一度取り込んで「元に戻す」と、この PC の VRChat のログにある記録まで消えることがある問題を直しました。
+
 ## 0.34.0
 
 ### Minor Changes
