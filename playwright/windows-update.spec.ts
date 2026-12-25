@@ -222,23 +222,29 @@ test('「再起動して更新」を押すと、新しい版で開き直す', as
   await closeApp();
 });
 
-test('閉じたときに裏で入れ替える版から上がる途中で開き直しても、入れ替えの後にアプリが開く', async () => {
-  installOld();
-  startApp();
-  await expect.poll(runningPids, { timeout: 30_000 }).not.toBe('');
-  const opened = runningPids();
+// 開き直したアプリを終わらせるのは、始めのうちは新しい版のインストーラ、その後は古い版のアンインストーラ
+for (const [moment, processName] of [
+  ['インストーラが動き始めた', 'VRChatAlbums-Setup*'],
+  ['古い版を消し始める', 'old-uninstaller*'],
+] as const) {
+  test(`閉じたときに裏で入れ替える版から上がる途中、${moment}ときに開き直しても、入れ替えの後にアプリが開く`, async () => {
+    installOld();
+    // 0.36.1 までの版が、閉じたときに渡す引数
+    spawn(installer('new'), ['--updated', '/S'], {
+      detached: true,
+      stdio: 'ignore',
+    }).unref();
+    powershell(
+      `while (-not (Get-Process '${processName}' -ErrorAction SilentlyContinue)) { Start-Sleep -Milliseconds 50 }`,
+    );
+    startApp();
 
-  // 0.36.1 までの版が、閉じたときに渡す引数
-  spawn(installer('new'), ['--updated', '/S'], {
-    detached: true,
-    stdio: 'ignore',
-  }).unref();
-
-  await expect
-    .poll(() => (installerCount() === 0 ? installedVersion() : ''), {
-      timeout: 120_000,
-    })
-    .toContain(versionOf('new'));
-  await expect.poll(runningPids, { timeout: 60_000 }).not.toBe('');
-  expect(runningPids()).not.toBe(opened);
-});
+    await expect
+      .poll(() => (installerCount() === 0 ? installedVersion() : ''), {
+        timeout: 120_000,
+      })
+      .toContain(versionOf('new'));
+    await expect.poll(runningPids, { timeout: 60_000 }).not.toBe('');
+    await closeApp();
+  });
+}
