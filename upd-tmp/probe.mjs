@@ -11,7 +11,7 @@ const chunk=(t,d)=>{const b=Buffer.concat([Buffer.from(t),d]);const l=Buffer.all
 const png=(r,g,b)=>{const w=960,h=540;const row=Buffer.alloc(1+w*3);for(let i=0;i<w;i++){row[1+i*3]=r;row[2+i*3]=g;row[3+i*3]=b}const ih=Buffer.alloc(13);ih.writeUInt32BE(w);ih.writeUInt32BE(h,4);ih[8]=8;ih[9]=2;return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',ih),chunk('IDAT',zlib.deflateSync(Buffer.concat(Array(h).fill(row)))),chunk('IEND',Buffer.alloc(0))])};
 const pd=path.join(process.env.RUNNER_TEMP,'photos','VRChat','2026-12'); fs.mkdirSync(pd,{recursive:true});
 for(let i=0;i<8;i++)fs.writeFileSync(path.join(pd,`VRChat_2026-12-23_20-4${i}-10.000_960x540.png`),png(40+i*20,120,200-i*15));
-for(const n of ['vrchat-albums','VRChatAlbums']){const d=path.join(process.env.APPDATA,n);fs.mkdirSync(d,{recursive:true});fs.writeFileSync(path.join(d,'v0-settings.json'),JSON.stringify({termsAccepted:true,termsVersion:'1.3',logFilesDir:path.resolve('upd-tmp/logs'),vrchatPhotoDir:path.dirname(pd),migrationNoticeShown:true}));}
+for(const n of ['vrchat-albums','VRChatAlbums']){const d=path.join(process.env.APPDATA,n);fs.mkdirSync(d,{recursive:true});fs.writeFileSync(path.join(d,'v0-settings.json'),JSON.stringify({termsAccepted:true,termsVersion:'1.3',logFilesDir:path.resolve('upd-tmp/logs'),vrchatPhotoDir:path.dirname(pd),migrationNoticeShown:true,backgroundFileCreateFlag:process.env.DELAY==='tray'}));}
 const exe=path.join(dir,fs.readdirSync(dir).find(f=>/\.exe$/i.test(f)&&!/uninst/i.test(f))); console.log(exe);
 spawn('pwsh',['-NoProfile','-File','upd-tmp/trace.ps1','-Out',out,'-Seconds','300'],{stdio:'inherit'});
 spawn('pwsh',['-NoProfile','-File','upd-tmp/rec.ps1','-Out',out,'-Seconds',process.env.REC??'190'],{stdio:'inherit'});
@@ -32,7 +32,12 @@ const {spawnSync}=await import('node:child_process');
 const alive=()=>spawnSync('tasklist',['/FI','IMAGENAME eq VRChatAlbums.exe','/FO','CSV','/NH'],{encoding:'utf8'}).stdout.split('\n').filter(l=>/VRChatAlbums/.test(l)).length;
 const ver=()=>spawnSync('pwsh',['-NoProfile','-C',`(Get-Item '${exe}' -EA SilentlyContinue).VersionInfo.ProductVersion`],{encoding:'utf8'}).stdout.trim();
 const D=process.env.DELAY;
-if(D==='leave'){L('click (leave open)');for(let i=0;i<24;i++){await sleep(10000);const a=alive();if(!a){L('GONE');break}}L('RESULT leave alive=',alive(),'ver=',ver());}
+if(D==='tray'){
+ const sf=path.join(process.env.APPDATA,'VRChatAlbums','v0-settings.json');console.log('bg',JSON.parse(fs.readFileSync(sf,'utf8')).backgroundFileCreateFlag);
+ L('click close window to tray');spawnSync('pwsh',['-NoProfile','-C',"Get-Process VRChatAlbums | Where-Object {$_.MainWindowHandle -ne 0} | ForEach-Object { $_.CloseMainWindow() }"]);
+ await sleep(30000);L('in tray alive=',alive());spawn(exe,[],{detached:true,stdio:'ignore'});for(let i=0;i<36;i++){await sleep(10000);if(!alive()){L('GONE');break}}L('RESULT tray alive=',alive(),'ver=',ver());
+}else if(D==='long'){L('click (leave, recheck)');for(let i=0;i<90;i++){await sleep(10000);if(i%6===5)await ev('location.reload()');if(!alive()){L('GONE');break}}L('RESULT long alive=',alive(),'ver=',ver());
+}else if(D==='leave'){L('click (leave open)');for(let i=0;i<24;i++){await sleep(10000);const a=alive();if(!a){L('GONE');break}}L('RESULT leave alive=',alive(),'ver=',ver());}
 else{
  L('click close window');
  console.log(spawnSync('pwsh',['-NoProfile','-C',"Get-Process VRChatAlbums | Where-Object {$_.MainWindowHandle -ne 0} | ForEach-Object { $_.CloseMainWindow() }"],{encoding:'utf8'}).stdout.trim());
@@ -47,3 +52,4 @@ else{
 for(const n of ['vrchat-albums','VRChatAlbums']){const d=path.join(process.env.APPDATA,n,'logs');if(fs.existsSync(d))fs.cpSync(d,out+'/logs-'+n,{recursive:true})}
 process.exit(0);
 // 1798217527
+// tray
