@@ -261,6 +261,7 @@ function Sheet() {
             </Badge>
             <Badge variant="secondary">{copy.pending}</Badge>
             <ProgressBar label={copy.pending} value={42} className="w-32" />
+            <ProgressBar label={copy.pending} className="w-32" />
             <ProgressRing label={copy.pending} value={42}>
               <ArrowDown aria-hidden />
             </ProgressRing>

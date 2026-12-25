@@ -160,7 +160,7 @@ const start = async (init: InitMessage): Promise<BackendRuntime> => {
       settingStore.setViewerWindow(state);
     },
     // 新しい処理が始まらないよう、タイマーと画面との接続を先に止める。実行中の DB の処理を待ってから
-    // DB を閉じ、殻の操作の待ちは最後に打ち切る（DB の処理の途中で殻の操作を待つことがあるため）
+    // DB を閉じ、main との接続は最後に閉じる（DB の処理の途中で殻の操作を待つことがあるため）
     shutdown: async () => {
       backgroundTimer.stopBackgroundSyncTimer();
       cleanupScheduler.stopThumbnailCacheCleanupScheduler();
