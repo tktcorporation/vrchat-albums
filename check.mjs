@@ -75,6 +75,8 @@ writeMonth('2024-04', [...wj('2024.04.10 10:00:00', 4), pj('2024.04.10 10:00:05'
 writeMonth('2024-07', [...wj('2024.07.10 10:00:00', 7), pj('2024.07.10 10:00:05', 7)]);
 
 install(OLD); blockTelemetry();
+// 0.36.1 までの版は閉じる時に裏で更新を始め、この後のインストールとぶつかるので、古い版の自動更新だけ止める
+fs.writeFileSync(path.join(installDir, 'resources/app-update.yml'), 'provider: generic\nurl: http://127.0.0.1:9/\nupdaterCacheDirName: vrchat-albums-updater\n');
 await session('0-old', ready);
 const L0 = lines(), W0 = worlds(); console.log('old', L0.length, W0);
 
