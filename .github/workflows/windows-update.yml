@@ -11,6 +11,7 @@ on:
       - 'electron/index.ts'
       - 'electron/lib/appLifecycle.ts'
       - 'electron/lib/host/electronUpdater.ts'
+      - 'electron/lib/host/stagedUpdate.ts'
       - 'playwright/windows-update.spec.ts'
       - 'pnpm-lock.yaml'
       - 'src/v2/components/HeaderUpdateAction.tsx'
@@ -26,7 +27,7 @@ permissions:
 jobs:
   update:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       WINDOWS_UPDATE_DIR: ${{ github.workspace }}/update-fixtures
     steps:

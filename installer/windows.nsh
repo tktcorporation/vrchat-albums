@@ -1,9 +1,26 @@
 ; electron-builder のインストーラ（NSIS）に足す処理。electron-builder.cjs の nsis.include から読み込む。
 ;
+; 1. 更新を裏で用意し、アプリが閉じている間に切り替える（customInit）
+; 2. 1 を持たない版から上がるとき、開き直されたアプリを開き直す（customCheckAppRunning）
+;
+; ## 1. 用意と切り替え
+;
+; 通常のインストールは、全ファイルを消して書き直す間（20 秒ほど）アプリを開けない。アプリは更新をダウンロードすると、
+; 次の 2 つの引数でこのインストーラを動かす（electron/lib/host/stagedUpdate.ts）。
+; - --stage-update: アプリが動いている間に、新しい版をインストール先の隣（<インストール先>.next）へ展開する
+; - --switch-update --wait-pid=<PID> [--relaunch]: アプリが終わるのを待ち、フォルダの名前を替えて入れ替える。
+;   アプリが開いていれば終わらせず、何もしないで終わる
+;
+; 配布済みの版は、これから出る版のインストーラをこの引数で動かす。引数の処理を消すと、動いているアプリを
+; 終わらせる通常のインストールになるので、消すときは先に、アプリの側が引数を渡さない版を行き渡らせる。
+; 入れ替えるのはファイルとアンインストールの一覧に出る版だけで、ショートカットなどは前の版のものを使い続ける。
+;
+; ## 2. 開き直し
+;
 ; 0.36.1 までの版は、アプリを閉じたときに窓を出さずに新しい版のインストーラを動かす。
 ; 入れ替えの間に開き直されたアプリは、インストーラか、古い版のアンインストーラが終わらせ、終わっても開かない。
 ; 開き直したアプリが消えたままにならないよう、開き直されたかを見張り、入れ替えた後に開く。
-; 閉じたときに入れ替える版から直接上がる利用者がいなくなれば、このファイルと nsis.include は消せる。
+; この動きをする版から直接上がる利用者がいなくなれば、customCheckAppRunning と customInstall の開き直しは消せる。
 !ifndef BUILD_UNINSTALLER
   ; customCheckAppRunning を定義すると、_CHECK_APP_RUNNING が使うこの 2 つをテンプレートが用意しなくなる
   !include "getProcessInfo.nsh"
@@ -26,6 +43,9 @@
   !macroend
 
   !macro customInstall
+    ; 通常のインストールで入った版より古い用意が、次の起動で切り替わらないようにする
+    RMDir /r "$INSTDIR.next"
+    RMDir /r "$INSTDIR.old"
     ${if} ${FileExists} "$PLUGINSDIR\reopened"
       ${StdUtils.ExecShellAsUser} $0 "$launchLink" "open" "--updated"
     ${endIf}
@@ -34,8 +54,8 @@
   !macro customInit
     ${StdUtils.TestParameter} $R9 "stage-update"
     ${if} $R9 == "true"
-      RMDir /r "$INSTDIR.next"
       InitPluginsDir
+      RMDir /r "$INSTDIR.next"
       !ifdef COMPRESS
         SetCompress off
       !endif
@@ -46,43 +66,73 @@
       SetOutPath "$INSTDIR.next"
       Nsis7z::Extract "$PLUGINSDIR\next.7z"
       File "/oname=${UNINSTALL_FILENAME}" "${UNINSTALLER_OUT_FILE}"
-      SetOutPath "$TEMP"
-      SetErrorLevel 0
+      SetOutPath "$PLUGINSDIR"
+      ; 空き容量の不足などで途中までしか展開できなくても、展開の命令は失敗を返さない
+      ${GetSize} "$INSTDIR.next" "/S=0K" $R0 $R1 $R2
+      ${if} $R0 < ${APP_64_UNPACKED_SIZE}
+        RMDir /r "$INSTDIR.next"
+        SetErrorLevel 2
+      ${else}
+        SetErrorLevel 0
+      ${endIf}
       Quit
     ${endIf}
-    ${StdUtils.TestParameter} $R9 "commit-update"
+
+    ${StdUtils.TestParameter} $R9 "switch-update"
     ${if} $R9 == "true"
+      ; インストール先を現在のフォルダにしていると、名前を替えられない
       SetOutPath "$TEMP"
-      ${StdUtils.GetParameter} $R8 "wait-pid" "0"
-      System::Call 'kernel32::OpenProcess(i 0x100000, i 0, i R8) p.r1'
-      ${if} $1 P<> 0
-        System::Call 'kernel32::WaitForSingleObject(p r1, i 15000)'
-        System::Call 'kernel32::CloseHandle(p r1)'
+      ${StdUtils.GetParameter} $R0 "wait-pid" "0"
+      System::Call 'kernel32::OpenProcess(i 0x100000, i 0, i R0) p.R1'
+      ${if} $R1 P<> 0
+        System::Call 'kernel32::WaitForSingleObject(p R1, i 15000)'
+        System::Call 'kernel32::CloseHandle(p R1)'
       ${endIf}
-      RMDir /r "$INSTDIR.old"
-      StrCpy $R7 0
-      ${do}
-        ClearErrors
-        Rename "$INSTDIR" "$INSTDIR.old"
-        ${ifNot} ${Errors}
-          ${exitDo}
-        ${endIf}
-        IntOp $R7 $R7 + 1
-        Sleep 50
-      ${loopUntil} $R7 > 100
-      ${if} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
-        SetErrorLevel 3
-        Quit
+
+      StrCpy $R3 1 ; 終了コード。0 は入れ替えた
+      ${if} ${FileExists} "$INSTDIR.next\${APP_EXECUTABLE_FILENAME}"
+        RMDir /r "$INSTDIR.old"
+        ; 中のファイルが 1 つでも使われていれば失敗する。アプリの子プロセスが終わりきるのを 5 秒まで待ち、
+        ; その間に開き直されていれば諦める
+        StrCpy $R2 0
+        ${do}
+          ClearErrors
+          Rename "$INSTDIR" "$INSTDIR.old"
+          ${ifNot} ${Errors}
+            Rename "$INSTDIR.next" "$INSTDIR"
+            ${if} ${Errors}
+              Rename "$INSTDIR.old" "$INSTDIR"
+            ${else}
+              StrCpy $R3 0
+            ${endIf}
+            ${exitDo}
+          ${endIf}
+          Sleep 50
+          IntOp $R2 $R2 + 1
+        ${loopUntil} $R2 >= 100
       ${endIf}
-      Rename "$INSTDIR.next" "$INSTDIR"
-      WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion" "${VERSION}"
+
+      ${if} $R3 == 0
+        WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "DisplayName" "${UNINSTALL_DISPLAY_NAME}"
+        WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion" "${VERSION}"
+      ${endIf}
       ${StdUtils.TestParameter} $R9 "relaunch"
       ${if} $R9 == "true"
-        ${StdUtils.ExecShellAsUser} $0 "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "open" "--updated"
+        ${StdUtils.ExecShellAsUser} $R9 "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "open" "--updated"
       ${endIf}
-      RMDir /r "$INSTDIR.old"
-      SetErrorLevel 0
+      ${if} $R3 == 0
+        Delete "$INSTDIR\update-ready.json"
+        RMDir /r "$INSTDIR.old"
+        ; electron-updater は、次の更新で変わった部分だけをダウンロードするために、今の版のインストーラを使う
+        CopyFiles /SILENT "$EXEPATH" "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"
+      ${endIf}
+      SetErrorLevel $R3
       Quit
     ${endIf}
   !macroend
 !endif
+
+!macro customUnInstall
+  RMDir /r "$INSTDIR.next"
+  RMDir /r "$INSTDIR.old"
+!macroend

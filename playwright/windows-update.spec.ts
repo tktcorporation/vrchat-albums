@@ -109,7 +109,7 @@ const restartButton = (page: Page) =>
 /** 利用者がウィンドウを閉じたときと同じ要求を送り、アプリが終わるのを待つ */
 const closeApp = async (): Promise<void> => {
   powershell(
-    `Get-Process VRChatAlbums | Where-Object MainWindowHandle -ne 0 | ForEach-Object { $_.CloseMainWindow() }`,
+    `Get-Process VRChatAlbums -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 | ForEach-Object { $_.CloseMainWindow() }; exit 0`,
   );
   await expect
     .poll(
@@ -185,43 +185,83 @@ test.afterAll(() => {
   server.close();
 });
 
-test('更新の準備ができた後に閉じて開き直しても、アプリは終わらず、版も変わらない', async () => {
+/** 古い版を入れ直して開き、新しい版の用意が済むまで待つ */
+const openOldWithUpdateReady = async (): Promise<void> => {
+  await closeApp();
+  installOld();
   startApp();
   await withPage((page) =>
     expect(restartButton(page)).toBeVisible({ timeout: 120_000 }),
   );
+  expect(installedVersion()).toContain(versionOf('old'));
+};
+
+/** 動いているアプリの版。アプリが自分で名乗る User-Agent から読む */
+const runningVersion = async (): Promise<string> => {
+  let version = '';
+  await withPage(async (page) => {
+    version = await page.evaluate(() => navigator.userAgent);
+  });
+  return /vrchat-?albums\/([\d.]+)/i.exec(version)?.[1] ?? version;
+};
+
+const wait = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+test('閉じるだけで、次に開くと新しい版になる', async () => {
+  await openOldWithUpdateReady();
   await closeApp();
 
-  await new Promise((resolve) => {
-    setTimeout(resolve, 3_000);
-  });
-  startApp();
-  await expect.poll(runningPids, { timeout: 30_000 }).not.toBe('');
-  const opened = runningPids();
+  await expect
+    .poll(installedVersion, { timeout: 15_000 })
+    .toContain(versionOf('new'));
+  // 閉じたのに開くことはない
+  await wait(5_000);
+  expect(runningPids()).toBe('');
 
-  // インストーラが動いていれば、10 秒もかからずアプリを終わらせる
-  for (let second = 0; second < 40; second += 5) {
-    expect(installerCount()).toBe(0);
-    expect(runningPids()).toBe(opened);
-    await new Promise((resolve) => {
-      setTimeout(resolve, 5_000);
-    });
-  }
-  expect(installedVersion()).toContain(versionOf('old'));
+  startApp();
+  await expect.poll(runningVersion).toBe(versionOf('new'));
 });
 
-test('「再起動して更新」を押すと、新しい版で開き直す', async () => {
-  await withPage(async (page) => {
-    await expect(restartButton(page)).toBeVisible({ timeout: 60_000 });
-    await restartButton(page).click();
+for (const delayMs of [0, 300, 1_000]) {
+  test(`閉じて ${delayMs} ミリ秒後に開き直しても、開いたアプリは終わらない`, async () => {
+    await openOldWithUpdateReady();
+    await closeApp();
+    await wait(delayMs);
+    startApp();
+    await expect.poll(runningPids, { timeout: 30_000 }).not.toBe('');
+    const opened = runningPids();
+
+    // 切り替えは、アプリが開いていれば 5 秒ほどで諦める
+    await wait(15_000);
+    expect(runningPids()).toBe(opened);
+    expect(installerCount()).toBe(0);
   });
+}
+
+test('「再起動して更新」を押すと、新しい版で開き直す', async () => {
+  await openOldWithUpdateReady();
+  await withPage((page) => restartButton(page).click());
 
   await expect
-    .poll(() => (installerCount() === 0 ? installedVersion() : ''), {
-      timeout: 120_000,
-    })
+    .poll(installedVersion, { timeout: 15_000 })
     .toContain(versionOf('new'));
-  await expect.poll(runningPids, { timeout: 60_000 }).not.toBe('');
+  await expect.poll(runningPids, { timeout: 15_000 }).not.toBe('');
+});
+
+test('PC の終了などで切り替えずに終わっても、次に開くと新しい版になる', async () => {
+  await openOldWithUpdateReady();
+  powershell('Get-Process VRChatAlbums | Stop-Process -Force');
+  await wait(3_000);
+  expect(installedVersion()).toContain(versionOf('old'));
+
+  startApp();
+  await expect
+    .poll(installedVersion, { timeout: 30_000 })
+    .toContain(versionOf('new'));
+  await expect.poll(runningPids, { timeout: 15_000 }).not.toBe('');
   await closeApp();
 });
 
@@ -260,3 +300,27 @@ for (const [moment, awaited] of [
     await closeApp();
   });
 }
+
+test('アンインストールすると、用意した版も残らない', async () => {
+  await openOldWithUpdateReady();
+  await closeApp();
+  await expect
+    .poll(installedVersion, { timeout: 15_000 })
+    .toContain(versionOf('new'));
+  expect(
+    powershell(
+      `(Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\* | Where-Object DisplayName -like 'VRChatAlbums*').DisplayVersion`,
+    ),
+  ).toBe(versionOf('new'));
+
+  execFileSync(path.join(installDir, 'Uninstall VRChatAlbums.exe'), ['/S']);
+  await expect
+    .poll(
+      () =>
+        ['', '.next', '.old'].filter((suffix) =>
+          fs.existsSync(`${installDir}${suffix}`),
+        ),
+      { timeout: 60_000 },
+    )
+    .toEqual([]);
+});

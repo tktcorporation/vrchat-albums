@@ -203,6 +203,7 @@ describe('createAppLifecycle', () => {
         forceQuit: () => lifecycle.forceQuit(),
         schedule: () => {},
       },
+      null,
       () => {},
       true,
     );
@@ -312,6 +313,7 @@ describe.each(['win32', 'linux'] as const)(
           prepareQuit: () => env.lifecycle.shutdown('installUpdate'),
           forceQuit: () => env.lifecycle.forceQuit(),
         },
+        null,
         () => {},
         true,
       );
