@@ -2,6 +2,7 @@ import type { AppUpdater } from 'electron-updater';
 import { match } from 'ts-pattern';
 
 import { logger } from '../logger';
+import type { StagedUpdate } from './stagedUpdate';
 import type { HostUpdater, HostUpdateStatus } from './types';
 
 /**
@@ -20,7 +21,7 @@ export const canAutoInstallUpdates = (
  *
  * Windows では入れない。インストーラは窓を出さずに 20 秒ほどかけて全ファイルを消して書き直し、
  * その間に利用者が開き直したアプリを、使っている途中でも終わらせる。書き直しの途中で PC の電源を切ると、
- * アプリのファイルが消えたままになる。ダウンロードした更新は残るので、次の起動でも「再起動して更新」から入れられる。
+ * アプリのファイルが消えたままになる。代わりに、動いている間に用意した版へ切り替える（`./stagedUpdate.ts`）。
  *
  * AppImage は 1 つのファイルの置き換えで終わり、動いているアプリに触らない。
  */
@@ -72,6 +73,9 @@ export interface UpdaterQuitControl {
  * 利用者がアプリを終えたときの自動インストール（`autoInstallOnAppQuit`）は、`canInstallUpdatesOnQuit` の
  * 環境だけで有効にする。`quit` のときに走り、そのときには通常の終了の手順で処理本体は終わっている。
  *
+ * `staged` で用意が済んでいれば、インストーラで入れ直さず、切り替えて開き直す。用意が済むまで画面は
+ * ダウンロード中のままにするので、「再起動して更新」が出たときには、ふつうはすぐ切り替えられる。
+ *
  * インストーラを起動できなかったとき（`error` が届く、または `FORCE_QUIT_AFTER_INSTALL_MS` の間に
  * アプリが終わらない）は `forceQuit` でアプリを終える。処理本体は止まっているので、残しても利用者は
  * 何もできない。次の起動で更新は改めて見つかる。このとき処理本体にはもう失敗を返せないので、
@@ -79,6 +83,7 @@ export interface UpdaterQuitControl {
  *
  * @param autoUpdater electron-updater の `autoUpdater`。テストは偽物を渡す
  * @param quitControl インストールの前後のアプリの終了の扱い
+ * @param staged 更新を裏で用意して切り替える仕組み。無い環境では null
  * @param onStatusChange 更新の状態が変わるたびに、新しい状態を受け取る
  * @param canAutoInstall 自動でダウンロードし、「再起動して更新」で入れられるようにするか
  * @param installsOnQuit アプリを終えたときに自動でインストールするか
@@ -86,6 +91,7 @@ export interface UpdaterQuitControl {
 export const createElectronUpdater = (
   autoUpdater: AutoUpdaterSource,
   quitControl: UpdaterQuitControl,
+  staged: Pick<StagedUpdate, 'stage' | 'switchAndRelaunch'> | null,
   onStatusChange: (status: HostUpdateStatus) => void,
   canAutoInstall = canAutoInstallUpdates(),
   installsOnQuit = canInstallUpdatesOnQuit(),
@@ -100,6 +106,8 @@ export const createElectronUpdater = (
   let current: HostUpdateStatus = { status: 'none' };
   /** 直近の確認で見つかった版の、入れられるファイルが手元に揃ったか */
   let installerReady = false;
+  /** 直近にダウンロードし終えた版 */
+  let downloadedVersion: string | null = null;
   const setStatus = (next: HostUpdateStatus): void => {
     current = next;
     onStatusChange(next);
@@ -143,9 +151,20 @@ export const createElectronUpdater = (
     setStatus({ status: 'downloading', version: current.version, percent });
   });
 
-  autoUpdater.on('update-downloaded', ({ version }) => {
+  autoUpdater.on('update-downloaded', ({ version, downloadedFile }) => {
     installerReady = true;
-    setStatus({ status: 'downloaded', version });
+    downloadedVersion = version;
+    if (staged === null) {
+      setStatus({ status: 'downloaded', version });
+      return;
+    }
+    // 用意できなくても、入れ直すインストーラは手元にあるので、再起動すれば更新できる
+    void staged.stage(downloadedFile, version).then(() => {
+      // 用意の間に次の版を見つけていれば、その版の用意を待つ
+      if (installerReady && downloadedVersion === version) {
+        setStatus({ status: 'downloaded', version });
+      }
+    });
   });
 
   // 確認・ダウンロード・インストールの失敗が、区別なくここに届く。
@@ -180,6 +199,10 @@ export const createElectronUpdater = (
     },
     quitAndInstall: async () => {
       await quitControl.prepareQuit();
+      if (await staged?.switchAndRelaunch()) {
+        quitControl.forceQuit();
+        return;
+      }
       installRequested = true;
       schedule(() => {
         logger.error({

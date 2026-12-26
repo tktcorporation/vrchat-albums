@@ -11,6 +11,7 @@ on:
       - 'electron/index.ts'
       - 'electron/lib/appLifecycle.ts'
       - 'electron/lib/host/electronUpdater.ts'
+      - 'electron/lib/host/stagedUpdate.ts'
       - 'playwright/windows-update.spec.ts'
       - 'pnpm-lock.yaml'
       - 'src/v2/components/HeaderUpdateAction.tsx'
@@ -26,7 +27,7 @@ permissions:
 jobs:
   update:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       WINDOWS_UPDATE_DIR: ${{ github.workspace }}/update-fixtures
     steps:
@@ -40,6 +41,8 @@ jobs:
         run: pnpm build
         env:
           NODE_ENV: production
+          # 配布する版と同じく、クラッシュの記録係のプロセスも動かす。送り先はこの機械の中なので、どこにも届かない
+          SENTRY_DSN: http://test@127.0.0.1:9/1
 
       # 確かめるのは入れ替えの順序なので、時間のかかる圧縮はしない
       - name: Package two versions

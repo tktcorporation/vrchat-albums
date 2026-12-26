@@ -87,6 +87,7 @@ describe('createElectronUpdater', () => {
     createElectronUpdater(
       autoUpdater,
       noPrepare,
+      null,
       noop,
       canAutoInstallUpdates('darwin'),
       canInstallUpdatesOnQuit('darwin'),
@@ -101,6 +102,7 @@ describe('createElectronUpdater', () => {
     createElectronUpdater(
       autoUpdater,
       noPrepare,
+      null,
       noop,
       canAutoInstallUpdates('win32'),
       canInstallUpdatesOnQuit('win32'),
@@ -115,6 +117,7 @@ describe('createElectronUpdater', () => {
     createElectronUpdater(
       autoUpdater,
       noPrepare,
+      null,
       noop,
       canAutoInstallUpdates('linux'),
       canInstallUpdatesOnQuit('linux'),
@@ -125,12 +128,16 @@ describe('createElectronUpdater', () => {
   });
 
   describe('更新の状態', () => {
-    const setupStatus = (canAutoInstall: boolean) => {
+    const setupStatus = (
+      canAutoInstall: boolean,
+      staged: Parameters<typeof createElectronUpdater>[2] = null,
+    ) => {
       const env = createFakeAutoUpdater();
       const onStatusChange = vi.fn<(status: HostUpdateStatus) => void>();
       const updater = createElectronUpdater(
         env.autoUpdater,
         noPrepare,
+        staged,
         onStatusChange,
         canAutoInstall,
       );
@@ -141,6 +148,73 @@ describe('createElectronUpdater', () => {
         reported: () => onStatusChange.mock.calls.map(([status]) => status),
       };
     };
+
+    it('用意の間に次の版をダウンロードし終えたら、次の版の用意が済むまで待つ', async () => {
+      const settle: Record<string, (value: boolean) => void> = {};
+      const { emit, updater } = setupStatus(true, {
+        stage: (_, version) =>
+          new Promise((resolve) => {
+            settle[version] = resolve;
+          }),
+        switchAndRelaunch: async () => false,
+      });
+      for (const version of ['1.2.3', '1.2.4']) {
+        emit('update-available', { version });
+        emit('update-downloaded', { version, downloadedFile: 'setup.exe' });
+      }
+
+      settle['1.2.3']?.(true);
+      await Promise.resolve();
+      await expect(updater.getStatus()).resolves.toMatchObject({
+        status: 'downloading',
+      });
+
+      settle['1.2.4']?.(true);
+      await vi.waitFor(() =>
+        expect(updater.getStatus()).resolves.toEqual({
+          status: 'downloaded',
+          version: '1.2.4',
+        }),
+      );
+    });
+
+    it.each([true, false])(
+      '裏での用意が終わるまでダウンロード中のままにし、できてもできなくても再起動で更新できるようにする（用意: %s）',
+      async (prepared) => {
+        let resolve: (value: boolean) => void = noop;
+        const stage = vi.fn(
+          () =>
+            new Promise<boolean>((settle) => {
+              resolve = settle;
+            }),
+        );
+        const { emit, updater } = setupStatus(true, {
+          stage,
+          switchAndRelaunch: async () => false,
+        });
+        emit('update-available', { version: '1.2.3' });
+
+        emit('update-downloaded', {
+          version: '1.2.3',
+          downloadedFile: 'C:\\pending\\setup.exe',
+        });
+        expect(stage).toHaveBeenCalledExactlyOnceWith(
+          'C:\\pending\\setup.exe',
+          '1.2.3',
+        );
+        await expect(updater.getStatus()).resolves.toMatchObject({
+          status: 'downloading',
+        });
+
+        resolve(prepared);
+        await vi.waitFor(() =>
+          expect(updater.getStatus()).resolves.toEqual({
+            status: 'downloaded',
+            version: '1.2.3',
+          }),
+        );
+      },
+    );
 
     it('見つかった版のダウンロードの進み具合と完了を、変わるたびに知らせる', async () => {
       const { updater, emit, reported } = setupStatus(true);
@@ -295,7 +369,13 @@ describe('createElectronUpdater', () => {
 
   it('更新が無いとき、更新の仕組みが動かない環境では、見つからなかったと返す', async () => {
     const { fake, autoUpdater } = createFakeAutoUpdater();
-    const updater = createElectronUpdater(autoUpdater, noPrepare, noop, true);
+    const updater = createElectronUpdater(
+      autoUpdater,
+      noPrepare,
+      null,
+      noop,
+      true,
+    );
 
     fake.checkForUpdates.mockResolvedValueOnce(checkResult(false));
     await expect(updater.checkForUpdates()).resolves.toBe(false);
@@ -305,7 +385,13 @@ describe('createElectronUpdater', () => {
 
   it('quitAndInstall は autoUpdater の quitAndInstall を呼ぶ', async () => {
     const { fake, autoUpdater } = createFakeAutoUpdater();
-    const updater = createElectronUpdater(autoUpdater, noPrepare, noop, true);
+    const updater = createElectronUpdater(
+      autoUpdater,
+      noPrepare,
+      null,
+      noop,
+      true,
+    );
 
     await updater.quitAndInstall();
 
@@ -332,6 +418,7 @@ describe('createElectronUpdater', () => {
     const updater = createElectronUpdater(
       autoUpdater,
       { ...noPrepare, prepareQuit },
+      null,
       noop,
       true,
     );
@@ -365,6 +452,7 @@ describe('createElectronUpdater', () => {
       const updater = createElectronUpdater(
         autoUpdater,
         { ...noPrepare, forceQuit, schedule },
+        null,
         noop,
         true,
       );
@@ -382,12 +470,48 @@ describe('createElectronUpdater', () => {
       expect(logger.error).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+      { switched: true, installed: 0, forced: 1 },
+      { switched: false, installed: 1, forced: 0 },
+    ])(
+      '用意が済んでいれば切り替えて開き直し、無ければインストーラで入れる（$switched）',
+      async ({ switched, installed, forced }) => {
+        const { fake, autoUpdater } = createFakeAutoUpdater();
+        const order: string[] = [];
+        const forceQuit = vi.fn();
+        const switchAndRelaunch = vi.fn(async () => {
+          order.push('switch');
+          return switched;
+        });
+        const updater = createElectronUpdater(
+          autoUpdater,
+          {
+            ...noPrepare,
+            prepareQuit: async () => {
+              order.push('prepare');
+            },
+            forceQuit,
+          },
+          { stage: async () => true, switchAndRelaunch },
+          noop,
+          true,
+        );
+
+        await updater.quitAndInstall();
+
+        expect(order).toEqual(['prepare', 'switch']);
+        expect(fake.quitAndInstall).toHaveBeenCalledTimes(installed);
+        expect(forceQuit).toHaveBeenCalledTimes(forced);
+      },
+    );
+
     it('インストールを渡した後に error が届いたら、待たずにアプリを終える', async () => {
       const { fake, autoUpdater, emit } = createFakeAutoUpdater();
       const forceQuit = vi.fn();
       const updater = createElectronUpdater(
         autoUpdater,
         { ...noPrepare, forceQuit },
+        null,
         noop,
         true,
         true,
@@ -411,6 +535,7 @@ describe('createElectronUpdater', () => {
       createElectronUpdater(
         autoUpdater,
         { ...noPrepare, forceQuit },
+        null,
         noop,
         true,
       );
