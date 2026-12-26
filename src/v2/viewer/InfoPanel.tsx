@@ -38,6 +38,7 @@ export const InfoPanel = ({
   size,
   visit,
   onShowInFolder,
+  onError,
   className,
 }: {
   photo: ViewerPhoto;
@@ -45,6 +46,7 @@ export const InfoPanel = ({
   size: Size;
   visit: ViewerVisit;
   onShowInFolder: () => void;
+  onError: (error: unknown) => void;
   className?: string;
 }) => {
   const { t } = useI18n();
@@ -81,7 +83,13 @@ export const InfoPanel = ({
             </span>
           )}
         </p>
-        {urls && <VisitLinks urls={urls} className="mt-2 -mr-2 -ml-3" />}
+        {urls && (
+          <VisitLinks
+            urls={urls}
+            onError={onError}
+            className="mt-2 -mr-2 -ml-3"
+          />
+        )}
         {players && players.length > 0 && (
           <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
             {players.map((player) => (

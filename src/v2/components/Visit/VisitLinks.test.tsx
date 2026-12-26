@@ -1,26 +1,39 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+interface Callbacks {
+  onSuccess?: () => void;
+  onError?: (error: unknown) => void;
+}
+
 const mocks = vi.hoisted(() => ({
-  open: vi.fn(),
-  copy: vi.fn(),
+  open: vi.fn<(url: string) => void>(),
+  copy: vi.fn<(text: string) => void>(),
   toast: vi.fn(),
 }));
-vi.mock('@/trpc', () => ({
-  trpcReact: {
-    electronUtil: {
-      openUrlInDefaultBrowser: { useMutation: () => ({ mutate: mocks.open }) },
-      copyTextToClipboard: {
-        useMutation: ({ onSuccess }: { onSuccess: () => void }) => ({
-          mutate: (text: string) => {
-            mocks.copy(text);
-            onSuccess();
-          },
-        }),
+vi.mock('@/trpc', () => {
+  const mutation =
+    (run: (input: string) => void) =>
+    ({ onSuccess, onError }: Callbacks) => ({
+      mutate: (input: string) => {
+        try {
+          run(input);
+        } catch (error) {
+          onError?.(error);
+          return;
+        }
+        onSuccess?.();
+      },
+    });
+  return {
+    trpcReact: {
+      electronUtil: {
+        openUrlInDefaultBrowser: { useMutation: mutation(mocks.open) },
+        copyTextToClipboard: { useMutation: mutation(mocks.copy) },
       },
     },
-  },
-}));
+  };
+});
 vi.mock('../../hooks/use-toast', () => ({
   useToast: () => ({ toast: mocks.toast }),
 }));
@@ -34,16 +47,19 @@ const names = () =>
   screen
     .getAllByRole('button')
     .map((button) => button.getAttribute('aria-label') ?? button.textContent);
+const pressAll = () => {
+  for (const button of screen.getAllByRole('button')) {
+    fireEvent.click(button);
+  }
+};
 
 describe('訪問の公式ページへの操作', () => {
   beforeEach(() => useI18n.setState({ language: 'ja' }));
-  afterEach(() => vi.clearAllMocks());
+  afterEach(() => vi.resetAllMocks());
 
   it('ワールドとインスタンスを、それぞれ開いてコピーできる', () => {
     render(<VisitLinks urls={{ world, instance }} />);
-    for (const button of screen.getAllByRole('button')) {
-      fireEvent.click(button);
-    }
+    pressAll();
     expect(names()).toEqual([
       'ワールド',
       'ワールドのURLをコピー',
@@ -55,9 +71,23 @@ describe('訪問の公式ページへの操作', () => {
   });
 
   it('コピーしたことを知らせる', () => {
-    render(<VisitLinks urls={{ world, instance }} />);
-    fireEvent.click(screen.getByRole('button', { name: /^ワールドのURL/ }));
+    render(<VisitLinks urls={{ world, instance: null }} />);
+    pressAll();
     expect(mocks.toast.mock.calls).toEqual([[{ title: 'コピーしました' }]]);
+  });
+
+  it('開けないときとコピーできないときは、失敗を知らせる', () => {
+    const failure = new Error('failed');
+    const onError = vi.fn();
+    for (const run of [mocks.open, mocks.copy]) {
+      run.mockImplementation(() => {
+        throw failure;
+      });
+    }
+    render(<VisitLinks urls={{ world, instance: null }} onError={onError} />);
+    pressAll();
+    expect(onError.mock.calls).toEqual([[failure], [failure]]);
+    expect(mocks.toast).not.toHaveBeenCalled();
   });
 
   it('インスタンスが分からない訪問では、ワールドだけを出す', () => {

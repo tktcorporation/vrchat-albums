@@ -14,16 +14,22 @@ import type { VisitUrls } from '../../utils/vrchatUrls';
  */
 export const VisitLinks = ({
   urls,
+  onError,
   className,
 }: {
   urls: VisitUrls;
+  /** 失敗を画面に出す処理。一覧のウィンドウには処理本体からの通知が届くので要らない */
+  onError?: (error: unknown) => void;
   className?: string;
 }) => {
   const { t } = useI18n();
   const { toast } = useToast();
-  const openUrl = trpcReact.electronUtil.openUrlInDefaultBrowser.useMutation();
+  const openUrl = trpcReact.electronUtil.openUrlInDefaultBrowser.useMutation({
+    onError,
+  });
   const copyText = trpcReact.electronUtil.copyTextToClipboard.useMutation({
     onSuccess: () => toast({ title: t('locationHeader.copied') }),
+    onError,
   });
   const links = [
     {
