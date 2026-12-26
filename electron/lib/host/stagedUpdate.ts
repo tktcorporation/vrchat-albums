@@ -28,8 +28,11 @@ import { logger } from '../logger';
 /** 用意が最後まで済んだ印。展開したファイルをディスクに書き切った後に、`.next` の中へ書く */
 const READY_FILE = 'update-ready.json';
 
-/** インストーラが、アプリの終わりを待ち始めたときに `.next` の中へ書く印 */
-const SWITCHING_FILE = 'switching';
+/**
+ * インストーラが、アプリの終わりを待ち始めたときに `.next` の中へ書く印。
+ * 前に閉じたアプリの始めたインストーラが書いたものと取り違えないよう、待っているアプリの PID を付ける
+ */
+const SWITCHING_FILE = `switching-${process.pid}`;
 
 const ReadySchema = z.object({
   version: z.string(),
@@ -145,7 +148,8 @@ export const createStagedUpdate = ({
     readonly version: string;
     readonly done: Promise<boolean>;
   } | null = null;
-  let switching = false;
+  /** 「再起動して更新」で始めたか。通常のインストーラに任せたときも、アプリを終えるときに重ねて始めない */
+  let relaunchRequested = false;
 
   const readReady = (): Ready | null =>
     Effect.runSync(
@@ -321,7 +325,6 @@ export const createStagedUpdate = ({
     for (let retry = 0; ; retry += 1) {
       fs.rmSync(switchingPath, { force: true });
       if (await waitForAck(spawnSwitch(ready, true))) {
-        switching = true;
         return true;
       }
       if (retry === busyRetries) {
@@ -347,7 +350,7 @@ export const createStagedUpdate = ({
   return {
     stage,
     switchOnQuit: () => {
-      const ready = switching ? null : findPending();
+      const ready = relaunchRequested ? null : findPending();
       if (ready === null) {
         return;
       }
@@ -364,6 +367,7 @@ export const createStagedUpdate = ({
       );
     },
     switchAndRelaunch: async () => {
+      relaunchRequested = true;
       const ready = findPending();
       return ready !== null && tryRelaunch(ready, BUSY_RETRIES);
     },

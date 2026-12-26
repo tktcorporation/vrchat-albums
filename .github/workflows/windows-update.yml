@@ -58,18 +58,9 @@ jobs:
             mv "dist-${pair%%:*}"/*.exe "dist-${pair%%:*}/latest.yml" "$dir"
           done
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: installers
-          path: update-fixtures
-          retention-days: 1
-          compression-level: 0
+      - name: Update the installed app
+        run: pnpm exec playwright test windows-update --reporter=list
+
       - name: tmp race
-        shell: bash
-        run: |
-          mkdir -p diag; DIAG_DIR="$(cygpath -w "$PWD/diag")" pnpm exec playwright test tmp-race --reporter=list || true
-      - uses: actions/upload-artifact@v4
-        with:
-          name: diag
-          path: diag
-          retention-days: 1
+        if: always()
+        run: pnpm exec playwright test tmp-race --reporter=list

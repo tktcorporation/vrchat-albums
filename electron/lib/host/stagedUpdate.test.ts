@@ -23,7 +23,10 @@ let installerPath: string;
 
 /** インストーラが、アプリの終わりを待ち始めたときに書く印 */
 const acknowledge = () => {
-  fs.writeFileSync(path.join(`${installDir}.next`, 'switching'), '');
+  fs.writeFileSync(
+    path.join(`${installDir}.next`, `switching-${process.pid}`),
+    '',
+  );
 };
 
 /** 起動した引数を記録するインストーラの偽物。展開は `extract` が、終わり方はテストが決める */
@@ -241,6 +244,19 @@ describe('「再起動して更新」', () => {
 
     await expect(env.staged.switchAndRelaunch()).resolves.toBe(true);
     expect(calls).toBe(2);
+  });
+
+  it('始められずに通常のインストーラに任せたら、終了のときに重ねて始めない', async () => {
+    const env = setup();
+    await stageAll(env);
+    env.spawnInstaller.mockImplementationOnce(() => {
+      throw new Error('UNKNOWN');
+    });
+
+    await expect(env.staged.switchAndRelaunch()).resolves.toBe(false);
+    env.staged.switchOnQuit();
+
+    expect(env.spawnInstaller).toHaveBeenCalledTimes(2);
   });
 
   it('インストーラが消えていれば切り替えない', async () => {

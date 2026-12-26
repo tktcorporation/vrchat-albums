@@ -9,7 +9,7 @@
 ; 次の 2 つの引数でこのインストーラを動かす（electron/lib/host/stagedUpdate.ts）。
 ; - --stage-update: アプリが動いている間に、新しい版をインストール先の隣（<インストール先>.next）へ展開する
 ; - --switch-update --wait-pid=<PID> [--relaunch]: アプリが終わるのを待ち、フォルダの名前を替えて入れ替える。
-;   アプリが開いていれば終わらせず、何もしないで終わる。待ち始めたら印（.next\switching）を書く。
+;   アプリが開いていれば終わらせず、何もしないで終わる。待ち始めたら印（.next\switching-<PID>）を書く。
 ;   アプリはこれを見てから終わるので、インストーラが動かないのにアプリだけが消えることは無い
 ;
 ; 配布済みの版は、これから出る版のインストーラをこの引数で動かす。引数の処理を消すと、動いているアプリを
@@ -90,11 +90,11 @@
     ${if} $R9 == "true"
       ; インストール先を現在のフォルダにしていると、名前を替えられない
       SetOutPath "$TEMP"
+      ${StdUtils.GetParameter} $R0 "wait-pid" "0"
       ${if} ${FileExists} "$INSTDIR.next\*.*"
-        FileOpen $R1 "$INSTDIR.next\switching" w
+        FileOpen $R1 "$INSTDIR.next\switching-$R0" w
         FileClose $R1
       ${endIf}
-      ${StdUtils.GetParameter} $R0 "wait-pid" "0"
       System::Call 'kernel32::OpenProcess(i 0x100000, i 0, i R0) p.R1'
       ${if} $R1 P<> 0
         System::Call 'kernel32::WaitForSingleObject(p R1, i 15000)'
@@ -114,12 +114,22 @@
           ClearErrors
           Rename "$INSTDIR" "$INSTDIR.old"
           ${ifNot} ${Errors}
-            Rename "$INSTDIR.next" "$INSTDIR"
-            ${ifNot} ${Errors}
-              StrCpy $R3 0
-              ${exitDo}
+            ; 起動した直後のアプリは、まだ中のファイルを開いていないので、名前の変更を止めない。そのまま入れ替えると、
+            ; 古い本体が新しいファイルを読み込む。動いている本体は書き込みで開けないので、それで確かめる。
+            ; 名前を替えた後は新しく起動できないので、確かめた後に起動されることは無い
+            FileOpen $R5 "$INSTDIR.old\${APP_EXECUTABLE_FILENAME}" a
+            ${if} ${Errors}
+              StrCpy $R2 100 ; 開き直されたので、戻して諦める
+            ${else}
+              FileClose $R5
+              Rename "$INSTDIR.next" "$INSTDIR"
+              ${ifNot} ${Errors}
+                StrCpy $R3 0
+                ${exitDo}
+              ${endIf}
+              IntOp $R2 $R2 + 10
             ${endIf}
-            ; 戻さずに終わると、アプリがどこからも開けなくなるので、1 分まで試す。
+            ; 戻さずに終わると、アプリがどこからも開けなくなるので、1 分まで試す。戻せなければ新しい版でもよい。
             ; 終わらないと、入れ直すためのインストーラも動かせない
             StrCpy $R4 0
             ${do}
@@ -129,8 +139,18 @@
                 ${exitDo}
               ${endIf}
               Sleep 50
+              ClearErrors
+              Rename "$INSTDIR.next" "$INSTDIR"
+              ${ifNot} ${Errors}
+                StrCpy $R3 0
+                ${exitDo}
+              ${endIf}
               IntOp $R4 $R4 + 1
             ${loopUntil} $R4 >= 1200
+            ${if} $R3 == 0
+              ${exitDo}
+            ${endIf}
+            Sleep 450 ; アプリの無い瞬間を、続けて何度も作らない
           ${endIf}
           Sleep 50
           IntOp $R2 $R2 + 1
@@ -144,10 +164,15 @@
       ${StdUtils.TestParameter} $R9 "relaunch"
       ${if} $R9 == "true"
         ${StdUtils.ExecShellAsUser} $R9 "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "open" "--updated"
+        ; エクスプローラーを通して開くので、エクスプローラーが動いていないと失敗する
+        ${if} $R9 != "ok"
+        ${andIf} $R9 != "fallback"
+          Exec '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --updated'
+        ${endIf}
       ${endIf}
       ${if} $R3 == 0
         Delete "$INSTDIR\update-ready.json"
-        Delete "$INSTDIR\switching"
+        Delete "$INSTDIR\switching-*"
         RMDir /r "$INSTDIR.old"
         ; electron-updater は、次の更新で変わった部分だけをダウンロードするために、今の版のインストーラを使う
         CopyFiles /SILENT "$EXEPATH" "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"

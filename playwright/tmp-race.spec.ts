@@ -31,13 +31,12 @@ const installDir = path.join(
   'Programs/vrchat-albums',
 );
 const exe = path.join(installDir, 'VRChatAlbums.exe');
-const DEBUG_PORT = 9333;
 
 test.skip(
   process.platform !== 'win32' || fixtures === '',
   'インストーラを用意した Windows の CI だけで走らせるテスト',
 );
-test.describe.configure({ mode: 'default', retries: 0, timeout: 300_000 });
+test.describe.configure({ mode: 'default', retries: 0, timeout: 120_000 });
 
 const powershell = (command: string): string =>
   execFileSync('powershell', ['-NoProfile', '-Command', command], {
@@ -80,18 +79,24 @@ const installerCount = (): number =>
   );
 
 /** 利用者がアイコンから開いたときと同じく、テストやインストーラの子ではないプロセスとして始める */
-// ショートカットと同じに、現在のフォルダをインストール先にして開く
-const startAppCommand = `Start-Process '${exe}' -WorkingDirectory '${installDir}' -ArgumentList '--remote-debugging-port=${DEBUG_PORT}'`;
+/** 開いたアプリの画面につなぐ番号。終わった直後のアプリの番号は使えないことがあるので、開くたびに変える */
+let debugPort = 9333;
+
+/** ショートカットから開くと、現在のフォルダはインストール先になる */
+const startAppCommand = (directory = installDir): string => {
+  debugPort += 1;
+  return `Start-Process '${exe}' -WorkingDirectory '${directory}' -ArgumentList '--remote-debugging-port=${debugPort}'`;
+};
 
 const startApp = (): void => {
-  powershell(startAppCommand);
+  powershell(startAppCommand());
 };
 
 /** アプリの画面につなぐ。閉じるのは接続だけで、アプリは動き続ける */
 const withPage = async (run: (page: Page) => Promise<void>): Promise<void> => {
   let browser: Browser | undefined;
   await expect(async () => {
-    browser = await chromium.connectOverCDP(`http://127.0.0.1:${DEBUG_PORT}`);
+    browser = await chromium.connectOverCDP(`http://127.0.0.1:${debugPort}`);
     expect(browser.contexts()[0]?.pages().length).toBeGreaterThan(0);
   }).toPass({ timeout: 60_000 });
   const page = browser?.contexts()[0]?.pages()[0];
@@ -214,21 +219,19 @@ const wait = (ms: number): Promise<void> =>
   });
 
 
-const out = process.env.DIAG_DIR ?? '';
-for (const [index, delayMs] of [0, 0, 0, 20, 50, 100, 200, 400].entries()) {
-  test(`race ${index} ${delayMs}`, async () => {
+for (let index = 0; index < 14; index += 1) {
+  const spin = index * 4;
+  test(`race ${index} +${spin}ms`, async () => {
     await openOldWithUpdateReady();
-    const port = 9400 + index;
-    const start = startAppCommand.replace(String(DEBUG_PORT), String(port));
     powershell(
-      `(Get-Process VRChatAlbums | Where-Object MainWindowHandle -ne 0).CloseMainWindow(); while (Get-Process VRChatAlbums -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 5 }; Start-Sleep -Milliseconds ${delayMs}; ${start}`,
+      `(Get-Process VRChatAlbums | Where-Object MainWindowHandle -ne 0).CloseMainWindow(); while (-not (Get-Process VRChatAlbums-Setup* -ErrorAction SilentlyContinue)) { }; $s=[Diagnostics.Stopwatch]::StartNew(); while ((Test-Path '${installDir}.next') -and -not (Test-Path '${installDir}.next\\switching-*')) { }; while ($s.ElapsedMilliseconds -lt 0) {}; $t=[Diagnostics.Stopwatch]::StartNew(); while ($t.ElapsedMilliseconds -lt ${spin}) {}; $p=[Diagnostics.Process]::new(); $p.StartInfo.FileName='${exe}'; $p.StartInfo.UseShellExecute=$false; $p.StartInfo.WorkingDirectory='${os.tmpdir()}'; $p.StartInfo.Arguments='--remote-debugging-port=${(debugPort += 1)}'; for ($i=0; $i -lt 200; $i++) { try { [void]$p.Start(); break } catch { Start-Sleep -Milliseconds 1 } }; "misses=$i"`,
     );
     await expect.poll(runningPids, { timeout: 30_000 }).not.toBe('');
     const opened = runningPids();
-    await wait(8_000);
-    const http9 = powershell(`try { (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:${port}/json/version -TimeoutSec 5).Content } catch { "ERR $_" }`);
-    const procs = powershell(`Get-CimInstance Win32_Process -Filter "Name='VRChatAlbums.exe'" | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.ExecutablePath) $($_.CommandLine.Substring(0,[Math]::Min(260,$_.CommandLine.Length)))" }; Get-Process VRChatAlbums | Where-Object MainWindowHandle -ne 0 | ForEach-Object { "TITLE [$($_.MainWindowTitle)]" }`);
-    powershell(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $m=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($m).CopyFromScreen(0,0,0,0,$m.Size); $m.Save('${out}\\race${index}.png')`);
-    console.log(`RACE ${index} delay=${delayMs} same=${opened === runningPids()} installed=${installedVersion()} dirs=${['', '.next', '.old'].map((x) => `${x}:${fs.existsSync(installDir + x)}`).join(',')}\nHTTP ${http9.replaceAll('\n', ' ')}\n${procs}`);
+    await wait(7_000);
+    const same = opened === runningPids();
+    const version = same ? await runningVersion() : 'GONE';
+    console.log(`RACE ${index} spin=${spin} same=${same} running=${version} installed=${installedVersion()} dirs=${['', '.next', '.old'].map((x) => `${x}:${fs.existsSync(installDir + x)}`).join(',')}`);
+    expect(installedVersion()).toContain(version);
   });
 }

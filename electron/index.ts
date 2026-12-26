@@ -111,8 +111,17 @@ const lifecycle = createAppLifecycle({
   platform: process.platform,
 });
 
-/** 利用者の操作（トレイ・Dock・二重起動）でウィンドウを出す。終了の手順の間は出さない */
+/** 起動の始めに、用意した更新への切り替えを試している間か */
+let isSwitchingOnStartup = false;
+
+/**
+ * 利用者の操作（トレイ・Dock・二重起動）でウィンドウを出す。終了の手順の間は出さない。
+ * 起動の始めの切り替えの間も出さない。処理本体を起動する前なので、出しても画面とつながらない
+ */
 const showWindow = (): void => {
+  if (isSwitchingOnStartup) {
+    return;
+  }
   lifecycle.whenRunning(() => {
     revealWindow(electronUtil.createOrGetWindow());
   });
@@ -156,10 +165,12 @@ const initializeApp = async () => {
     // ショートカットから開くと、現在のフォルダはインストール先になる。アプリから開いた画像ビューアなどが
     // 引き継ぐと、アプリを閉じた後も使われたままになり、フォルダの名前を替えられない
     process.chdir(os.homedir());
+    isSwitchingOnStartup = true;
     if (await stagedUpdate.switchOnStartup()) {
       app.quit();
       return;
     }
+    isSwitchingOnStartup = false;
     // 二重起動ですぐ終わるアプリは切り替えないよう、確かめた後で登録する。
     // PC の終了と一緒に終わるときは quit が届かないので、次に開いたときに切り替える
     app.on('quit', stagedUpdate.switchOnQuit);

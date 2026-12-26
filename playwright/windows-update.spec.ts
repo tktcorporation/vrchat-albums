@@ -31,7 +31,6 @@ const installDir = path.join(
   'Programs/vrchat-albums',
 );
 const exe = path.join(installDir, 'VRChatAlbums.exe');
-const DEBUG_PORT = 9333;
 
 test.skip(
   process.platform !== 'win32' || fixtures === '',
@@ -80,18 +79,24 @@ const installerCount = (): number =>
   );
 
 /** 利用者がアイコンから開いたときと同じく、テストやインストーラの子ではないプロセスとして始める */
-// ショートカットと同じに、現在のフォルダをインストール先にして開く
-const startAppCommand = `Start-Process '${exe}' -WorkingDirectory '${installDir}' -ArgumentList '--remote-debugging-port=${DEBUG_PORT}'`;
+/** 開いたアプリの画面につなぐ番号。終わった直後のアプリの番号は使えないことがあるので、開くたびに変える */
+let debugPort = 9333;
+
+/** ショートカットから開くと、現在のフォルダはインストール先になる */
+const startAppCommand = (directory = installDir): string => {
+  debugPort += 1;
+  return `Start-Process '${exe}' -WorkingDirectory '${directory}' -ArgumentList '--remote-debugging-port=${debugPort}'`;
+};
 
 const startApp = (): void => {
-  powershell(startAppCommand);
+  powershell(startAppCommand());
 };
 
 /** アプリの画面につなぐ。閉じるのは接続だけで、アプリは動き続ける */
 const withPage = async (run: (page: Page) => Promise<void>): Promise<void> => {
   let browser: Browser | undefined;
   await expect(async () => {
-    browser = await chromium.connectOverCDP(`http://127.0.0.1:${DEBUG_PORT}`);
+    browser = await chromium.connectOverCDP(`http://127.0.0.1:${debugPort}`);
     expect(browser.contexts()[0]?.pages().length).toBeGreaterThan(0);
   }).toPass({ timeout: 60_000 });
   const page = browser?.contexts()[0]?.pages()[0];
@@ -228,12 +233,21 @@ test('閉じるだけで、次に開くと新しい版になる', async () => {
   await expect.poll(runningVersion, { timeout: 60_000 }).toBe(versionOf('new'));
 });
 
-for (const delayMs of [0, 300, 1_000]) {
-  test(`閉じて ${delayMs} ミリ秒後に開き直しても、開いたアプリは終わらない`, async () => {
+// 切り替えはフォルダの名前を 2 回替える。その直前に起動したアプリは、まだ中のファイルを開いていないことがある
+for (const [moment, waitCommand, directory] of [
+  ['終わった直後に', '', installDir],
+  [
+    'インストーラが切り替え始めたときに',
+    `while ((Test-Path '${installDir}.next') -and -not (Test-Path '${installDir}.next\\switching-*')) { }`,
+    os.tmpdir(),
+  ],
+  ['1 秒後に', 'Start-Sleep 1', installDir],
+] as const) {
+  test(`閉じて、${moment}開き直しても、開いたアプリは終わらない`, async () => {
     await openOldWithUpdateReady();
-    // 終わった直後に開き直せるよう、閉じるのも開くのも 1 回の PowerShell で済ませる
+    // PowerShell の起動を待つ間に時機を逃さないよう、閉じるのも開くのも 1 回で済ませる
     powershell(
-      `(Get-Process VRChatAlbums | Where-Object MainWindowHandle -ne 0).CloseMainWindow(); while (Get-Process VRChatAlbums -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 5 }; Start-Sleep -Milliseconds ${delayMs}; ${startAppCommand}`,
+      `(Get-Process VRChatAlbums | Where-Object MainWindowHandle -ne 0).CloseMainWindow(); while (Get-Process VRChatAlbums -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 5 }; ${waitCommand}; ${startAppCommand(directory)}`,
     );
     await expect.poll(runningPids, { timeout: 30_000 }).not.toBe('');
     const opened = runningPids();
@@ -242,9 +256,9 @@ for (const delayMs of [0, 300, 1_000]) {
     await wait(15_000);
     expect(runningPids()).toBe(opened);
     expect(installerCount()).toBe(0);
+    expect(installedVersion()).toContain(await runningVersion());
 
     // 開き直しが先で切り替わらなかったときは、次に閉じたときに切り替わる
-    console.log(`${delayMs} ms: ${await runningVersion()}`);
     await closeApp();
     await expect
       .poll(installedVersion, { timeout: 15_000 })
@@ -298,7 +312,7 @@ for (const [moment, awaited] of [
     if (awaited !== null) {
       // 1 回で済ませる。PowerShell を起動し直す間に、古い版の本体が消えることがある
       powershell(
-        `while (-not (Get-Process '${awaited}' -ErrorAction SilentlyContinue)) { Start-Sleep -Milliseconds 50 }; ${startAppCommand}`,
+        `while (-not (Get-Process '${awaited}' -ErrorAction SilentlyContinue)) { Start-Sleep -Milliseconds 50 }; ${startAppCommand()}`,
       );
     }
 
