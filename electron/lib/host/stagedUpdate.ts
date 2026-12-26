@@ -106,7 +106,7 @@ export interface StagedUpdateDeps {
 }
 
 /**
- * インストーラを起動する。アプリが終わった後も動き続け、アプリの負荷の邪魔をしないよう優先度を下げる。
+ * インストーラを起動する。アプリが終わった後も動き続ける。
  *
  * 現在のフォルダはインストール先の外にする。中にあると、フォルダの名前を替えられない。
  */
@@ -202,6 +202,7 @@ export const createStagedUpdate = ({
       const child = spawnInstaller(installerPath, ['/S', '--stage-update']);
       const { pid } = child;
       if (pid !== undefined) {
+        // 利用者はアプリを使っている最中なので、展開で重くしない
         Effect.runSync(
           Effect.try(() =>
             os.setPriority(pid, os.constants.priority.PRIORITY_BELOW_NORMAL),
@@ -368,6 +369,8 @@ export const createStagedUpdate = ({
     },
     switchAndRelaunch: async () => {
       relaunchRequested = true;
+      // 用意の途中に始めたインストーラは、通常のインストーラも含めて、何もせずに終わる
+      await staging?.done;
       const ready = findPending();
       return ready !== null && tryRelaunch(ready, BUSY_RETRIES);
     },

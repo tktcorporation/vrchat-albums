@@ -246,6 +246,18 @@ describe('「再起動して更新」', () => {
     expect(calls).toBe(2);
   });
 
+  it('用意の途中なら、終わるのを待って切り替える', async () => {
+    const env = setup();
+    void env.staged.stage(installerPath, '1.1.0');
+    await spawned(env, 1);
+    const relaunched = env.staged.switchAndRelaunch();
+    extract();
+    env.children[0]?.emit('exit', 0);
+
+    await expect(relaunched).resolves.toBe(true);
+    expect(env.argsOf(1)).toContain('--relaunch');
+  });
+
   it('始められずに通常のインストーラに任せたら、終了のときに重ねて始めない', async () => {
     const env = setup();
     await stageAll(env);
