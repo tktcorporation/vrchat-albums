@@ -8,6 +8,12 @@ const mocks = vi.hoisted(() => ({
   copy: vi.fn(),
   drag: vi.fn(),
   openInPhotoApp: vi.fn(),
+  /** いつも失敗する操作 */
+  failing:
+    (message: string) =>
+    ({ onError }: { onError: (error: unknown) => void }) => ({
+      mutate: () => onError(new Error(message)),
+    }),
   setViewerFullScreen: vi.fn(),
   maximize: vi.fn(),
   close: vi.fn(),
@@ -26,7 +32,8 @@ vi.mock('@/trpc', () => ({
         vrchatPhoto: { getVRChatPhotoOriginal: mocks.original },
       }),
     electronUtil: {
-      openUrlInDefaultBrowser: { useMutation: () => ({ mutate: vi.fn() }) },
+      openUrlInDefaultBrowser: { useMutation: mocks.failing('開けません') },
+      copyTextToClipboard: { useMutation: mocks.failing('写せません') },
     },
     vrchatPhoto: {
       getVRChatPhotoFileSize: { useQuery: () => ({ data: 2_621_440 }) },
@@ -53,7 +60,7 @@ vi.mock('../components/Visit/useVisit', () => ({
     name: 'World',
     players: [{ id: '1', playerName: 'Alice' }],
     playerCount: 1,
-    urls: null,
+    urls: { world: 'https://example.com/world', instance: null },
   }),
 }));
 vi.mock('../components/Visit/WorldImage', () => ({ WorldImage: () => null }));
@@ -373,6 +380,16 @@ describe('写真のウィンドウ', () => {
     press('i', { code: 'KeyI' });
     expect(screen.getByText('Alice')).toBeTruthy();
     expect(screen.getByText('2.5 MB')).toBeTruthy();
+  });
+
+  it.each([
+    ['ワールド', '開けません'],
+    ['ワールドのURLをコピー', '写せません'],
+  ])('情報の「%s」に失敗したら、このウィンドウで知らせる', (name, message) => {
+    open();
+    press('i', { code: 'KeyI' });
+    fireEvent.click(screen.getByRole('button', { name }));
+    expect(screen.getByText(message)).toBeTruthy();
   });
 
   it('写真が読めないときは、そのことを知らせる', () => {
