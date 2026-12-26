@@ -9,6 +9,7 @@ import { logger } from '../logger';
 import {
   type AutoUpdaterSource,
   canAutoInstallUpdates,
+  canInstallUpdatesOnQuit,
   createElectronUpdater,
   FORCE_QUIT_AFTER_INSTALL_MS,
 } from './electronUpdater';
@@ -81,17 +82,43 @@ describe('createElectronUpdater', () => {
     vi.clearAllMocks();
   });
 
-  it('自動インストールできない場合は自動ダウンロードと終了時インストールを無効にする', () => {
+  it('macOS では自動でダウンロードせず、終了時にも入れない', () => {
     const { fake, autoUpdater } = createFakeAutoUpdater();
-    createElectronUpdater(autoUpdater, noPrepare, noop, false);
+    createElectronUpdater(
+      autoUpdater,
+      noPrepare,
+      noop,
+      canAutoInstallUpdates('darwin'),
+      canInstallUpdatesOnQuit('darwin'),
+    );
 
     expect(fake.autoDownload).toBe(false);
     expect(fake.autoInstallOnAppQuit).toBe(false);
   });
 
-  it('自動インストールできる場合は自動ダウンロードと終了時インストールを有効にする', () => {
+  it('Windows では自動でダウンロードするが、開き直したアプリを巻き込まないよう終了時には入れない', () => {
     const { fake, autoUpdater } = createFakeAutoUpdater();
-    createElectronUpdater(autoUpdater, noPrepare, noop, true);
+    createElectronUpdater(
+      autoUpdater,
+      noPrepare,
+      noop,
+      canAutoInstallUpdates('win32'),
+      canInstallUpdatesOnQuit('win32'),
+    );
+
+    expect(fake.autoDownload).toBe(true);
+    expect(fake.autoInstallOnAppQuit).toBe(false);
+  });
+
+  it('Linux では自動でダウンロードし、終了時にも入れる', () => {
+    const { fake, autoUpdater } = createFakeAutoUpdater();
+    createElectronUpdater(
+      autoUpdater,
+      noPrepare,
+      noop,
+      canAutoInstallUpdates('linux'),
+      canInstallUpdatesOnQuit('linux'),
+    );
 
     expect(fake.autoDownload).toBe(true);
     expect(fake.autoInstallOnAppQuit).toBe(true);
@@ -362,6 +389,7 @@ describe('createElectronUpdater', () => {
         autoUpdater,
         { ...noPrepare, forceQuit },
         noop,
+        true,
         true,
       );
 

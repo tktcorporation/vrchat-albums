@@ -75,6 +75,9 @@ const config = {
     target: 'nsis',
     icon: 'assets/icon-win.png',
   },
+  nsis: {
+    include: 'installer/windows.nsh',
+  },
   linux: {
     target: 'AppImage',
     icon: 'assets/icon-linux.png',
