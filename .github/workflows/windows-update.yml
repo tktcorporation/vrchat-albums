@@ -3,6 +3,8 @@ name: Windows Update
 # インストールした本物のアプリで、更新の前後の動きを確かめる（playwright/windows-update.spec.ts）。
 # 2 つの版のインストーラを作るので、更新とインストーラに関わる変更のときだけ走らせる。
 on:
+  push:
+    branches: [claude/project-thread-jdlkxv]
   pull_request:
     paths:
       - '.github/workflows/windows-update.yml'
@@ -11,6 +13,7 @@ on:
       - 'electron/index.ts'
       - 'electron/lib/appLifecycle.ts'
       - 'electron/lib/host/electronUpdater.ts'
+      - 'electron/lib/host/stagedUpdate.ts'
       - 'playwright/windows-update.spec.ts'
       - 'pnpm-lock.yaml'
       - 'src/v2/components/HeaderUpdateAction.tsx'
@@ -26,7 +29,7 @@ permissions:
 jobs:
   update:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       WINDOWS_UPDATE_DIR: ${{ github.workspace }}/update-fixtures
     steps:

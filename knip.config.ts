@@ -64,6 +64,8 @@ const config: KnipConfig = {
         '@antfu/ni',
         // electron-builder の optional peer dependency（直接 import されないが macOS/Windows ビルドに必要）
         'electron-builder-squirrel-windows',
+        // Electron が持つ組み込みモジュール
+        'original-fs',
       ],
     },
     'packages/exif-native': {

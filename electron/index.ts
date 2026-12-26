@@ -1,3 +1,5 @@
+import * as path from 'node:path';
+
 /**
  * main プロセスの入口。ウィンドウ・トレイ・自動更新・OS の操作・エラー監視の初期化を受け持つ。
  *
@@ -7,6 +9,7 @@
 import { captureException, captureMessage } from '@sentry/electron/main';
 import { app, BrowserWindow, dialog } from 'electron';
 import { autoUpdater } from 'electron-updater';
+import * as originalFs from 'original-fs';
 
 import { registerWindowControls, revealWindow } from './appWindow';
 import * as electronUtil from './electronUtil';
@@ -17,6 +20,7 @@ import {
   createElectronHostShell,
 } from './lib/host/electronHost';
 import { createElectronUpdater } from './lib/host/electronUpdater';
+import { createStagedUpdate } from './lib/host/stagedUpdate';
 import { configureErrorReporting, logger } from './lib/logger';
 import {
   initializeMainSentry,
@@ -51,6 +55,16 @@ configureErrorReporting({
 // 処理本体の起動より先に初期化する
 initializeMainSentry(readSettings);
 
+/** インストールした Windows のアプリでだけ、更新を裏で用意して切り替える */
+const stagedUpdate =
+  process.platform === 'win32' && app.isPackaged
+    ? createStagedUpdate({
+        installDir: path.dirname(app.getPath('exe')),
+        currentVersion: app.getVersion(),
+        fs: originalFs,
+      })
+    : null;
+
 const backend = createBackendSupervisor({
   hostInfo,
   errorReporting: isMainSentryInitialized(),
@@ -66,6 +80,7 @@ const backend = createBackendSupervisor({
       prepareQuit: () => lifecycle.shutdown('installUpdate'),
       forceQuit: () => lifecycle.forceQuit(),
     },
+    stagedUpdate,
     (status) => backend.send({ kind: 'updateStatus', status }),
   ),
   // lifecycle は下で作る。この関数は処理本体の起動（app の準備の後）にだけ呼ばれる
@@ -134,6 +149,19 @@ const initializeApp = async () => {
       app.quit();
       return;
     }
+  }
+
+  if (stagedUpdate) {
+    if (stagedUpdate.switchOnStartup()) {
+      app.quit();
+      return;
+    }
+    // 二重起動ですぐ終わるアプリは切り替えないよう、確かめた後で登録する。
+    // PC の終了と一緒に終わるときは quit が届かないので、次に開いたときに切り替える
+    app.on('quit', () => {
+      stagedUpdate.cancelStaging();
+      stagedUpdate.startSwitch({ relaunch: false });
+    });
   }
 
   backend.start();
