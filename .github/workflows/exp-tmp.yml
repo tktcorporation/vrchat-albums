@@ -1,0 +1,37 @@
+name: exp-tmp
+on:
+  push:
+permissions:
+  contents: read
+concurrency:
+  group: exp-tmp-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Download published installers
+        shell: bash
+        run: |
+          source ./versions.env
+          for v in "$OLD" "$NEW"; do
+            gh release download "v$v" -R "$GITHUB_REPOSITORY" -p "VRChatAlbums-Setup-$v.exe" -p latest.yml -D "dl/$v"
+          done
+          ls -l dl/*
+          node verify.mjs "$OLD" "$NEW"
+      - shell: bash
+        run: npx --yes pnpm@11 add playwright-core@1.65.1
+      - shell: bash
+        run: source ./versions.env && node check.mjs "$OLD" "$NEW"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots
