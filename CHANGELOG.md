@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.38.0
+
+### Minor Changes
+
+- [#966](https://github.com/tktcorporation/vrchat-albums/pull/966) [`1f26471`](https://github.com/tktcorporation/vrchat-albums/commit/1f264716fca0e99ec6c511f6e91ff8fcc68e8c7f) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 写真をつかんで、ブラウザのアップロード欄や Discord、フォルダへそのまま落とせるようにしました。渡るのは元の写真ファイルで、複数選んでからつかむと、選んだ分をまとめて渡せます。拡大して見ている写真は、下の写真の列からつかめます。
+
 ## 0.37.0
 
 ### Minor Changes
