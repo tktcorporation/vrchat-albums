@@ -135,11 +135,12 @@ describe('用意', () => {
     const env = setup();
     const done = env.staged.stage(installerPath, '1.1.0');
     const busyCount = 20;
+    await vi.advanceTimersByTimeAsync(0);
     for (let index = 0; index < busyCount; index += 1) {
-      await spawned(env, index + 1);
       env.children[index]?.emit('exit', 2);
+      await vi.advanceTimersByTimeAsync(2_000);
     }
-    await spawned(env, busyCount + 1);
+    expect(env.children).toHaveLength(busyCount + 1);
     extract();
     env.children[busyCount]?.emit('exit', 0);
 

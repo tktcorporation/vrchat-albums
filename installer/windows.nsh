@@ -55,11 +55,13 @@
   !macro customInit
     ${StdUtils.TestParameter} $R9 "stage-update"
     ${if} $R9 == "true"
+      ; 3 は展開の失敗。空き容量が無いと、この先の命令の途中で終わることがあるので、先に決めておく。
+      ; NSIS が自分で終わるときの 1 と 2 は使わない。別のインストーラが動いていて始められないときと区別する
+      SetErrorLevel 3
       InitPluginsDir
       RMDir /r "$INSTDIR.next"
       ${if} ${FileExists} "$INSTDIR.next\*.*"
         ; 使われていて消せない古いファイルに、新しい版を混ぜない
-        SetErrorLevel 3
         Quit
       ${endIf}
       !ifdef COMPRESS
@@ -79,7 +81,7 @@
       File "/oname=${UNINSTALL_FILENAME}" "${UNINSTALLER_OUT_FILE}"
       ${if} ${Errors}
       ${orIf} $R0 < ${APP_64_UNPACKED_SIZE}
-        StrCpy $R3 3 ; 展開の失敗。NSIS が自分で終わるときの 1 と 2 は使わない
+        StrCpy $R3 3
       ${else}
         StrCpy $R3 0
       ${endIf}
