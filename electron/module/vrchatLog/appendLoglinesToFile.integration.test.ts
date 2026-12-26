@@ -8,8 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerHost } from '../../lib/host';
 import { createTestHost } from '../../lib/host/testHost';
 import { withLogSyncLock } from '../logSync/lock';
-import { readStoredLinesSince } from './fileHandlers';
-import { readAllStoredLines } from './fileHandlers/logStorageManager';
+import { readStoredLinesSkippingUnreadable } from './fileHandlers';
+import { readAllStoredLinesOrFail } from './fileHandlers/logStorageManager';
 import { type VRChatLogLine, VRChatLogLineSchema } from './model';
 import { appendLoglinesToFile, createDedupCache } from './service';
 
@@ -137,7 +137,9 @@ describe('logStore のファイルの読み書き', () => {
     seed(path.join(logStoreDir, 'logStore.txt'), '2023.01.01 12:00:00 A');
     const onFilesRead = vi.fn();
 
-    expect(await readStoredLinesSince({ onFilesRead })).toEqual({
+    expect(
+      await readStoredLinesSkippingUnreadable({ range: 'all', onFilesRead }),
+    ).toEqual({
       lines: [
         '2023.01.01 12:00:00 A',
         '2024.05.01 12:00:00 B',
@@ -161,8 +163,8 @@ describe('logStore のファイルの読み書き', () => {
       seed(monthFile(yearMonth), `${yearMonth}\n`);
     }
 
-    const { lines } = await readStoredLinesSince({
-      since: new Date('2024-01-15T00:00:00'),
+    const { lines } = await readStoredLinesSkippingUnreadable({
+      range: { fromMonthOf: new Date('2024-01-15T00:00:00') },
     });
 
     expect(lines).toEqual(['2024-01', '2024-03']);
@@ -175,7 +177,7 @@ describe('logStore のファイルの読み書き', () => {
     // ファイルの場所にフォルダを置き、読み込みを失敗させる
     nodeFs.mkdirSync(monthFile('2024-02'), { recursive: true });
 
-    expect(await readStoredLinesSince({})).toEqual({
+    expect(await readStoredLinesSkippingUnreadable({ range: 'all' })).toEqual({
       lines: ['2024-01', '2024-03'],
       unreadable: [{ path: monthFile('2024-02'), cause: expect.any(Error) }],
       totalFiles: 3,
@@ -188,7 +190,9 @@ describe('logStore のファイルの読み書き', () => {
     seed(path.join(logStoreDir, '2024-04'), '');
 
     expect(
-      await readStoredLinesSince({ since: new Date('2024-04-01T00:00:00') }),
+      await readStoredLinesSkippingUnreadable({
+        range: { fromMonthOf: new Date('2024-04-01T00:00:00') },
+      }),
     ).toMatchObject({ lines: [], unreadable: [] });
   });
 
@@ -198,7 +202,9 @@ describe('logStore のファイルの読み書き', () => {
     // 自分を指すリンクは、あるのに開けない
     nodeFs.symlinkSync(legacy, legacy);
 
-    await expect(Effect.runPromise(readAllStoredLines())).rejects.toThrow();
+    await expect(
+      Effect.runPromise(readAllStoredLinesOrFail()),
+    ).rejects.toThrow();
   });
 
   it('分けて書かれた古いファイルが 1 つ読めなくても、新しい行を保存する', async () => {
@@ -218,7 +224,9 @@ describe('logStore のファイルの読み書き', () => {
     );
     seed(monthFile('2024-05'), lines.join('\n'));
 
-    expect((await readStoredLinesSince({})).lines).toEqual(lines);
+    expect(
+      (await readStoredLinesSkippingUnreadable({ range: 'all' })).lines,
+    ).toEqual(lines);
   });
 
   it('1 か月に 20 万行あるファイルを読める', async () => {
@@ -229,7 +237,7 @@ describe('logStore のファイルの読み書き', () => {
         lineCount,
       ),
     );
-    const { lines } = await readStoredLinesSince({});
+    const { lines } = await readStoredLinesSkippingUnreadable({ range: 'all' });
     expect(lines).toHaveLength(lineCount);
   });
 });

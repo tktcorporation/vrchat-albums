@@ -8,7 +8,7 @@ export { getLogLinesByLogFilePathListStreaming } from './logFileReader';
 export {
   appendLoglinesToFile,
   createDedupCache,
-  readStoredLinesSince,
+  readStoredLinesSkippingUnreadable,
 } from './logStorageManager';
 
 // 写真からのログインポート

@@ -23,8 +23,11 @@ import {
 } from './logStoreFiles';
 
 /**
- * VRChatログストレージの管理機能
- * ログファイルの保存・読み込み・整理を担当
+ * 保存したログ（logStore）の読み書き。
+ *
+ * 読む関数は、読めないファイルがあるときの動きを名前に出す。
+ * - `…OrFail`: 1 つでもあれば失敗する。欠けたまま使うと、記録を失ったり、欠けたものを渡したりする使い方のため
+ * - `…SkippingUnreadable`: 読めた分で続ける。止めると、1 つ壊れただけで、ほかの記録まで使えなくなる使い方のため
  */
 
 /**
@@ -68,8 +71,8 @@ const listMonthFiles = async (yearMonth: string): Promise<string[]> => {
   );
 };
 
-/** フォルダの中身を並べられないときも、名前が決まっている標準のファイルは返す */
-const listMonthFilesLeniently = (yearMonth: string): Promise<string[]> =>
+/** 1 か月分のファイルのパスを返す。フォルダの中身を並べられないときは、名前が決まっている標準のファイルだけを返す */
+const listMonthFilesOrStandardOne = (yearMonth: string): Promise<string[]> =>
   listMonthFiles(yearMonth).catch((error: unknown) => {
     logger.warnWithSentry({
       message: `Failed to list logStore files of ${yearMonth}`,
@@ -78,33 +81,37 @@ const listMonthFilesLeniently = (yearMonth: string): Promise<string[]> =>
     return [monthLogStoreFilePath(yearMonth)];
   });
 
+/** 保存したログのうち、どの月から後を読むか。月に分ける前の `logStore.txt` は、`all` のときだけ読む */
+export type StoredLogRange = 'all' | { readonly fromMonthOf: Date };
+
 /** 保存した行のうち、最も古いものより前の日付 */
 const BEFORE_ALL_LOGS = new Date(2000, 0, 1);
 
 /**
  * 保存済みの行を、古い順に返す。DB への登録に使う。
+ * 止めると、1 つ壊れただけで、ほかの記録も画面に出せなくなるので、読めないファイルは飛ばして `unreadable` に入れる。
  *
- * 読めないファイルがあっても、残りを読んで続ける。止めると、1 つ壊れただけで、ほかの記録も画面に出せなくなる。
- *
- * @param props.since この日時の月から後だけを読む。省くとすべて（月に分ける前の `logStore.txt` を含む）を読む
  * @param props.isNeeded 要る行か。省くとすべての行を返す
  * @param props.onFilesRead 読み始めるときと、何件か読み終えるたびに、読み終えたファイル数と総ファイル数を受け取る
  */
-export const readStoredLinesSince = async (props: {
-  since?: Date;
+export const readStoredLinesSkippingUnreadable = async (props: {
+  range: StoredLogRange;
   isNeeded?: (line: string) => boolean;
   onFilesRead?: (filesRead: number, totalFiles: number) => void;
 }): Promise<LogFilesContent & { totalFiles: number }> => {
-  const filePaths = props.since === undefined ? await listLegacyFiles() : [];
+  const { range } = props;
+  const filePaths = range === 'all' ? await listLegacyFiles() : [];
   const end = datefns.endOfMonth(new Date());
   for (
-    let month = datefns.startOfMonth(props.since ?? BEFORE_ALL_LOGS);
+    let month = datefns.startOfMonth(
+      range === 'all' ? BEFORE_ALL_LOGS : range.fromMonthOf,
+    );
     !datefns.isAfter(month, end);
     month = datefns.addMonths(month, 1)
   ) {
     pushAll(
       filePaths,
-      await listMonthFilesLeniently(datefns.format(month, 'yyyy-MM')),
+      await listMonthFilesOrStandardOne(datefns.format(month, 'yyyy-MM')),
     );
   }
   const { lines, unreadable } = await readLogFiles(filePaths, {
@@ -147,11 +154,11 @@ export const yearMonthOf = (logLine: string): string => {
  * 1 つ壊れただけで新しいログを保存できなくなり、VRChat が元のログを消した時点で失う。続けた場合に起きるのは
  * 同じ行の重複だけで、保存した行は失わない
  */
-const readStoredLinesLeniently = async (
+const readMonthLinesSkippingUnreadable = async (
   yearMonth: string,
 ): Promise<Set<string>> => {
   const { lines, unreadable } = await readLogFiles(
-    await listMonthFilesLeniently(yearMonth),
+    await listMonthFilesOrStandardOne(yearMonth),
   );
   for (const { path: filePath, cause } of unreadable) {
     logger.warnWithSentry({
@@ -222,7 +229,9 @@ export const appendLoglinesToFile = (
     for (const [yearMonth, lines] of groupByMonth(props.logLines)) {
       const storedLines =
         dedupCache.get(yearMonth) ??
-        (yield* Effect.promise(() => readStoredLinesLeniently(yearMonth)));
+        (yield* Effect.promise(() =>
+          readMonthLinesSkippingUnreadable(yearMonth),
+        ));
       dedupCache.set(yearMonth, storedLines);
 
       const newLines = excludeStored(lines, storedLines);
@@ -254,7 +263,7 @@ const accessLogStore = <A>(
   });
 
 /** ファイルの行を、渡した順につなげて返す。読めないファイルが 1 つでもあれば失敗する */
-const readAllLines = (
+const readFilesOrFail = (
   listFiles: () => Promise<string[]>,
 ): Effect.Effect<string[], LogStoreAccessFailed> =>
   accessLogStore(async () => {
@@ -266,11 +275,11 @@ const readAllLines = (
   });
 
 /** 1 か月分の保存済みの行を、保存した順に返す。読めないファイルが 1 つでもあれば失敗する */
-const readStoredLines = (yearMonth: string) =>
-  readAllLines(() => listMonthFiles(yearMonth));
+const readMonthLinesOrFail = (yearMonth: string) =>
+  readFilesOrFail(() => listMonthFiles(yearMonth));
 
 /** 月に分ける前の版が書いた `logStore.txt` の行。ファイルが無ければ空を返す */
-const readLegacyLines = () => readAllLines(listLegacyFiles);
+const readLegacyLinesOrFail = () => readFilesOrFail(listLegacyFiles);
 
 /**
  * 渡した月と、その次の月の保存済みの行を、月の順に返す。`logStore.txt` の行も、それぞれの月に入れる。
@@ -278,11 +287,11 @@ const readLegacyLines = () => readAllLines(listLegacyFiles);
  * 次の月も読むのは、ワールド参加の名前の行が、ID の行の次の月に入ることがあるため。
  * 読めないファイルが 1 つでもあれば失敗する。
  */
-export const readStoredLinesAround = (
+export const readStoredMonthsWithNextOrFail = (
   yearMonths: Iterable<string>,
 ): Effect.Effect<string[], LogStoreAccessFailed> =>
   Effect.gen(function* () {
-    const legacyLines = groupByMonth(yield* readLegacyLines());
+    const legacyLines = groupByMonth(yield* readLegacyLinesOrFail());
     const months = new Set(
       [...yearMonths].flatMap((yearMonth) => {
         const [year, month] = yearMonth.split('-').map(Number);
@@ -293,7 +302,7 @@ export const readStoredLinesAround = (
     const storedLines: string[] = [];
     for (const yearMonth of [...months].toSorted()) {
       pushAll(storedLines, legacyLines.get(yearMonth) ?? []);
-      pushAll(storedLines, yield* readStoredLines(yearMonth));
+      pushAll(storedLines, yield* readMonthLinesOrFail(yearMonth));
     }
     return storedLines;
   });
@@ -303,12 +312,12 @@ export const readStoredLinesAround = (
  *
  * 書き出しに使う。一部が欠けたまま「書き出せた」と伝えないよう、読めないファイルが 1 つでもあれば失敗する。
  */
-export const readAllStoredLines = (): Effect.Effect<
+export const readAllStoredLinesOrFail = (): Effect.Effect<
   { yearMonth: string; line: string }[],
   LogStoreAccessFailed
 > =>
   Effect.gen(function* () {
-    const legacyLines = groupByMonth(yield* readLegacyLines());
+    const legacyLines = groupByMonth(yield* readLegacyLinesOrFail());
     const names = yield* accessLogStore(() =>
       nodeFs.promises.readdir(getLogStoreDir()).catch((error: unknown) =>
         match(error)
@@ -326,7 +335,7 @@ export const readAllStoredLines = (): Effect.Effect<
     for (const yearMonth of [...months].toSorted()) {
       const lines = new Set([
         ...(legacyLines.get(yearMonth) ?? []),
-        ...(yield* readStoredLines(yearMonth)),
+        ...(yield* readMonthLinesOrFail(yearMonth)),
       ]);
       for (const line of lines) {
         storedLines.push({ yearMonth, line });
@@ -346,11 +355,11 @@ export const findUnstoredLines = (
 ): Effect.Effect<LogLinesByMonth, LogStoreAccessFailed> =>
   Effect.gen(function* () {
     const unstored = new Map<string, readonly VRChatLogLine[]>();
-    const legacyLines = yield* readLegacyLines();
+    const legacyLines = yield* readLegacyLinesOrFail();
     for (const [yearMonth, lines] of groupByMonth(logLines)) {
       const storedLines = new Set([
         ...legacyLines,
-        ...(yield* readStoredLines(yearMonth)),
+        ...(yield* readMonthLinesOrFail(yearMonth)),
       ]);
       const newLines = excludeStored(lines, storedLines);
       if (newLines.length > 0) {

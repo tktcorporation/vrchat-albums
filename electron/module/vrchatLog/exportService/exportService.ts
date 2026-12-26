@@ -17,7 +17,7 @@ import {
   type RecordLines,
 } from '../converters/dbToLogStore';
 import {
-  readAllStoredLines,
+  readAllStoredLinesOrFail,
   yearMonthOf,
 } from '../fileHandlers/logStorageManager';
 import { monthFileName } from '../fileHandlers/logStoreFiles';
@@ -365,7 +365,7 @@ const collectLines = (
   period: LogPeriod,
 ): Effect.Effect<ReadonlyMap<string, readonly string[]>, ExportLogReadFailed> =>
   Effect.gen(function* () {
-    const storedLines = yield* readAllStoredLines();
+    const storedLines = yield* readAllStoredLinesOrFail();
     const records = yield* Effect.try({
       try: () => listLogRecords({}),
       catch: toError,

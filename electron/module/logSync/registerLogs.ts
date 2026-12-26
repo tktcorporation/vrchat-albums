@@ -12,6 +12,7 @@ import {
   toLogRecordKey,
 } from '../logInfo/logRecords';
 import type { VRChatLogFileError } from '../vrchatLog/error';
+import type { StoredLogRange } from '../vrchatLog/fileHandlers/logStorageManager';
 import type { VRChatLogLine } from '../vrchatLog/model';
 import * as vrchatLogService from '../vrchatLog/service';
 import type { VRChatPlayerJoinLogModel } from '../VRChatPlayerJoinLogModel/playerJoinInfoLog.model';
@@ -110,18 +111,16 @@ const dropOlderThanLatest = (
 
 /**
  * 保存したログから出来事を読む。読めないファイルは記録に残して飛ばし、読めた分を返す。1 つも読めなければ失敗する。
- *
- * @param since この日時の月から後を読む。省けばすべて
  */
 const readStoredLogInfos = (
-  since: Date | undefined,
+  range: StoredLogRange,
   progress: InitProgressRun,
 ): Effect.Effect<LogInfo[], VRChatLogFileError> =>
   Effect.gen(function* () {
     const result = yield* logStep(
-      `stored log read since ${since?.toISOString() ?? 'the beginning'}`,
+      `stored log read from ${range === 'all' ? 'the beginning' : range.fromMonthOf.toISOString()}`,
       vrchatLogService.loadStoredLogInfos({
-        since,
+        range,
         onFilesRead: (filesRead, totalFiles) => {
           progress.stage(
             'log_load',
@@ -167,7 +166,7 @@ const readLogInfos = (
   Effect.gen(function* () {
     if (source.kind === 'allStored') {
       return {
-        logInfos: yield* readStoredLogInfos(undefined, progress),
+        logInfos: yield* readStoredLogInfos('all', progress),
         progressPercent: LOG_LOAD_READ_SHARE_PERCENT,
       };
     }
@@ -192,7 +191,10 @@ const readLogInfos = (
         ({ message }) => new LatestRecordsReadFailed({ message }),
       ),
     );
-    const logInfos = yield* readStoredLogInfos(toReadStart(latest), progress);
+    const logInfos = yield* readStoredLogInfos(
+      { fromMonthOf: toReadStart(latest) },
+      progress,
+    );
     return {
       logInfos: dropOlderThanLatest(logInfos, latest),
       progressPercent: LOG_LOAD_READ_SHARE_PERCENT,

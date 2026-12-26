@@ -16,7 +16,7 @@ import {
 } from '../../logSync/service';
 import {
   type LogStoreAccessFailed,
-  readStoredLinesAround,
+  readStoredMonthsWithNextOrFail,
   removeLogLines,
 } from '../fileHandlers/logStorageManager';
 import { castToVRChatLogLine } from '../model';
@@ -71,7 +71,7 @@ const findRemainingRecords = (
 ): Effect.Effect<LogInfo[], LogStoreAccessFailed> =>
   Effect.gen(function* () {
     const added = new Set<string>(Object.values(journal.addedLines).flat());
-    const remainingLines = (yield* readStoredLinesAround([
+    const remainingLines = (yield* readStoredMonthsWithNextOrFail([
       ...Object.keys(journal.addedLines),
       ...journal.addedRecords.map(({ at }) => datefns.format(at, 'yyyy-MM')),
     ])).filter((line) => !added.has(line));

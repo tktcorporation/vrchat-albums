@@ -11,7 +11,7 @@ import {
   createDedupCache,
   getLogLinesByLogFilePathListStreaming,
   importLogLinesFromPhotoPaths,
-  readStoredLinesSince,
+  readStoredLinesSkippingUnreadable,
 } from './fileHandlers';
 import { castToVRChatLogLine } from './model';
 // パーサー機能のインポート
@@ -46,21 +46,22 @@ const LOADED_PATTERNS = [
 /**
  * 保存したログから、出来事を読む。読めないファイルがあっても、読めた分を返す。
  *
- * @param props.since `readStoredLinesSince` を参照
- * @param props.onFilesRead `readStoredLinesSince` を参照
+ * @param props.range `StoredLogRange` を参照
+ * @param props.onFilesRead `readStoredLinesSkippingUnreadable` を参照
  */
 export const loadStoredLogInfos = (
   props: Pick<
-    Parameters<typeof readStoredLinesSince>[0],
-    'since' | 'onFilesRead'
+    Parameters<typeof readStoredLinesSkippingUnreadable>[0],
+    'range' | 'onFilesRead'
   >,
 ): Effect.Effect<LogInfoPartialSuccessResult> =>
   Effect.promise(async () => {
-    const { lines, unreadable, totalFiles } = await readStoredLinesSince({
-      ...props,
-      isNeeded: (line) =>
-        LOADED_PATTERNS.some((pattern) => line.includes(pattern)),
-    });
+    const { lines, unreadable, totalFiles } =
+      await readStoredLinesSkippingUnreadable({
+        ...props,
+        isNeeded: (line) =>
+          LOADED_PATTERNS.some((pattern) => line.includes(pattern)),
+      });
     const logLines = lines.map(castToVRChatLogLine);
     const { logInfos } = convertLogLinesToWorldAndPlayerJoinLogInfos(logLines);
 
