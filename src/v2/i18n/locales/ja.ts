@@ -69,6 +69,10 @@ const ja: Translations = {
   visit: {
     playerCount: '{count}人',
     copyPlayers: 'いた人の名前をコピー',
+    world: 'ワールド',
+    instance: 'インスタンス',
+    copyWorldUrl: 'ワールドのURLをコピー',
+    copyInstanceUrl: 'インスタンスのURLをコピー',
   },
   viewer: {
     rotate: '回転',

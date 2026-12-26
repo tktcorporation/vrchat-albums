@@ -1,12 +1,12 @@
 import { format } from 'date-fns';
-import { ArrowUpRight, Calendar, Folder, Image, Maximize } from 'lucide-react';
+import { Calendar, Folder, Image, Maximize } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { cn } from '@/components/lib/utils';
-import { Button } from '@/components/ui/button';
 import { trpcReact } from '@/trpc';
 
 import { useVisit } from '../components/Visit/useVisit';
+import { VisitLinks } from '../components/Visit/VisitLinks';
 import { WorldImage } from '../components/Visit/WorldImage';
 import { useI18n } from '../i18n/store';
 import {
@@ -48,8 +48,7 @@ export const InfoPanel = ({
   className?: string;
 }) => {
   const { t } = useI18n();
-  const { name, players, worldUrl } = useVisit(visit);
-  const openUrl = trpcReact.electronUtil.openUrlInDefaultBrowser.useMutation();
+  const { name, players, urls } = useVisit(visit);
   const { data: fileSize } =
     trpcReact.vrchatPhoto.getVRChatPhotoFileSize.useQuery(photo.path);
   const type = getInstanceType(visit.worldInfo?.worldInstanceId ?? null);
@@ -68,23 +67,9 @@ export const InfoPanel = ({
           size="large"
           className="aspect-video w-full rounded-media"
         />
-        <div className="mt-3 flex items-start gap-2">
-          <h2 className="min-w-0 flex-1 text-base leading-snug font-semibold break-words">
-            {name}
-          </h2>
-          {worldUrl && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="VRChat"
-              title="VRChat"
-              className="-mt-1 -mr-1 text-muted-foreground"
-              onClick={() => openUrl.mutate(worldUrl)}
-            >
-              <ArrowUpRight aria-hidden className="size-4" />
-            </Button>
-          )}
-        </div>
+        <h2 className="mt-3 text-base leading-snug font-semibold break-words">
+          {name}
+        </h2>
         <p className="mt-0.5 flex gap-2 text-muted-foreground tabular-nums">
           {type && <span>{getInstanceTypeLabel(type)}</span>}
           {players && players.length > 0 && (
@@ -96,8 +81,9 @@ export const InfoPanel = ({
             </span>
           )}
         </p>
+        {urls && <VisitLinks urls={urls} className="mt-2 -mr-2 -ml-3" />}
         {players && players.length > 0 && (
-          <ul className="mt-3 flex flex-wrap gap-x-3 gap-y-1">
+          <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
             {players.map((player) => (
               <li key={player.id} className="max-w-full truncate">
                 {player.playerName}

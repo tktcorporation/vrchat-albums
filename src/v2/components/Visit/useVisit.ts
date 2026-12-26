@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 
 import { useI18n } from '../../i18n/store';
+import { visitUrls } from '../../utils/vrchatUrls';
 import type { Visit } from '../PhotoGallery/dayGroups';
 import { useDetailsReady } from './detailsReady';
 import { useSessionPlayers } from './hooks/useSessionPlayers';
@@ -40,10 +41,6 @@ export const useVisit = ({
     world,
     players,
     playerCount: players?.length ?? null,
-    worldUrl: worldInfo
-      ? worldInfo.worldInstanceId
-        ? `https://vrchat.com/home/launch?worldId=${worldInfo.worldId}&instanceId=${worldInfo.worldInstanceId}`
-        : `https://vrchat.com/home/world/${worldInfo.worldId}/info`
-      : null,
+    urls: worldInfo ? visitUrls(worldInfo) : null,
   };
 };

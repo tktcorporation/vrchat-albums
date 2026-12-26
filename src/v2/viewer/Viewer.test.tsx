@@ -53,7 +53,7 @@ vi.mock('../components/Visit/useVisit', () => ({
     name: 'World',
     players: [{ id: '1', playerName: 'Alice' }],
     playerCount: 1,
-    worldUrl: null,
+    urls: null,
   }),
 }));
 vi.mock('../components/Visit/WorldImage', () => ({ WorldImage: () => null }));
