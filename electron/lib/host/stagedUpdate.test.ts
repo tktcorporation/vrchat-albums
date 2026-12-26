@@ -130,14 +130,18 @@ describe('用意', () => {
     expect(logger.warn).toHaveBeenCalledTimes(1);
   });
 
-  it('別のインストーラが動いていて始められなければ、試し直す', async () => {
+  it('前に閉じたアプリの用意がまだ動いていて始められなければ、終わるまで試し直す', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const env = setup();
     const done = env.staged.stage(installerPath, '1.1.0');
-    await spawned(env, 1);
-    env.children[0]?.emit('exit', 2);
-    await spawned(env, 2);
+    const busyCount = 20;
+    for (let index = 0; index < busyCount; index += 1) {
+      await spawned(env, index + 1);
+      env.children[index]?.emit('exit', 2);
+    }
+    await spawned(env, busyCount + 1);
     extract();
-    env.children[1]?.emit('exit', 0);
+    env.children[busyCount]?.emit('exit', 0);
 
     await expect(done).resolves.toBe(true);
   });

@@ -18,7 +18,6 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import type * as NodeFs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { setTimeout as wait } from 'node:timers/promises';
 
 import { Effect } from 'effect';
 import { z } from 'zod';
@@ -61,18 +60,20 @@ export const MAX_RELAUNCH_ATTEMPTS = 2;
 /** インストーラが待ち始めるのを待つ上限。初めて動かす実行ファイルは、ウイルス対策の検査で起動が遅れる */
 const SWITCH_ACK_TIMEOUT_MS = 10_000;
 
-/** 用意に使う上限。普通は数秒で済む */
+/** 用意に使う上限。別のインストーラが終わるのを待つ時間と、展開の時間のそれぞれに使う。普通は数秒で済む */
 const STAGE_TIMEOUT_MS = 5 * 60_000;
 
 /** 展開に失敗したときのインストーラの終了コード（`installer/windows.nsh`） */
 const STAGE_FAILED_EXIT_CODE = 3;
 
 /**
- * 別のインストーラが動いていて始められなかったときに、試し直す回数と間隔。
+ * 別のインストーラが動いていて始められなかったときに、試し直す間隔。
  * 前に閉じたアプリの始めた用意や切り替えが、開き直した後もしばらく動いていることがある。
  */
-const BUSY_RETRIES = 5;
 const BUSY_RETRY_INTERVAL_MS = 2_000;
+
+/** 「再起動して更新」で試し直す回数。待たせている利用者がいるので、用意よりも早く諦める */
+const RELAUNCH_BUSY_RETRIES = 5;
 
 export interface StagedUpdate {
   /** 新しい版を用意する。用意できたら true。できなければ、更新は通常のインストーラで行う */
@@ -123,6 +124,11 @@ const spawnDetached = (
   child.unref();
   return child;
 };
+
+const wait = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 
 const toError = (cause: unknown): Error =>
   cause instanceof Error ? cause : new Error(String(cause));
@@ -198,7 +204,8 @@ export const createStagedUpdate = ({
   };
 
   const extract = async (installerPath: string): Promise<void> => {
-    for (let retry = 0; ; retry += 1) {
+    const busyDeadline = Date.now() + STAGE_TIMEOUT_MS;
+    for (;;) {
       const child = spawnInstaller(installerPath, ['/S', '--stage-update']);
       const { pid } = child;
       if (pid !== undefined) {
@@ -217,7 +224,7 @@ export const createStagedUpdate = ({
       if (
         code === null ||
         code === STAGE_FAILED_EXIT_CODE ||
-        retry === BUSY_RETRIES
+        Date.now() >= busyDeadline
       ) {
         throw new Error(`The installer exited with ${code}`);
       }
@@ -372,7 +379,7 @@ export const createStagedUpdate = ({
       // 用意の途中に始めたインストーラは、通常のインストーラも含めて、何もせずに終わる
       await staging?.done;
       const ready = findPending();
-      return ready !== null && tryRelaunch(ready, BUSY_RETRIES);
+      return ready !== null && tryRelaunch(ready, RELAUNCH_BUSY_RETRIES);
     },
     switchOnStartup: async () => {
       const ready = findPending();

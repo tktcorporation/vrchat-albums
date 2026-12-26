@@ -57,6 +57,11 @@
     ${if} $R9 == "true"
       InitPluginsDir
       RMDir /r "$INSTDIR.next"
+      ${if} ${FileExists} "$INSTDIR.next\*.*"
+        ; 使われていて消せない古いファイルに、新しい版を混ぜない
+        SetErrorLevel 3
+        Quit
+      ${endIf}
       !ifdef COMPRESS
         SetCompress off
       !endif
