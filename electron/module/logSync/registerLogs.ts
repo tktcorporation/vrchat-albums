@@ -11,8 +11,8 @@ import {
   type LogRecordKey,
   toLogRecordKey,
 } from '../logInfo/logRecords';
-import { VRChatLogFileError } from '../vrchatLog/error';
 import type { StoredLogRange } from '../vrchatLog/fileHandlers/logStorageManager';
+import { displayNameOf } from '../vrchatLog/fileHandlers/logStoreFiles';
 import type { VRChatLogLine } from '../vrchatLog/model';
 import * as vrchatLogService from '../vrchatLog/service';
 import type { VRChatPlayerJoinLogModel } from '../VRChatPlayerJoinLogModel/playerJoinInfoLog.model';
@@ -50,10 +50,19 @@ export type LogSource =
     };
 
 /** 新しく登録した記録。登録済みだったものは含まない */
-export interface RegisteredLogs {
+interface CreatedLogs {
   createdWorldJoinLogModelList: VRChatWorldJoinLogModel[];
   createdPlayerJoinLogModelList: VRChatPlayerJoinLogModel[];
   createdPlayerLeaveLogModelList: VRChatPlayerLeaveLogModel[];
+}
+
+export interface RegisteredLogs extends CreatedLogs {
+  /**
+   * 保存したログのうち、読めなかったので登録していないもの。月（`YYYY-MM`）か、月に分ける前のファイルの名前。
+   * ログのフォルダそのものを開けなければ、フォルダの名前だけになる。
+   * 保存したログを読まなかった同期では、空になる
+   */
+  unreadableLogs: string[];
 }
 
 /** 保存したログを読む範囲を決めるための、DB の最新の記録を読めなかった */
@@ -109,13 +118,22 @@ const dropOlderThanLatest = (
     return latestAt === undefined || at >= latestAt;
   });
 
+/** 登録する出来事と、それを読み終えた時点の log_load の進捗（%） */
+interface LogInfosToRegister {
+  logInfos: LogInfo[];
+  unreadableLogs: string[];
+  progressPercent: number;
+}
+
 /**
- * 保存したログから出来事を読む。読めないファイルは記録に残して飛ばし、読めた分を返す。1 つも読めなければ失敗する。
+ * 保存したログから出来事を読む。
+ *
+ * 読めないファイルは飛ばす。1 つも読めなくても失敗にしないのは、写真の登録まで進めて、ほかのものは見られるようにするため。
  */
 const readStoredLogInfos = (
   range: StoredLogRange,
   progress: InitProgressRun,
-): Effect.Effect<LogInfo[], VRChatLogFileError> =>
+): Effect.Effect<LogInfosToRegister> =>
   Effect.gen(function* () {
     const { logInfos, unreadable, totalFiles } = yield* logStep(
       `stored log read from ${range === 'all' ? 'the beginning' : range.fromMonthOf.toISOString()}`,
@@ -133,8 +151,7 @@ const readStoredLogInfos = (
       }),
     );
 
-    const [firstUnreadable] = unreadable;
-    if (firstUnreadable !== undefined) {
+    if (unreadable.length > 0) {
       logger.warnWithSentry({
         message: `Failed to process ${unreadable.length} log files out of ${totalFiles}`,
         details: {
@@ -144,37 +161,23 @@ const readStoredLogInfos = (
           })),
         },
       });
-      if (unreadable.length === totalFiles) {
-        return yield* Effect.fail(
-          new VRChatLogFileError({
-            code: 'UNKNOWN',
-            message: String(firstUnreadable.cause),
-          }),
-        );
-      }
     }
-    return logInfos;
+    return {
+      logInfos,
+      unreadableLogs: [
+        ...new Set(unreadable.map(({ path }) => displayNameOf(path))),
+      ],
+      progressPercent: LOG_LOAD_READ_SHARE_PERCENT,
+    };
   });
-
-/** 登録する出来事と、それを読み終えた時点の log_load の進捗（%） */
-interface LogInfosToRegister {
-  logInfos: LogInfo[];
-  progressPercent: number;
-}
 
 const readLogInfos = (
   source: LogSource,
   progress: InitProgressRun,
-): Effect.Effect<
-  LogInfosToRegister,
-  VRChatLogFileError | LatestRecordsReadFailed
-> =>
+): Effect.Effect<LogInfosToRegister, LatestRecordsReadFailed> =>
   Effect.gen(function* () {
     if (source.kind === 'allStored') {
-      return {
-        logInfos: yield* readStoredLogInfos('all', progress),
-        progressPercent: LOG_LOAD_READ_SHARE_PERCENT,
-      };
+      return yield* readStoredLogInfos('all', progress);
     }
 
     if (source.rawLogLines.length > 0) {
@@ -185,6 +188,7 @@ const readLogInfos = (
       const latest = yield* findLatestRecordDates().pipe(Effect.orDie);
       return {
         logInfos: dropOlderThanLatest(logInfos, latest),
+        unreadableLogs: [],
         progressPercent: 0,
       };
     }
@@ -194,13 +198,13 @@ const readLogInfos = (
         ({ message }) => new LatestRecordsReadFailed({ message }),
       ),
     );
-    const logInfos = yield* readStoredLogInfos(
+    const stored = yield* readStoredLogInfos(
       { fromMonthOf: toReadStart(latest) },
       progress,
     );
     return {
-      logInfos: dropOlderThanLatest(logInfos, latest),
-      progressPercent: LOG_LOAD_READ_SHARE_PERCENT,
+      ...stored,
+      logInfos: dropOlderThanLatest(stored.logInfos, latest),
     };
   });
 
@@ -213,7 +217,7 @@ const insertAll = (
   lock: LogSyncLock,
   { logInfos, progressPercent }: LogInfosToRegister,
   progress: InitProgressRun,
-): Effect.Effect<RegisteredLogs> =>
+): Effect.Effect<CreatedLogs> =>
   Effect.gen(function* () {
     const reportInserted = (inserted: number) => {
       progress.stage(
@@ -230,7 +234,7 @@ const insertAll = (
     const registered = yield* (
       getDBQueue()
         .transaction((tx) => {
-          const results: RegisteredLogs = {
+          const results: CreatedLogs = {
             createdWorldJoinLogModelList: [],
             createdPlayerJoinLogModelList: [],
             createdPlayerLeaveLogModelList: [],
@@ -265,14 +269,12 @@ export const registerLogs = (
   lock: LogSyncLock,
   source: LogSource,
   progress: InitProgressRun,
-): Effect.Effect<
-  RegisteredLogs,
-  VRChatLogFileError | LatestRecordsReadFailed
-> =>
+): Effect.Effect<RegisteredLogs, LatestRecordsReadFailed> =>
   Effect.gen(function* () {
     const toRegister = yield* readLogInfos(source, progress);
-    return yield* logStep(
+    const created = yield* logStep(
       `DB insert of ${toRegister.logInfos.length} logs`,
       insertAll(lock, toRegister, progress),
     );
+    return { ...created, unreadableLogs: toRegister.unreadableLogs };
   });

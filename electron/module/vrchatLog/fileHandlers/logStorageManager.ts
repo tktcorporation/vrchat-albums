@@ -34,7 +34,7 @@ import {
  * logStoreディレクトリのパスを取得
  * logStoreディレクトリは、VRChatログから抽出した必要な情報のみを保存するディレクトリ
  */
-const getLogStoreDir = (): string => {
+export const getLogStoreDir = (): string => {
   return path.join(getHost().info.paths.userData, 'logStore');
 };
 
@@ -90,6 +90,7 @@ const BEFORE_ALL_LOGS = new Date(2000, 0, 1);
 /**
  * 保存済みの行を、古い順に返す。DB への登録に使う。
  * 止めると、1 つ壊れただけで、ほかの記録も画面に出せなくなるので、読めないファイルは飛ばして `unreadable` に入れる。
+ * ログのフォルダそのものを開けなければ、月を並べず、そのフォルダ 1 件にする。
  *
  * @param props.isNeeded 要る行か。省くとすべての行を返す
  * @param props.onFilesRead 読み始めるときと、何件か読み終えるたびに、読み終えたファイル数と総ファイル数を受け取る
@@ -114,18 +115,26 @@ export const readStoredLinesSkippingUnreadable = async (props: {
       await listMonthFilesOrStandardOne(datefns.format(month, 'yyyy-MM')),
     );
   }
-  const { sections, unreadable } = await readLogStoreFiles(filePaths, {
+  const content = await readLogStoreFiles(filePaths, {
     isNeeded: props.isNeeded,
     onFilesRead: props.onFilesRead,
   });
-  return {
-    sections,
-    // 開けない場所にあるファイルは、無いものとして扱う。1 つの月のフォルダが壊れただけで、同期を失敗にしないため
-    unreadable: unreadable.filter(({ path: filePath }) =>
-      nodeFs.existsSync(filePath),
-    ),
-    totalFiles: filePaths.length,
-  };
+  if (content.sections.length > 0) {
+    return { ...content, totalFiles: filePaths.length };
+  }
+  // 1 行も読めなければ、フォルダそのものを開けないのかもしれない。中のファイルを開いたときのエラーでは決められない。
+  // 無いだけのときと同じになる OS（Windows）があり、ほかの OS では、ログの無い月まで読めなかったことになる
+  const storeDir = getLogStoreDir();
+  const storeDirError = await nodeFs.promises.readdir(storeDir).then(
+    () => null,
+    (cause: unknown) =>
+      match(cause)
+        .with({ code: 'ENOENT' }, () => null)
+        .otherwise(() => ({ path: storeDir, cause })),
+  );
+  return storeDirError === null
+    ? { ...content, totalFiles: filePaths.length }
+    : { sections: [], unreadable: [storeDirError], totalFiles: 1 };
 };
 
 /**

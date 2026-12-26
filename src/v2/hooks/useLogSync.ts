@@ -3,6 +3,7 @@ import { trpcReact } from '@/trpc';
 
 import { useI18n } from '../i18n/store';
 import { useToast } from './use-toast';
+import { useUnreadableLogsNotice } from './useUnreadableLogsNotice';
 
 /**
  * ログ同期のモード定義
@@ -37,11 +38,13 @@ export const useLogSync = (options?: UseLogSyncOptions) => {
   const { toast: showToast } = useToast();
   const { t } = useI18n();
   const utils = trpcReact.useUtils();
+  const notifyUnreadableLogs = useUnreadableLogsNotice();
 
   const syncLogsMutation = trpcReact.logSync.syncLogs.useMutation({
-    onSuccess: () => {
+    onSuccess: ({ unreadableLogs }) => {
       // キャッシュの無効化
       void invalidatePhotoGalleryQueries(utils);
+      notifyUnreadableLogs(unreadableLogs);
       options?.onSuccess?.();
     },
     onError: (error) => {

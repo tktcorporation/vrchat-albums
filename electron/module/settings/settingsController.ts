@@ -23,6 +23,7 @@ import {
   type LogSyncMode,
   toInitSyncMode,
 } from '../logSync/mode';
+import type { RegisteredLogs } from '../logSync/registerLogs';
 import { syncLogsHoldingLock } from '../logSync/service';
 import { getSettingStore } from '../settingStore';
 import * as vrchatWorldJoinLogService from '../vrchatWorldJoinLog/service';
@@ -33,6 +34,13 @@ import {
 } from './../../trpc';
 import * as settingService from './service';
 
+/** 起動時の初期化の結果 */
+interface InitializationResult {
+  success: true;
+  /** 画面で知らせる */
+  unreadableLogs: RegisteredLogs['unreadableLogs'];
+}
+
 /**
  * 実行中の初期化処理。重複した呼び出しは新しく走らせず、これに合流して同じ結果を受け取る。
  *
@@ -40,7 +48,7 @@ import * as settingService from './service';
  * 重なると、レンダラーから初期化が 2 回呼ばれることがある。2 回目に「成功」を即答すると、
  * レンダラーは DB の準備前にギャラリーを開いてしまうため、1 回目の完了まで待たせる。
  */
-let inFlightInitialization: Promise<{ success: true }> | null = null;
+let inFlightInitialization: Promise<InitializationResult> | null = null;
 
 // 前回の PhotoPath を記録しておくための変数
 let lastKnownPhotoPath: string | null = null;
@@ -122,7 +130,7 @@ const toMigrationUserFacingError = (error: unknown): unknown =>
  */
 const runInitialization = (
   eventEmitter: EventEmitter,
-): Promise<{ success: true }> =>
+): Promise<InitializationResult> =>
   runWithLogSyncLock((lock) =>
     runInitializationHoldingLock(lock, eventEmitter),
   );
@@ -133,7 +141,7 @@ const runInitialization = (
 const runInitializationHoldingLock = async (
   lock: LogSyncLock,
   eventEmitter: EventEmitter,
-): Promise<{ success: true }> => {
+): Promise<InitializationResult> => {
   // 起動種別は DB の準備ができるまで判定できないため、null で実行を始めて Step 2 で設定する
   const run = beginInitProgressRun('startup', null);
 
@@ -357,7 +365,12 @@ const runInitializationHoldingLock = async (
     run.end('completed');
 
     logger.info('=== Application data initialization completed ===');
-    return { success: true };
+    return {
+      success: true,
+      unreadableLogs: Exit.isSuccess(logSyncExit)
+        ? logSyncExit.value.unreadableLogs
+        : [],
+    };
   } catch (error) {
     logger.error({
       message: 'Application data initialization failed',

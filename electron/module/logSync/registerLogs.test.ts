@@ -3,7 +3,6 @@ import { Cause, Effect, Exit } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createInitProgressRunStub } from '../initProgress/__tests__/initProgressRunStub';
-import { VRChatLogFileError } from '../vrchatLog/error';
 import {
   castToVRChatLogLine,
   VRChatPlayerNameSchema,
@@ -163,33 +162,29 @@ describe('registerLogs が読む範囲', () => {
     });
   });
 
-  describe('保存したログに、読めないファイルがあるとき', () => {
-    const readResult = (readableFiles: number) =>
+  it('保存したログに読めないファイルがあれば、続けたうえで、どの月かを 1 度ずつ返す', async () => {
+    vi.mocked(vrchatLogService.loadStoredLogInfos).mockReturnValueOnce(
       Effect.succeed({
         logInfos: [],
-        unreadable: [{ path: 'logStore-2024-02.txt', cause: 'broken' }],
-        totalFiles: readableFiles + 1,
-      });
+        unreadable: [
+          { path: '/logStore/logStore.txt', cause: 'broken' },
+          { path: '/logStore/2024-02/logStore-2024-02.txt', cause: 'broken' },
+          {
+            path: '/logStore/2024-02/logStore-2024-02-20240210000000.txt',
+            cause: 'broken',
+          },
+        ],
+        totalFiles: 3,
+      }),
+    );
 
-    it('読めたファイルがあれば、読めた分だけで続ける', async () => {
-      vi.mocked(vrchatLogService.loadStoredLogInfos).mockReturnValueOnce(
-        readResult(1),
-      );
-
-      expect(Exit.isSuccess(await run({ kind: 'allStored' }))).toBe(true);
-    });
-
-    it('1 つも読めなければ失敗する', async () => {
-      vi.mocked(vrchatLogService.loadStoredLogInfos).mockReturnValueOnce(
-        readResult(0),
-      );
-
-      expect(await run({ kind: 'allStored' })).toEqual(
-        Exit.fail(
-          new VRChatLogFileError({ code: 'UNKNOWN', message: 'broken' }),
-        ),
-      );
-    });
+    expect(await run({ kind: 'allStored' })).toEqual(
+      Exit.succeed(
+        expect.objectContaining({
+          unreadableLogs: ['logStore.txt', '2024-02'],
+        }),
+      ),
+    );
   });
 
   it('登録の進捗は、保存したログを読んだら 40% から、読まなければ 0% から始める', async () => {

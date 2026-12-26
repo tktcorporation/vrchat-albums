@@ -31,6 +31,12 @@ export const monthFileName = (yearMonth: string): string =>
 export const isMonthFile = (fileName: string): boolean =>
   /(logStore-\d{4}-\d{2}(?:-\d{14})?\.txt$|logStore\.txt$)/.test(fileName);
 
+/** 画面で知らせるときの、ログのファイルの呼び名。月ごとのファイルなら月（`YYYY-MM`）、ほかはファイルかフォルダの名前 */
+export const displayNameOf = (filePath: string): string => {
+  const fileName = path.basename(filePath);
+  return /^logStore-(\d{4}-\d{2})/.exec(fileName)?.[1] ?? fileName;
+};
+
 /** 取り込み元として選ばれたもののうち、ログのファイルか。書き出したフォルダの中では、名前を変えたものも含める */
 export const isImportableFile = (filePath: string): boolean =>
   path.extname(filePath) === '.txt' &&

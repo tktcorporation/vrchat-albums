@@ -8,6 +8,10 @@ const ja: Translations = {
     loading: '読み込み中...',
     refresh: '更新',
     syncFailed: 'ログを読み込めませんでした',
+    unreadableLogs: {
+      title: '読めないログがあります',
+      more: 'ほか{count}件',
+    },
     search: {
       open: '検索を開く',
       clear: '検索を解除',

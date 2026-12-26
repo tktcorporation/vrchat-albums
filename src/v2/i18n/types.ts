@@ -34,6 +34,10 @@ export interface Translations {
     loading: string;
     refresh: string;
     syncFailed: string;
+    unreadableLogs: {
+      title: string;
+      more: string;
+    };
     search: {
       open: string;
       clear: string;

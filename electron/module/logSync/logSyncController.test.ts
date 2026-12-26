@@ -47,14 +47,17 @@ describe('logSyncController.syncLogs', () => {
         createdPlayerJoinLogModelList: [],
         createdPlayerLeaveLogModelList: [],
         createdVRChatPhotoPathModelList: [],
+        unreadableLogs: ['2024-05'],
       }) as unknown as ReturnType<typeof syncLogs>,
     );
   });
 
-  it('現在の版の利用規約に同意済みなら同期する', async () => {
+  it('現在の版の利用規約に同意済みなら同期し、読めなかったログを返す', async () => {
     vi.mocked(getSettingStore).mockReturnValue(storeOf(true, TERMS_VERSION));
 
-    await expect(callSyncLogs()).resolves.toBe(true);
+    await expect(callSyncLogs()).resolves.toEqual({
+      unreadableLogs: ['2024-05'],
+    });
     expect(syncLogs).toHaveBeenCalledWith(LOG_SYNC_MODE.INCREMENTAL);
   });
 

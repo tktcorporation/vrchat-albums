@@ -6,6 +6,7 @@ import { getHost } from './../lib/host';
 import { logger } from './../lib/logger';
 import { openElectronDialog, openPathInExplorer } from './electronUtil/service';
 import { getSettingStore } from './settingStore';
+import { getLogStoreDir } from './vrchatLog/fileHandlers/logStorageManager';
 import * as vrchatLogFileDirService from './vrchatLogFileDir/service';
 
 /**
@@ -45,6 +46,10 @@ export const openElectronLogOnExplorer = () => {
   logger.debug(`logsDir ${logsDir}`);
   return openPathInExplorer(logsDir);
 };
+
+/** 保存したログのフォルダをエクスプローラーで開く */
+export const openLogStoreOnExplorer = () =>
+  openPathInExplorer(getLogStoreDir());
 
 /** 指定ディレクトリをエクスプローラーで開く */
 export const openDirOnExplorer = (dirPath: string) => {

@@ -50,6 +50,7 @@ export const logSyncRouter = () => {
      * ログの同期を実行する
      *
      * @param mode 同期モード (FULL: 全件処理, INCREMENTAL: 差分処理)
+     * @returns unreadableLogs は `RegisteredLogs` を参照。画面で知らせる
      */
     syncLogs: consentedProcedure
       .input(
@@ -58,13 +59,13 @@ export const logSyncRouter = () => {
         }),
       )
       .mutation(async ({ input }) => {
-        await runEffect(
+        const { unreadableLogs } = await runEffect(
           syncLogs(input.mode as LogSyncMode).pipe(
             Effect.mapError(mapSyncErrorToUserFacing),
           ),
         );
 
-        return true;
+        return { unreadableLogs };
       }),
   });
 };

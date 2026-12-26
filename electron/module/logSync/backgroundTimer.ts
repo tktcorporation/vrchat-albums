@@ -85,7 +85,14 @@ const runBackgroundSync = async (store: SettingStore, now: Date) => {
     createdVRChatPhotoPathModelList,
     createdWorldJoinLogModelList,
     createdPlayerJoinLogModelList,
+    unreadableLogs,
   } = syncResult.success;
+  if (unreadableLogs.length > 0) {
+    await getHost().shell.notify({
+      title: '読めないログがあります',
+      body: unreadableLogs.join('、'),
+    });
+  }
   if (
     createdVRChatPhotoPathModelList.length === 0 &&
     createdWorldJoinLogModelList.length === 0 &&
