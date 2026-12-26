@@ -179,6 +179,6 @@
     "node": "^24.21.0",
     "pnpm": ">=11"
   },
-  "packageManager": "pnpm@11.4.0",
+  "packageManager": "pnpm@11.28.5",
   "productName": "VRChatAlbums"
 }
