@@ -1,7 +1,6 @@
 import { describe, expectTypeOf, it } from 'vitest';
 
 import type { insertLogInfos, replaceLogRecords } from '../logInfo/logRecords';
-import type { loadLogInfoIndexFromVRChatLog } from '../logInfo/service';
 import type {
   appendLinesByMonth,
   appendLoglinesToFile,
@@ -13,6 +12,7 @@ import type { insertVRChatPlayerJoinLogs } from '../VRChatPlayerJoinLogModel/pla
 import type { insertVRChatPlayerLeaveLogs } from '../VRChatPlayerLeaveLogModel/playerLeaveLog.model';
 import type { insertVRChatWorldJoinLogs } from '../vrchatWorldJoinLog/VRChatWorldJoinLogModel/s_model';
 import type { LogSyncLock } from './lock';
+import type { registerLogs } from './registerLogs';
 
 /**
  * 保存したログのファイルか、ログから作った DB の行を書き換える関数。足したら、ここにも足す。
@@ -26,7 +26,7 @@ type Writers = [
   typeof insertVRChatPlayerJoinLogs,
   typeof insertVRChatPlayerLeaveLogs,
   typeof insertVRChatWorldJoinLogs,
-  typeof loadLogInfoIndexFromVRChatLog,
+  typeof registerLogs,
   typeof removeLinesFromFile,
   typeof removeLogLines,
   typeof replaceLogRecords,

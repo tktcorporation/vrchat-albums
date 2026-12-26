@@ -21,9 +21,9 @@ import { type LogSyncLock, runWithLogSyncLock } from '../logSync/lock';
 import {
   LOG_SYNC_MODE,
   type LogSyncMode,
-  syncLogsHoldingLock,
   toInitSyncMode,
-} from '../logSync/service';
+} from '../logSync/mode';
+import { syncLogsHoldingLock } from '../logSync/service';
 import { getSettingStore } from '../settingStore';
 import * as vrchatWorldJoinLogService from '../vrchatWorldJoinLog/service';
 import {

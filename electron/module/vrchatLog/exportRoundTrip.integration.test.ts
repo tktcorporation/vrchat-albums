@@ -22,14 +22,16 @@ import {
   vrchatWorldJoinLogs,
 } from '../../lib/db/schema';
 import { eventEmitter } from '../../trpc';
+import { createInitProgressRunStub } from '../initProgress/__tests__/initProgressRunStub';
 import * as logRecords from '../logInfo/logRecords';
-import { loadLogInfoIndexFromVRChatLog } from '../logInfo/service';
 import {
   createLogSyncTestEnv,
   logLine,
 } from '../logSync/__tests__/logSyncTestEnv';
 import { runWithLogSyncLock, withLogSyncLock } from '../logSync/lock';
-import { LOG_SYNC_MODE, syncLogs } from '../logSync/service';
+import { LOG_SYNC_MODE } from '../logSync/mode';
+import { registerLogs } from '../logSync/registerLogs';
+import { syncLogs } from '../logSync/service';
 import { castToVRChatLogLine } from './model';
 import { convertLogLinesToWorldAndPlayerJoinLogInfos } from './parsers';
 import { vrchatLogRouter } from './vrchatLogController';
@@ -794,7 +796,13 @@ describe('書き出しと、書き出したものの取り込み', () => {
         // 保存したログだけから DB を作り直しても同じになる
         __resetTestRDBClient();
         await Effect.runPromise(
-          withLogSyncLock((lock) => loadLogInfoIndexFromVRChatLog(lock)),
+          withLogSyncLock((lock) =>
+            registerLogs(
+              lock,
+              { kind: 'allStored' },
+              createInitProgressRunStub(),
+            ),
+          ),
         );
         expect(readRecords()).toEqual(before.records);
 

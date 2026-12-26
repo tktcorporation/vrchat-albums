@@ -8,7 +8,8 @@ import {
   vrchatWorldJoinLogs,
 } from '../../lib/db/schema';
 import { createLogSyncTestEnv, logLine } from './__tests__/logSyncTestEnv';
-import { LOG_SYNC_MODE, type LogSyncMode, syncLogs } from './service';
+import { LOG_SYNC_MODE, type LogSyncMode } from './mode';
+import { syncLogs } from './service';
 
 /** ログ同期が、保存した行を取りこぼさず、重複もさせずに DB へ登録すること */
 describe('ログ同期による DB への登録', () => {

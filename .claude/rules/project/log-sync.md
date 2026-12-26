@@ -13,7 +13,7 @@ VRChat ログファイルと写真の関連付けを正しく行うための同�
 ## 実行順序（厳守）
 
 ```
-appendLoglines → loadLogInfo → cache invalidation
+appendRawLogs → registerLogs → registerPhotos → cache invalidation
 ```
 
 この順序を守らないとデータ整合性が崩れる。
@@ -28,10 +28,6 @@ appendLoglines → loadLogInfo → cache invalidation
 // ✅ 許可: useLogSync フックを使用
 const { syncLogs } = useLogSync();
 await syncLogs();
-
-// ❌ 禁止: 個別関数を直接呼び出し
-await appendLoglines();
-await loadLogInfo();
 ```
 
 ### バックエンド
@@ -41,8 +37,8 @@ await loadLogInfo();
 await syncLogs();
 
 // ❌ 禁止: 個別関数を直接呼び出し
-await appendLoglines();
-await loadLogInfo();
+await appendRawLogs(lock, true);
+await registerLogs(lock, source, progress);
 ```
 
 ---
@@ -61,9 +57,11 @@ await loadLogInfo();
 ```
 VRChat Log Files
        ↓
-  appendLoglines()  ← ログ行を追加
+  appendRawLogs()   ← ログの行を、アプリの保存先に足す
        ↓
-   loadLogInfo()    ← ログ情報をDBにロード
+  registerLogs()    ← ワールド参加・プレイヤーの参加と退出を DB に登録
+       ↓
+  registerPhotos()  ← 写真を DB に登録
        ↓
  cache invalidation ← React Queryキャッシュを無効化
        ↓
@@ -74,9 +72,10 @@ VRChat Log Files
 
 ## なぜこの順序か
 
-1. **appendLoglines**: 新しいログ行をパースして追加
-2. **loadLogInfo**: パースしたログからワールド情報を抽出
-3. **cache invalidation**: フロントエンドのキャッシュを更新
+1. **appendRawLogs**: VRChat が消す前に、ログの行をアプリの保存先に残す
+2. **registerLogs**: ログの行からワールド参加などを読み取り、DB に登録
+3. **registerPhotos**: 写真を DB に登録
+4. **cache invalidation**: フロントエンドのキャッシュを更新
 
 順序が崩れると、古いキャッシュが使われたり、不完全なデータで表示されたりする。
 

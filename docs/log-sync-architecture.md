@@ -10,31 +10,26 @@
 
 ログ同期は以下の順序で実行されます：
 
-1. **appendLoglines**: VRChatのログファイル（output_log.txt）から関連するログ行を抽出し、アプリ内のログストアファイル（logStore-YYYY-MM.txt）に保存
-2. **loadLogInfo**: 保存されたログからワールド参加、プレイヤー参加/退出などの情報をパースし、データベースに保存
-3. **キャッシュ無効化**: tRPCクエリキャッシュを無効化し、UIを最新データで更新
+1. **ログの保存**（`logSync/service.ts` の `appendRawLogs`）: VRChatのログファイル（output_log.txt）から関連するログ行を抽出し、アプリ内のログストアファイル（logStore-YYYY-MM.txt）に保存
+2. **ログの登録**（`logSync/registerLogs.ts`）: ログの行からワールド参加・プレイヤーの参加と退出を読み取り、データベースに登録
+3. **写真の登録**（`logSync/registerPhotos.ts`）: 写真と、写真に埋め込まれた情報と、写真のファイル名から分かるワールド参加を、データベースに登録
+4. **キャッシュ無効化**: tRPCクエリキャッシュを無効化し、UIを最新データで更新
 
 この順序が重要な理由：
 
-- 1→2→3の順で処理しないと、新しいワールド参加ログがDBに保存されず、新しい写真が古いワールドグループに誤って割り当てられます。
+- この順で処理しないと、新しいワールド参加ログがDBに保存されず、新しい写真が古いワールドグループに誤って割り当てられます。
 
 ## 同期モード
 
 ### FULL（全件処理）
 
 - **使用場面**: 初回起動時、設定画面からの手動更新時
-- **処理内容**: すべてのログファイルを処理し、過去のデータも含めて完全に同期
-- **パラメータ**:
-  - `processAll: true`
-  - `excludeOldLogLoad: false`
+- **処理内容**: VRChat のログと保存したログをすべて読み、写真のフォルダもすべて調べる
 
 ### INCREMENTAL（差分処理）
 
 - **使用場面**: 通常の更新時、バックグラウンド更新時
-- **処理内容**: 最新のログのみを処理し、パフォーマンスを向上
-- **パラメータ**:
-  - `processAll: false`
-  - `excludeOldLogLoad: true`
+- **処理内容**: VRChat のログのうち、DB の最新のワールド参加から後の行だけを読む。保存したログは、ふだんは読まない（下の「保存したログを読む処理」）。新しい写真は、変わったフォルダからだけ探す
 
 ## 実装パターン
 
@@ -63,11 +58,8 @@ await syncLogs(LOG_SYNC_MODE.INCREMENTAL);
 ### バックエンド（Electron）
 
 ```typescript
-import {
-  syncLogs,
-  syncLogsInBackground,
-  LOG_SYNC_MODE,
-} from './module/logSync/service';
+import { LOG_SYNC_MODE } from './module/logSync/mode';
+import { syncLogs, syncLogsInBackground } from './module/logSync/service';
 
 // 明示的な同期
 const result = await syncLogs(LOG_SYNC_MODE.FULL);
@@ -283,7 +275,7 @@ const syncMode = isFirstLaunch ? LOG_SYNC_MODE.FULL : LOG_SYNC_MODE.INCREMENTAL;
 ### よくある問題
 
 1. **新しい写真が古いワールドにグループされる**
-   - 原因: appendLoglines → loadLogInfo の順序が守られていない
+   - 原因: ログの保存 → DB への登録の順序が守られていない
    - 解決: 統一された useLogSync フックを使用
 
 2. **パフォーマンスが悪い**

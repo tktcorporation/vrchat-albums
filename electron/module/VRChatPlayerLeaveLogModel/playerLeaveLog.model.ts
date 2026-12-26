@@ -15,7 +15,7 @@ export type VRChatPlayerLeaveLogModel =
 /**
  * プレイヤー退出ログを一括登録し、新しく登録した行を返す。
  *
- * 同期で実行するので、ログの一括登録のトランザクション（`logInfo/service.ts`）の中から
+ * 同期で実行するので、ログの一括登録のトランザクション（`logSync/registerLogs.ts`）の中から
  * そのトランザクションを渡して呼べる。同じ人の同じ日時の退出が既にあれば、挿入しない。
  */
 export const insertVRChatPlayerLeaveLogs = (

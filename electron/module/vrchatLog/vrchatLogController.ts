@@ -44,7 +44,7 @@ import * as vrchatLogService from './service';
 /**
  * appendLoglines の結果
  *
- * 背景: 処理済みのログ行を後続の loadLogInfoIndexFromVRChatLog に直接渡すことで、
+ * 背景: 処理済みのログ行を後続の registerLogs に直接渡すことで、
  * logStore ファイルの再読み込みを回避し、起動時間を短縮する。
  */
 export interface AppendLoglinesResult {
@@ -169,7 +169,7 @@ export const appendLoglinesToFileFromLogFilePathList = async (
     if (filteredLogLines.length > 0) {
       hasProcessedAnyLines = true;
       totalProcessedLines += filteredLogLines.length;
-      // loadLogInfo に渡すために処理済み行を収集
+      // registerLogs に渡すために処理済み行を収集
       allProcessedLines.push(...filteredLogLines);
 
       logger.debug(`Processing batch of ${filteredLogLines.length} log lines`);

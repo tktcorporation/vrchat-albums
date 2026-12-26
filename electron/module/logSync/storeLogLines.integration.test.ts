@@ -15,7 +15,8 @@ import {
 import { getDB } from '../../lib/db/client';
 import { vrchatPlayerJoinLogs } from '../../lib/db/schema';
 import { createLogSyncTestEnv, logLine } from './__tests__/logSyncTestEnv';
-import { LOG_SYNC_MODE, syncLogs } from './service';
+import { LOG_SYNC_MODE } from './mode';
+import { syncLogs } from './service';
 
 /** ログ同期が、VRChat のログの行を logStore へ失わずに書き写すこと */
 describe('ログ同期による logStore への保存', () => {

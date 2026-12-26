@@ -28,7 +28,7 @@ import { insertVRChatWorldJoinLogs } from '../vrchatWorldJoinLog/VRChatWorldJoin
 const lockStub = {} as LogSyncLock;
 
 /**
- * ログの一括登録（`loadLogInfoIndexFromVRChatLog` の手順 5）と同じ組み立てで、
+ * ログの一括登録（`logSync/registerLogs.ts` の `insertAll`）と同じ組み立てで、
  * 3 種類のログを 1 つのトランザクションで書き込む。
  */
 const worldJoin = (joinDate: Date): VRChatWorldJoinLog => ({

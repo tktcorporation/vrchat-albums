@@ -4,7 +4,7 @@ import { Cause, Effect, Exit, Semaphore } from 'effect';
  * ログ同期の並行実行を直列化するセマフォ (permit=1)。
  *
  * logSyncController の定期バックグラウンド同期と、ユーザー操作による FULL/INCREMENTAL 同期が
- * 同時に走ると、appendLoglines → loadLogInfo の順序前提が崩れ、DB 二重書き込みやキャッシュ不整合を
+ * 同時に走ると、ログの保存 → 登録の順序前提が崩れ、DB 二重書き込みやキャッシュ不整合を
  * 招く (ADR-001)。モジュールスコープで単一インスタンスを保持し、全ての syncLogs 呼び出しを直列化する。
  * 進捗ストリームの実行（initProgress/emitter.ts）も permit を持っている間に開始・終了するので、
  * 実行が重なることは無い。

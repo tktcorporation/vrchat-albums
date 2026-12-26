@@ -8,7 +8,8 @@ import type { SettingStore } from '../settingStore';
 import { getSettingStore } from '../settingStore';
 import { VRChatLogFileError } from '../vrchatLog/error';
 import { logSyncRouter } from './logSyncController';
-import { LOG_SYNC_MODE, syncLogs } from './service';
+import { LOG_SYNC_MODE } from './mode';
+import { syncLogs } from './service';
 
 vi.mock('../../lib/logger', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },

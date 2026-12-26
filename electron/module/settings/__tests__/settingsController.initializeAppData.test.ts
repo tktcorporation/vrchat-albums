@@ -20,7 +20,8 @@ import {
   type InitProgressRun,
 } from '../../initProgress/emitter';
 import { type LogSyncLock, runWithLogSyncLock } from '../../logSync/lock';
-import { LOG_SYNC_MODE, syncLogsHoldingLock } from '../../logSync/service';
+import { LOG_SYNC_MODE } from '../../logSync/mode';
+import { syncLogsHoldingLock } from '../../logSync/service';
 import * as migrationService from '../../migration/service';
 import * as settingStore from '../../settingStore';
 import * as vrchatWorldJoinLogService from '../../vrchatWorldJoinLog/service';
