@@ -7,6 +7,7 @@ const EDGE = 2;
 
 /**
  * ドラッグの間、ポインターに付ける絵を PNG で描く。2 枚以上なら枚数を重ねる。
+ * 読めない写真もファイルは渡せるので、写真の代わりに無地の面を描く。
  *
  * @param scale 画面の 1px を何 px で描くか
  */
@@ -15,10 +16,13 @@ export const drawDragImage = async (
   count: number,
   scale: number,
 ): Promise<Uint8Array> => {
-  const { naturalWidth, naturalHeight } = photo;
-  const ratio = PHOTO_SIZE / Math.max(naturalWidth, naturalHeight);
-  const width = Math.max(1, naturalWidth * ratio);
-  const height = Math.max(1, naturalHeight * ratio);
+  const isReadable = photo.naturalWidth > 0;
+  const [originalWidth, originalHeight] = isReadable
+    ? [photo.naturalWidth, photo.naturalHeight]
+    : [16, 9];
+  const ratio = PHOTO_SIZE / Math.max(originalWidth, originalHeight);
+  const width = Math.max(1, originalWidth * ratio);
+  const height = Math.max(1, originalHeight * ratio);
   // 枚数の丸は、写真の右上から半分はみ出させる。
   const margin = count > 1 ? BADGE_SIZE / 2 : 0;
   const canvas = new OffscreenCanvas(
@@ -31,10 +35,15 @@ export const drawDragImage = async (
   }
   context.scale(scale, scale);
   context.imageSmoothingQuality = 'high';
-  context.drawImage(photo, 0, margin, width, height);
+  const colors = getComputedStyle(document.documentElement);
+  if (isReadable) {
+    context.drawImage(photo, 0, margin, width, height);
+  } else {
+    context.fillStyle = `hsl(${colors.getPropertyValue('--muted')})`;
+    context.fillRect(0, margin, width, height);
+  }
   if (count > 1) {
     const { fontFamily } = getComputedStyle(document.body);
-    const colors = getComputedStyle(document.documentElement);
     const text = String(count);
     context.font = `600 12px ${fontFamily}`;
     const badgeWidth = Math.max(
