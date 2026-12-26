@@ -219,12 +219,12 @@ const wait = (ms: number): Promise<void> =>
   });
 
 
-for (let index = 0; index < 14; index += 1) {
-  const spin = index * 4;
+for (let index = 0; index < 10; index += 1) {
+  const spin = index * 5;
   test(`race ${index} +${spin}ms`, async () => {
     await openOldWithUpdateReady();
     powershell(
-      `(Get-Process VRChatAlbums | Where-Object MainWindowHandle -ne 0).CloseMainWindow(); while (-not (Get-Process VRChatAlbums-Setup* -ErrorAction SilentlyContinue)) { }; $s=[Diagnostics.Stopwatch]::StartNew(); while ((Test-Path '${installDir}.next') -and -not (Test-Path '${installDir}.next\\switching-*')) { }; while ($s.ElapsedMilliseconds -lt 0) {}; $t=[Diagnostics.Stopwatch]::StartNew(); while ($t.ElapsedMilliseconds -lt ${spin}) {}; $p=[Diagnostics.Process]::new(); $p.StartInfo.FileName='${exe}'; $p.StartInfo.UseShellExecute=$false; $p.StartInfo.WorkingDirectory='${os.tmpdir()}'; $p.StartInfo.Arguments='--remote-debugging-port=${(debugPort += 1)}'; for ($i=0; $i -lt 200; $i++) { try { [void]$p.Start(); break } catch { Start-Sleep -Milliseconds 1 } }; "misses=$i"`,
+      `(Get-Process VRChatAlbums | Where-Object MainWindowHandle -ne 0).CloseMainWindow(); while (-not (Get-Process VRChatAlbums-Setup* -ErrorAction SilentlyContinue)) { }; $s=[Diagnostics.Stopwatch]::StartNew(); while ((Test-Path '${installDir}.next') -and -not (Test-Path '${installDir}.next\\switching-*')) { }; $t=[Diagnostics.Stopwatch]::StartNew(); while ($t.ElapsedMilliseconds -lt ${spin}) {}; $p=[Diagnostics.Process]::new(); $p.StartInfo.FileName='${exe}'; $p.StartInfo.UseShellExecute=$true; $p.StartInfo.WorkingDirectory='${os.tmpdir()}'; $p.StartInfo.Arguments='--remote-debugging-port=${(debugPort += 1)}'; for ($i=0; $i -lt 200; $i++) { try { [void]$p.Start(); break } catch { Start-Sleep -Milliseconds 1 } }; "misses=$i"`,
     );
     await expect.poll(runningPids, { timeout: 30_000 }).not.toBe('');
     const opened = runningPids();

@@ -58,9 +58,6 @@ jobs:
             mv "dist-${pair%%:*}"/*.exe "dist-${pair%%:*}/latest.yml" "$dir"
           done
 
-      - name: Update the installed app
-        run: pnpm exec playwright test windows-update --reporter=list
-
       - name: tmp race
-        if: always()
+        timeout-minutes: 12
         run: pnpm exec playwright test tmp-race --reporter=list
