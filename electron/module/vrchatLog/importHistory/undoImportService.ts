@@ -23,6 +23,7 @@ import { castToVRChatLogLine } from '../model';
 import { parseLogLines } from '../parsers';
 import {
   ImportNotUndoable,
+  UndoRecordsNotRemoved,
   UndoReloadFailed,
   type UndoImportError,
   UndoStatusNotSaved,
@@ -46,6 +47,11 @@ export const getUndoImportErrorMessage = (error: UndoImportError): string =>
       { _tag: 'LogStoreAccessFailed' },
       (e) =>
         `ログを書き換えられませんでした。もう一度「元に戻す」を押すと続きから戻します: ${e.message}`,
+    )
+    .with(
+      { _tag: 'UndoRecordsNotRemoved' },
+      (e) =>
+        `記録を取り除けませんでした。もう一度「元に戻す」を押すと続きから戻します: ${e.message}`,
     )
     .with(
       { _tag: 'UndoReloadFailed' },
@@ -116,8 +122,16 @@ export class UndoImportService {
           journal.addedRecords,
           remainingRecords,
         ).pipe(
-          // DBQueueError は Error ではない値なので、defect にする前に Error に変換する
-          Effect.catch((error) => Effect.die(toError(error))),
+          Effect.orDie,
+          Effect.catchDefect((cause) => {
+            logger.error({
+              message: 'Failed to remove imported records',
+              stack: toError(cause),
+            });
+            return Effect.fail(
+              new UndoRecordsNotRemoved({ message: toError(cause).message }),
+            );
+          }),
         );
         // 取り込むときに VRChat のログのフォルダが無かったか、別のフォルダだったときは、取り除いた行が
         // 今の VRChat のログにもあるので、すべて読んで足し直す

@@ -131,7 +131,10 @@ describe('importHistoryService', () => {
 
       vi.mocked(fs.readFile)
         .mockResolvedValueOnce(JSON.stringify(metadata1))
-        .mockResolvedValueOnce(JSON.stringify(metadata2));
+        .mockResolvedValueOnce(JSON.stringify(metadata2))
+        .mockRejectedValue(
+          Object.assign(new Error('ENOENT'), { code: 'ENOENT' }),
+        );
 
       const value = await Effect.runPromise(importHistoryService.getHistory());
 
@@ -218,7 +221,7 @@ describe('importHistoryService', () => {
         if (Option.isSome(failOpt)) {
           expect(failOpt.value._tag).toBe('ImportNotFound');
           expect(getImportHistoryErrorMessage(failOpt.value)).toContain(
-            'バックアップが見つかりません',
+            '取り込みの履歴が見つかりません',
           );
         }
       }

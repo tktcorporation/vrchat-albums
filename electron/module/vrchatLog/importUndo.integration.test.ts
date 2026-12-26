@@ -2,6 +2,7 @@ import * as nodeFs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
+import * as datefns from 'date-fns';
 import { Effect } from 'effect';
 import {
   afterAll,
@@ -58,6 +59,16 @@ const OLD_MONTHS = {
 };
 const OLD_LINES = Object.values(OLD_MONTHS).flat();
 
+/** 履歴のファイルの一部を書き換える。undefined を渡した項目は消える */
+const editMetadata = (file: string, changes: Record<string, unknown>) =>
+  nodeFs.writeFileSync(
+    file,
+    JSON.stringify({
+      ...(JSON.parse(nodeFs.readFileSync(file, 'utf8')) as object),
+      ...changes,
+    }),
+  );
+
 describe('ログの取り込みと、元に戻す処理', () => {
   let env: Awaited<ReturnType<typeof createLogSyncTestEnv>>;
   const caller = vrchatLogRouter().createCaller({ eventEmitter });
@@ -72,6 +83,7 @@ describe('ログの取り込みと、元に戻す処理', () => {
   });
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
   afterAll(() => {
     env.dispose();
@@ -99,6 +111,8 @@ describe('ログの取り込みと、元に戻す処理', () => {
     caller.importLogStoreFiles({
       filePaths: [writeMonths(path.join(env.dirs.downloads, 'old'), months)],
     });
+  const historyFolder = (name: string) =>
+    path.join(env.dirs.userData, 'backups', name);
   const undoLatest = async () => {
     const [latest] = (await caller.getImportHistory()).filter(
       ({ status }) => status === 'completed',
@@ -257,9 +271,7 @@ describe('ログの取り込みと、元に戻す処理', () => {
     );
     const before = env.readLogStoreLines();
 
-    await expect(undoLatest()).rejects.toThrow(
-      'バックアップを読み込めませんでした',
-    );
+    await expect(undoLatest()).rejects.toThrow('中身が壊れています');
 
     expect(env.readLogStoreLines()).toEqual(before);
   });
@@ -375,7 +387,6 @@ describe('ログの取り込みと、元に戻す処理', () => {
     await importMonths({ '2019-05': OLD_MONTHS['2019-05'] });
     vi.setSystemTime(Date.now() - 24 * 60 * 60 * 1000);
     await importMonths(OLD_MONTHS);
-    vi.useRealTimers();
 
     expect(await caller.getImportHistory()).toMatchObject([
       { undoable: true, totalLogLines: OLD_MONTHS['2019-06'].length },
@@ -392,8 +403,20 @@ describe('ログの取り込みと、元に戻す処理', () => {
         nodeFs.mkdirSync(file);
       },
     ],
+    [
+      '日時を失っている',
+      (file: string) => editMetadata(file, { backupTimestamp: undefined }),
+    ],
+    [
+      '日時として読めない値になっている',
+      (file: string) => editMetadata(file, { importTimestamp: '不明' }),
+    ],
+    [
+      '取り込み元を失っている',
+      (file: string) => editMetadata(file, { sourceFiles: undefined }),
+    ],
   ])(
-    'いちばん新しい取り込みの履歴が%sなら、古い取り込みも元に戻せない',
+    'いちばん新しい取り込みの履歴が%sなら、古い取り込みも元に戻せないが、新しく取り込める',
     async (_, breakFile) => {
       await importMonths({ '2019-05': OLD_MONTHS['2019-05'] });
       const { metadata } = await importMonths(OLD_MONTHS);
@@ -409,8 +432,157 @@ describe('ログの取り込みと、元に戻す処理', () => {
       expect(await caller.getImportHistory()).toMatchObject([
         { undoable: false },
       ]);
+      await importMonths({
+        '2025-06': logLine.worldJoin('2025.06.01 10:00:00', 3),
+      });
+      expect(recordedNames().worlds).toContain('World 3');
     },
   );
+
+  it.each([
+    ['最初の部分を残して変えた', (name: string) => `${name}-old`],
+    ['まったく別の名前にした', () => '去年の取り込み'],
+  ])(
+    '履歴のフォルダの名前を、%s取り込みがあれば、それより古い取り込みを先に戻さない',
+    async (_, rename) => {
+      await importMonths({ '2019-05': OLD_MONTHS['2019-05'] });
+      const { metadata } = await importMonths(OLD_MONTHS);
+      const folder = historyFolder(metadata.exportFolderPath);
+      const renamed = historyFolder(rename(metadata.exportFolderPath));
+      nodeFs.renameSync(folder, renamed);
+
+      expect(await caller.getImportHistory()).toMatchObject([
+        { id: metadata.id, undoable: false },
+        { undoable: false },
+      ]);
+
+      nodeFs.renameSync(renamed, folder);
+      await undoLatest();
+      await undoLatest();
+      expect(env.readLogStoreLines()).toEqual(CURRENT_LINES);
+      expect(recordedNames()).toEqual(CURRENT_RECORDS);
+    },
+  );
+
+  it.each([
+    [
+      '名前を変えて',
+      (folder: string) => nodeFs.renameSync(folder, `${folder}-old`),
+    ],
+    ['消して', (folder: string) => nodeFs.rmSync(folder, { recursive: true })],
+  ])(
+    '戻し終えた取り込みの履歴のフォルダを%s、複製だけが残っても、もう一度戻せるようにはしない',
+    async (_, removeOriginal) => {
+      const { metadata } = await importMonths(OLD_MONTHS);
+      const folder = historyFolder(metadata.exportFolderPath);
+      nodeFs.cpSync(folder, `${folder} - コピー`, { recursive: true });
+      nodeFs.cpSync(folder, `${folder} - コピー (2)`, { recursive: true });
+      await undoLatest();
+
+      removeOriginal(folder);
+
+      expect(await caller.getImportHistory()).toMatchObject([
+        { id: metadata.id, undoable: false },
+      ]);
+    },
+  );
+
+  it('履歴のフォルダの名前が入れ替わっていても、どれも戻せるようにはしない', async () => {
+    await importMonths({ '2019-05': OLD_MONTHS['2019-05'] });
+    const second = await importMonths(OLD_MONTHS);
+    const third = await importMonths({
+      '2025-06': logLine.worldJoin('2025.06.01 10:00:00', 3),
+    });
+    const secondFolder = historyFolder(second.metadata.exportFolderPath);
+    nodeFs.renameSync(secondFolder, historyFolder('去年の取り込み'));
+    nodeFs.renameSync(
+      historyFolder(third.metadata.exportFolderPath),
+      secondFolder,
+    );
+
+    expect(await caller.getImportHistory()).toMatchObject([
+      { undoable: false },
+      { undoable: false },
+      { undoable: false },
+    ]);
+  });
+
+  it('PC の時計が戻っていても、壊れた履歴のフォルダを上書きしない', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2025, 5, 2) });
+    await importMonths({ '2019-05': OLD_MONTHS['2019-05'] });
+    vi.setSystemTime(new Date(2025, 5, 1));
+    const { metadata } = await importMonths(OLD_MONTHS);
+    const folder = historyFolder(metadata.exportFolderPath);
+    nodeFs.writeFileSync(path.join(folder, 'backup-metadata.json'), '');
+    const journalPath = path.join(folder, 'import-journal.json');
+    const journal = nodeFs.readFileSync(journalPath, 'utf8');
+
+    await importMonths({
+      '2025-06': logLine.worldJoin('2025.06.01 10:00:00', 3),
+    });
+
+    expect(recordedNames().worlds).toContain('World 3');
+    expect(nodeFs.readFileSync(journalPath, 'utf8')).toBe(journal);
+    expect(await caller.getImportHistory()).toMatchObject([
+      { undoable: false },
+      { undoable: false },
+    ]);
+  });
+
+  it('権限が無くて中を見られない履歴があっても、新しく取り込めて、順番も入れ替わらない', async () => {
+    const { metadata } = await importMonths(OLD_MONTHS);
+    const denied = historyFolder(metadata.exportFolderPath);
+    const deny =
+      <Args extends unknown[], Result>(
+        original: (...args: Args) => Promise<Result>,
+      ) =>
+      (...args: Args) =>
+        String(args[0]).startsWith(denied)
+          ? Promise.reject(
+              Object.assign(new Error('EACCES'), { code: 'EACCES' }),
+            )
+          : original(...args);
+    const { readFile, access } = nodeFs.promises;
+    vi.useFakeTimers({
+      toFake: ['Date'],
+      now: datefns.subDays(metadata.backupTimestamp, 1),
+    });
+    vi.spyOn(nodeFs.promises, 'readFile').mockImplementation(
+      deny(readFile) as typeof readFile,
+    );
+    vi.spyOn(nodeFs.promises, 'access').mockImplementation(deny(access));
+
+    await importMonths({
+      '2025-06': logLine.worldJoin('2025.06.01 10:00:00', 3),
+    });
+
+    expect(recordedNames().worlds).toContain('World 3');
+    expect(await caller.getImportHistory()).toMatchObject([
+      { undoable: false },
+    ]);
+
+    // 時計が戻っていても、中を見られるようになった古い取り込みを、先には戻さない
+    vi.restoreAllMocks();
+    expect(await caller.getImportHistory()).toMatchObject([
+      { undoable: true },
+      { id: metadata.id, undoable: false },
+    ]);
+  });
+
+  it('DB の記録を取り除けなければ、やり直し方を伝え、もう一度押すと続きから戻る', async () => {
+    await importMonths(OLD_MONTHS);
+    vi.spyOn(getDB(), 'transaction').mockImplementationOnce(() => {
+      throw new Error('database is locked');
+    });
+
+    await expect(undoLatest()).rejects.toThrow(
+      'もう一度「元に戻す」を押すと続きから戻します: ',
+    );
+
+    await undoLatest();
+    expect(env.readLogStoreLines()).toEqual(CURRENT_LINES);
+    expect(recordedNames()).toEqual(CURRENT_RECORDS);
+  });
 
   it('履歴のフォルダが複製されていても、取り込みは 1 件として扱う', async () => {
     const { metadata } = await importMonths(OLD_MONTHS);
@@ -671,7 +843,7 @@ describe('ログの取り込みと、元に戻す処理', () => {
           : readFile(...args)) as typeof readFile);
       await expect(
         importMonths({ ...OLD_MONTHS, '2025-05': CURRENT_LINES }),
-      ).rejects.toThrow('バックアップに失敗しました');
+      ).rejects.toThrow('取り込む準備に失敗しました');
       await expectUnchanged();
     });
 
@@ -680,7 +852,7 @@ describe('ログの取り込みと、元に戻す処理', () => {
         Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' }),
       );
       await expect(importMonths(OLD_MONTHS)).rejects.toThrow(
-        'バックアップの保存に失敗しました',
+        '取り込みの履歴を保存できませんでした',
       );
       await expectUnchanged();
     });
@@ -695,7 +867,7 @@ describe('ログの取り込みと、元に戻す処理', () => {
       await rename(from, to);
     });
     await expect(importMonths(OLD_MONTHS)).rejects.toThrow(
-      'バックアップの保存に失敗しました',
+      '取り込みの履歴を保存できませんでした',
     );
     vi.restoreAllMocks();
     expect(env.readLogStoreLines()).toEqual(CURRENT_LINES);
