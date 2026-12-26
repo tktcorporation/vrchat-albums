@@ -123,9 +123,10 @@ describe('host RPC', () => {
     const pair = createInMemoryPair();
     const openPath = vi.fn(async (_target: string) => '');
     const trashItem = vi.fn(async (_target: string) => {});
+    const holdDragFiles = vi.fn(async (_targets: readonly string[]) => '');
     serveHostRpc(
       pair.mainSide,
-      createTestHost({ shell: { openPath, trashItem } }),
+      createTestHost({ shell: { openPath, trashItem, holdDragFiles } }),
     );
     const client = createHostRpcClient(pair.backendSide);
 
@@ -135,6 +136,10 @@ describe('host RPC', () => {
     await expect(client.shell.trashItem('photo.png')).rejects.toThrow(
       'relative path',
     );
+    await expect(
+      client.shell.holdDragFiles(['/photos/a.png', 'b.png']),
+    ).rejects.toThrow('relative path');
+    expect(holdDragFiles).not.toHaveBeenCalled();
     expect(openPath).not.toHaveBeenCalled();
     expect(trashItem).not.toHaveBeenCalled();
   });

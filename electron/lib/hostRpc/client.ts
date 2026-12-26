@@ -85,6 +85,7 @@ export const createHostRpcClient = (
     openPath: (targetPath) => call('shell.openPath', targetPath),
     trashItem: (targetPath) => call('shell.trashItem', targetPath),
     photoRemoved: (photoId) => call('shell.photoRemoved', photoId),
+    holdDragFiles: (filePaths) => call('shell.holdDragFiles', [...filePaths]),
     openExternal: (url) => call('shell.openExternal', url),
     showOpenDialog: (properties) => call('shell.showOpenDialog', properties),
     showSaveDialog: (options) => call('shell.showSaveDialog', options),

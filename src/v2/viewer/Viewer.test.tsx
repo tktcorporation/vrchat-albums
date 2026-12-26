@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   original: vi.fn(),
   trash: vi.fn(),
   copy: vi.fn(),
+  drag: vi.fn(),
   openInPhotoApp: vi.fn(),
   setViewerFullScreen: vi.fn(),
   maximize: vi.fn(),
@@ -43,6 +44,7 @@ vi.mock('../hooks/usePhotoActions', () => ({
     openInPhotoApp: mocks.openInPhotoApp,
   }),
 }));
+vi.mock('../hooks/usePhotoDrag', () => ({ usePhotoDrag: () => mocks.drag }));
 vi.mock('../hooks/useThumbnailCache', () => ({
   useThumbnail: () => 'data:preview',
 }));
@@ -347,6 +349,15 @@ describe('写真のウィンドウ', () => {
     fireEvent.pointerUp(stage);
     fireEvent.pointerMove(stage, { clientX: 400, clientY: 400 });
     expect(image().style.transform).toContain('translate(30px, -20px)');
+  });
+
+  it('全体を見せている間だけ、写真をつかんで外へ渡す', () => {
+    open();
+    expect(image()).toHaveProperty('draggable', true);
+    fireEvent.dragStart(image());
+    expect(mocks.drag).toHaveBeenCalledWith(expect.anything(), ['2']);
+    press('1');
+    expect(image()).toHaveProperty('draggable', false);
   });
 
   it('上端の帯のダブルクリックで最大化し、ボタンの連打では動かさない', () => {

@@ -113,6 +113,8 @@ export interface ElectronHostDeps {
   readonly onTermsAccepted: () => void;
   /** 写真を一覧から外したことを、開いているすべてのウィンドウに知らせる */
   readonly photoRemoved: (photoId: string) => void;
+  /** アプリの外へドラッグで渡すファイルを預かる */
+  readonly holdDragFiles: (filePaths: readonly string[]) => string;
 }
 
 export const createElectronHostShell = (deps: ElectronHostDeps): HostShell => ({
@@ -122,6 +124,9 @@ export const createElectronHostShell = (deps: ElectronHostDeps): HostShell => ({
   photoRemoved: async (photoId) => {
     deps.photoRemoved(photoId);
   },
+  // Windows の一部のアプリは `/` 区切りのパスを受け付けない
+  holdDragFiles: async (filePaths) =>
+    deps.holdDragFiles(filePaths.map((filePath) => path.normalize(filePath))),
   openExternal: (url) => getShell().openExternal(url),
   showOpenDialog: async (properties) => {
     const result = await getDialog().showOpenDialog({

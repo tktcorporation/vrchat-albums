@@ -45,6 +45,8 @@ export interface PhotoInteraction {
   onOpenInViewer: (photo: Photo) => void;
   onToggleSelect: (photo: Photo) => void;
   onCopySelected?: () => void;
+  /** つかんだ写真と一緒に、アプリの外へ渡す写真の ID */
+  getDragIds: (photo: Photo) => string[];
 }
 
 interface DaySectionProps {
@@ -328,6 +330,7 @@ const PhotoRows = memo(
               onOpenInViewer={interaction.onOpenInViewer}
               onToggleSelect={interaction.onToggleSelect}
               onCopySelected={interaction.onCopySelected}
+              getDragIds={interaction.getDragIds}
               dimmed={
                 highlightedVisit !== null && highlightedVisit !== visitIndex
               }

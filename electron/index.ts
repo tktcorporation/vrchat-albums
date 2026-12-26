@@ -34,6 +34,7 @@ import {
   settingStoreFilePath,
 } from './lib/settingsFile';
 import { startTrpcBroker } from './lib/trpcTransport';
+import { holdDragFiles, registerPhotoDrag } from './photoDrag';
 import { announcePhotoRemoved, registerViewerWindow } from './viewerWindow';
 import { registerThemeSource, roundWindowCorners } from './windowSurface';
 
@@ -74,6 +75,7 @@ const backend = createBackendSupervisor({
     reloadWindow: electronUtil.reloadMainWindow,
     onTermsAccepted: () => initializeMainSentry(readSettings),
     photoRemoved: announcePhotoRemoved,
+    holdDragFiles,
   }),
   // 更新のインストールでも、通常の終了と同じ手順で処理本体を終えてからインストーラに渡す
   updater: createElectronUpdater(
@@ -140,6 +142,7 @@ electronUtil.initializeWindowBoundsStore({
 roundWindowCorners();
 registerWindowControls();
 registerThemeSource();
+registerPhotoDrag();
 registerViewerWindow({
   loadState: () => readSettings().viewerWindow,
   saveState: (state) => backend.send({ kind: 'setViewerWindow', state }),

@@ -1,5 +1,6 @@
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -9,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
   openInPhotoApp,
+  startDrag,
   showVisitCard,
   validatePath,
   readAgain,
@@ -17,11 +19,12 @@ const {
   viewport,
 } = vi.hoisted(() => ({
   openInPhotoApp: vi.fn(),
+  startDrag: vi.fn(),
   showVisitCard: vi.fn(),
   validatePath: vi.fn(),
   readAgain: vi.fn(),
   requestThumbnail: vi.fn(),
-  thumbnail: { hasFailed: false },
+  thumbnail: { data: undefined as string | undefined, hasFailed: false },
   viewport: { isNear: false },
 }));
 
@@ -46,6 +49,7 @@ vi.mock('../hooks/usePhotoActions', () => ({
     openInPhotoApp,
   }),
 }));
+vi.mock('../hooks/usePhotoDrag', () => ({ usePhotoDrag: () => startDrag }));
 vi.mock('./Visit/VisitCard', () => ({ showVisitCard }));
 vi.mock('../hooks/useIntersectionObserver', () => ({
   useIntersectionObserver: () => viewport.isNear,
@@ -53,7 +57,7 @@ vi.mock('../hooks/useIntersectionObserver', () => ({
 vi.mock('../hooks/useThumbnailCache', () => ({
   useThumbnailState: (path: string, enabled: boolean) => {
     requestThumbnail(path, enabled);
-    return { data: undefined, ...thumbnail };
+    return thumbnail;
   },
 }));
 
@@ -89,6 +93,7 @@ const renderTile = (isMultiSelectMode = false, hasWorld = true) => {
       selectionOrder={0}
       selectedCount={0}
       isMultiSelectMode={isMultiSelectMode}
+      getDragIds={({ id }) => [id]}
       {...handlers}
     />,
   );
@@ -168,6 +173,24 @@ describe('一覧の写真を押したとき', () => {
         .getByRole('menuitem', { name: 'ワールド情報' })
         .getAttribute('aria-disabled'),
     ).toBe('true');
+  });
+});
+
+describe('一覧の写真をつかんだとき', () => {
+  afterEach(() => {
+    thumbnail.data = undefined;
+    vi.clearAllMocks();
+  });
+
+  it('絵が出ていれば外へ渡し、まだなら渡さない', () => {
+    renderTile();
+    expect(screen.getByTestId('photo-tile')).toHaveProperty('draggable', false);
+    cleanup();
+    thumbnail.data = 'data:thumbnail';
+    renderTile();
+    expect(screen.getByTestId('photo-tile')).toHaveProperty('draggable', true);
+    fireEvent.dragStart(tile());
+    expect(startDrag).toHaveBeenCalledWith(expect.anything(), ['1']);
   });
 });
 
