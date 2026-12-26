@@ -29,7 +29,7 @@ interface LogSyncResults extends RegisteredLogs {
   createdVRChatPhotoPathModelList: VRChatPhotoPathModel[];
 }
 
-type SyncLogsError = VRChatLogFileError | LatestRecordsReadFailed;
+export type SyncLogsError = VRChatLogFileError | LatestRecordsReadFailed;
 
 /**
  * ログの同期処理を統一的に実行するサービス

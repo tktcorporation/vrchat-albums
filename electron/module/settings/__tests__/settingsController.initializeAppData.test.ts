@@ -24,6 +24,7 @@ import { LOG_SYNC_MODE } from '../../logSync/mode';
 import { syncLogsHoldingLock } from '../../logSync/service';
 import * as migrationService from '../../migration/service';
 import * as settingStore from '../../settingStore';
+import { VRChatLogFileError } from '../../vrchatLog/error';
 import * as vrchatWorldJoinLogService from '../../vrchatWorldJoinLog/service';
 
 // モジュールのモック
@@ -340,7 +341,35 @@ describe('settingsController.initializeAppData', () => {
     );
   });
 
-  it('その他のログ同期エラーは警告として記録され処理は継続される', async () => {
+  it('新しいログを保存できなければ、画面で知らせて起動を続ける', async () => {
+    mockSyncLogs.mockReturnValue(
+      Effect.fail(
+        new VRChatLogFileError({
+          code: 'LOG_STORE_WRITE_FAILED',
+          message: 'ENOSPC: no space left on device, write',
+        }),
+      ),
+    );
+    const eventEmitter = new EventEmitter();
+    const toasts: unknown[] = [];
+    eventEmitter.on('toast', (message: unknown) => toasts.push(message));
+
+    const initialize = await getInitializeAppDataFunction(eventEmitter);
+    await expect(initialize()).resolves.toEqual({
+      success: true,
+      unreadableLogs: [],
+    });
+
+    expect(toasts).toMatchObject([
+      {
+        errorInfo: {
+          code: ERROR_CODES.LOG_STORE_WRITE_FAILED,
+        },
+      },
+    ]);
+  });
+
+  it('その他のログ同期エラーは警告として記録し、画面で知らせて処理を続ける', async () => {
     // ログ同期で別のエラー
     mockSyncLogs.mockReturnValue(
       Effect.fail({
@@ -349,12 +378,16 @@ describe('settingsController.initializeAppData', () => {
       }),
     );
 
-    if (!initializeAppData) {
-      throw new Error('initializeAppData not initialized');
-    }
-    const result = await initializeAppData();
+    const eventEmitter = new EventEmitter();
+    const toasts: unknown[] = [];
+    eventEmitter.on('toast', (message: unknown) => toasts.push(message));
+    const initialize = await getInitializeAppDataFunction(eventEmitter);
+    const result = await initialize();
 
     expect(result).toEqual({ success: true, unreadableLogs: [] });
+    expect(toasts).toMatchObject([
+      { errorInfo: { userMessage: 'ログ同期中にエラーが発生しました。' } },
+    ]);
     expect(mockLogger.warnWithSentry).toHaveBeenCalledWith({
       message: 'Log sync failed: Some other error',
       details: { errorTag: 'OTHER_ERROR' },
@@ -662,6 +695,26 @@ describe('settingsController.initializeAppData', () => {
       expect(run.setLaunch).toHaveBeenCalledWith(
         expect.objectContaining({ isFirstLaunch: false }),
       );
+    });
+
+    it('DB を作り直した起動でログ同期も失敗したら、複製の場所の知らせだけを残す', async () => {
+      mockDbClient.migrateRDBClient.mockResolvedValue({
+        kind: 'rebuilt',
+        backupPath,
+        setAsidePath: '/userData/backups/db-unrecoverable-x.sqlite',
+        reason,
+      });
+      mockSyncLogs.mockReturnValue(
+        Effect.fail(new VRChatLogFileError('LOG_STORE_WRITE_FAILED')),
+      );
+      const eventEmitter = new EventEmitter();
+      const toasts: unknown[] = [];
+      eventEmitter.on('toast', (message: unknown) => toasts.push(message));
+
+      const initialize = await getInitializeAppDataFunction(eventEmitter);
+      await initialize();
+
+      expect(toasts).toEqual([expect.stringContaining(backupPath)]);
     });
 
     it('作り直せないテーブルがあれば、複製の場所を含む説明で起動を止める', async () => {

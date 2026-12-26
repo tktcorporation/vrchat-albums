@@ -2,7 +2,9 @@ import { invalidatePhotoGalleryQueries } from '@/queryClient';
 import { trpcReact } from '@/trpc';
 
 import { useI18n } from '../i18n/store';
+import { ERROR_CODES, parseErrorFromTRPC } from '../types/errors';
 import { useToast } from './use-toast';
+import { useLogsNotStoredNotice } from './useLogsNotStoredNotice';
 import { useUnreadableLogsNotice } from './useUnreadableLogsNotice';
 
 /**
@@ -39,6 +41,7 @@ export const useLogSync = (options?: UseLogSyncOptions) => {
   const { t } = useI18n();
   const utils = trpcReact.useUtils();
   const notifyUnreadableLogs = useUnreadableLogsNotice();
+  const notifyLogsNotStored = useLogsNotStoredNotice();
 
   const syncLogsMutation = trpcReact.logSync.syncLogs.useMutation({
     onSuccess: ({ unreadableLogs }) => {
@@ -48,11 +51,17 @@ export const useLogSync = (options?: UseLogSyncOptions) => {
       options?.onSuccess?.();
     },
     onError: (error) => {
-      showToast({
-        variant: 'destructive',
-        title: t('common.syncFailed'),
-        description: error.message,
-      });
+      if (
+        parseErrorFromTRPC(error).code === ERROR_CODES.LOG_STORE_WRITE_FAILED
+      ) {
+        notifyLogsNotStored();
+      } else {
+        showToast({
+          variant: 'destructive',
+          title: t('common.syncFailed'),
+          description: error.message,
+        });
+      }
       options?.onError?.(error);
     },
   });

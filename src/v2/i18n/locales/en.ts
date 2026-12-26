@@ -12,6 +12,10 @@ const en: Translations = {
       title: 'Some logs could not be read',
       more: '{count} more',
     },
+    logsNotStored: {
+      title: 'Logs could not be saved',
+      description: 'Check the disk space or folder permissions',
+    },
     search: {
       open: 'Open search',
       clear: 'Clear search',

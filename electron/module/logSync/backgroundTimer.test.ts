@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TERMS_VERSION } from '../../../src/v2/constants/terms/version';
 import { getHost } from '../../lib/host';
 import type { SettingStore } from '../settingStore';
+import { VRChatLogFileError } from '../vrchatLog/error';
 import {
   stopBackgroundSyncTimer,
   startBackgroundSyncTimer,
@@ -81,6 +82,19 @@ describe('startBackgroundSyncTimer', () => {
     expect(vi.mocked(getHost().shell.notify).mock.calls).toEqual([
       [{ title: '読めないログがあります', body: '2024-05、2024-06' }],
     ]);
+  });
+
+  it('新しいログを保存できなければ、そのことを通知する', async () => {
+    vi.mocked(syncLogsInBackground).mockReturnValue(
+      Effect.fail(new VRChatLogFileError('LOG_STORE_WRITE_FAILED')),
+    );
+    startBackgroundSyncTimer(storeOf({}));
+
+    await vi.advanceTimersByTimeAsync(SIX_HOURS_MS);
+
+    expect(getHost().shell.notify).toHaveBeenCalledWith(
+      expect.objectContaining({ body: '新しいログを保存できませんでした' }),
+    );
   });
 
   it('バックグラウンド処理が無効なら同期しない', async () => {

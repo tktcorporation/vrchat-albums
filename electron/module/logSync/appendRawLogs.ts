@@ -1,4 +1,4 @@
-import { Effect } from 'effect';
+import { Cause, Effect } from 'effect';
 import { match } from 'ts-pattern';
 
 import { toError } from '../../lib/errorMapping';
@@ -112,7 +112,18 @@ export const appendRawLogs = (
             : vrchatLogService.filterLogLinesByDate(batch, readStart);
         linesInRange.push(...logLines);
         await Effect.runPromise(
-          vrchatLogService.appendUnstoredLines(lock, { logLines, dedupCache }),
+          vrchatLogService
+            .appendUnstoredLines(lock, { logLines, dedupCache })
+            .pipe(
+              Effect.catchCause((cause) =>
+                Effect.fail(
+                  new VRChatLogFileError({
+                    code: 'LOG_STORE_WRITE_FAILED',
+                    message: toError(Cause.squash(cause)).message,
+                  }),
+                ),
+              ),
+            ),
         );
       }
       return linesInRange;

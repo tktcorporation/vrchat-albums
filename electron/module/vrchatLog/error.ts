@@ -3,6 +3,8 @@ import { match, P } from 'ts-pattern';
 export type VRChatLogFileErrorCode =
   | 'LOG_FILE_DIR_NOT_FOUND'
   | 'LOG_FILES_NOT_FOUND'
+  /** VRChat のログの新しい行を、保存したログに足せなかった */
+  | 'LOG_STORE_WRITE_FAILED'
   | 'UNKNOWN';
 
 type Code = VRChatLogFileErrorCode;

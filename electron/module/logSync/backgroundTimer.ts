@@ -68,6 +68,10 @@ const runBackgroundSync = async (store: SettingStore, now: Date) => {
         { code: 'LOG_FILES_NOT_FOUND' },
         () => 'VRChatのログファイルが存在しません',
       )
+      .with(
+        { code: 'LOG_STORE_WRITE_FAILED' },
+        () => '新しいログを保存できませんでした',
+      )
       .with({ code: 'UNKNOWN' }, () => '不明なエラーが発生しました')
       .otherwise(() => '予期せぬエラーが発生しました');
 

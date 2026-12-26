@@ -64,6 +64,7 @@ describe('logSyncController.syncLogs', () => {
   it.each([
     ['LOG_FILE_DIR_NOT_FOUND', '設定でフォルダの場所を確認してください'],
     ['LOG_FILES_NOT_FOUND', 'VRChatを一度起動するか'],
+    ['LOG_STORE_WRITE_FAILED', '新しいログを保存できませんでした'],
     ['UNKNOWN', 'ログ同期中にエラーが発生しました'],
   ] as const)(
     '同期が %s で失敗したら、「%s」と伝える',
