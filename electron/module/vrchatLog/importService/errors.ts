@@ -11,8 +11,10 @@ export class ImportNoFilesFound extends Data.TaggedError('ImportNoFilesFound')<{
   paths: string[];
 }> {}
 
-/** インポート前バックアップに失敗 */
-export class ImportBackupFailed extends Data.TaggedError('ImportBackupFailed')<{
+/** 取り込みで何が増えるかを、調べるか保存できなかった。何も取り込んでいない */
+export class ImportPreparationFailed extends Data.TaggedError(
+  'ImportPreparationFailed',
+)<{
   message: string;
 }> {}
 
@@ -39,7 +41,7 @@ export class ImportInterrupted extends Data.TaggedError('ImportInterrupted')<{
 /** インポートエラーの Union 型 */
 export type ImportServiceError =
   | ImportNoFilesFound
-  | ImportBackupFailed
+  | ImportPreparationFailed
   | ImportFileAccessFailed
   | ImportSyncFailed
   | ImportInterrupted;

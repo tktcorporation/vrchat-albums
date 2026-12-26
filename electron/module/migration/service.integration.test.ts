@@ -155,7 +155,7 @@ describe('migration service integration', () => {
       vi.mocked(importService['importLogStoreFiles']).mockReturnValue(
         Effect.succeed({
           success: true,
-          backup: {
+          metadata: {
             id: 'backup-123',
             backupTimestamp: new Date(),
             exportFolderPath: '/path/to/export',
@@ -292,17 +292,17 @@ describe('migration service integration', () => {
       );
 
       // Mock import failure with specific ImportError type
-      const { ImportBackupFailed } =
+      const { ImportPreparationFailed } =
         await import('../vrchatLog/importService/errors');
       vi.mocked(importService['importLogStoreFiles']).mockReturnValue(
-        Effect.fail(new ImportBackupFailed({ message: 'Import failed' })),
+        Effect.fail(new ImportPreparationFailed({ message: 'Import failed' })),
       );
 
       const migrationResult = await Effect.runPromise(
         migrationService.performMigration(),
       );
       expect(migrationResult.errors).toContain(
-        'LogStore import failed: ImportBackupFailed',
+        'LogStore import failed: ImportPreparationFailed',
       );
       expect(migrationResult.details.logStore).toBe(false);
       // 次の起動で、もう一度移行を案内する
@@ -353,7 +353,7 @@ describe('migration service integration', () => {
       vi.mocked(importService['importLogStoreFiles']).mockReturnValue(
         Effect.succeed({
           success: true,
-          backup: {
+          metadata: {
             id: 'backup-123',
             backupTimestamp: new Date(),
             exportFolderPath: '/path/to/export',
@@ -395,7 +395,7 @@ describe('migration service integration', () => {
       vi.mocked(importService['importLogStoreFiles']).mockReturnValue(
         Effect.succeed({
           success: true,
-          backup: {
+          metadata: {
             id: 'backup-123',
             backupTimestamp: new Date(),
             exportFolderPath: '/path/to/export',
@@ -436,10 +436,12 @@ describe('migration service integration', () => {
       await nodeFsPromises.mkdir(logStorePath, { recursive: true });
 
       // Mock import failure with specific ImportError type
-      const { ImportBackupFailed } =
+      const { ImportPreparationFailed } =
         await import('../vrchatLog/importService/errors');
       vi.mocked(importService['importLogStoreFiles']).mockReturnValue(
-        Effect.fail(new ImportBackupFailed({ message: 'Critical failure' })),
+        Effect.fail(
+          new ImportPreparationFailed({ message: 'Critical failure' }),
+        ),
       );
 
       // Should succeed (Result type with void value)

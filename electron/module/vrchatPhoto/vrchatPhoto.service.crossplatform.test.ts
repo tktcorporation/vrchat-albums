@@ -54,49 +54,4 @@ describe('VRChat Photo Service cross-platform path handling', () => {
       );
     });
   });
-
-  describe('extractFolderFromPath', () => {
-    // Helper function that mimics the folder extraction in backupService.ts
-    const extractFolderFromPath = (
-      filePath: string,
-      prefix: string,
-    ): string | null => {
-      // Cross-platform: split by both forward slashes and backslashes
-      const parts = filePath.split(/[/\\]/);
-      const folderIndex = parts.findIndex((part) => part.startsWith(prefix));
-
-      if (folderIndex === -1) {
-        return null;
-      }
-
-      return parts[folderIndex];
-    };
-
-    it('should extract folder from Unix paths', () => {
-      const path =
-        '/path/to/backups/vrchat-albums-export_2023-12-01_14-30-45/2023-11/logStore-2023-11.txt';
-      expect(extractFolderFromPath(path, 'vrchat-albums-export_')).toBe(
-        'vrchat-albums-export_2023-12-01_14-30-45',
-      );
-    });
-
-    it('should extract folder from Windows paths', () => {
-      const path = String.raw`C:\backups\vrchat-albums-export_2023-12-01_14-30-45\2023-11\logStore-2023-11.txt`;
-      expect(extractFolderFromPath(path, 'vrchat-albums-export_')).toBe(
-        'vrchat-albums-export_2023-12-01_14-30-45',
-      );
-    });
-
-    it('should handle mixed separators', () => {
-      const path = String.raw`C:\backups/vrchat-albums-export_2023-12-01_14-30-45\2023-11/logStore-2023-11.txt`;
-      expect(extractFolderFromPath(path, 'vrchat-albums-export_')).toBe(
-        'vrchat-albums-export_2023-12-01_14-30-45',
-      );
-    });
-
-    it('should return null when folder not found', () => {
-      const path = '/path/to/backups/some-other-folder/file.txt';
-      expect(extractFolderFromPath(path, 'vrchat-albums-export_')).toBe(null);
-    });
-  });
 });

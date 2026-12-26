@@ -20,20 +20,20 @@ import {
 } from './../../trpc';
 import * as vrchatLogFileDirService from './../vrchatLogFileDir/service';
 import * as worldJoinLogService from './../vrchatWorldJoinLog/service';
-import {
-  backupService,
-  getBackupErrorMessage,
-} from './backupService/backupService';
-import {
-  getRollbackErrorMessage,
-  rollbackService,
-} from './backupService/rollbackService';
 import { FILTER_PATTERNS } from './constants/logPatterns';
 import { VRChatLogFileError } from './error';
 import {
   exportLogStore,
   getExportErrorMessage,
 } from './exportService/exportService';
+import {
+  importHistoryService,
+  getImportHistoryErrorMessage,
+} from './importHistory/importHistoryService';
+import {
+  getUndoImportErrorMessage,
+  undoImportService,
+} from './importHistory/undoImportService';
 import {
   getImportErrorMessage,
   importService,
@@ -198,20 +198,10 @@ export const appendLoglinesToFileFromLogFilePathList = async (
 };
 
 /**
- * バックアップ・エクスポート・インポート系の Effect.mapError 用ヘルパー。
+ * 書き出し・取り込み・元に戻す処理の失敗を、ログに残し、toast で知らせ、画面に返すエラーに変える。
  *
- * 6 ハンドラで重複していた以下のボイラープレートを単一の関数に集約:
- *   1. ドメイン固有 `getXxxErrorMessage(e)` でメッセージ抽出
- *   2. `logger.error` で英文ログ出力（Sentry 相関のため操作名 + 詳細を残す）
- *   3. `eventEmitter.emit('toast', ...)` でユーザー通知（オプション）
- *   4. `UserFacingError.withStructuredInfo` で型付きエラーに包む
- *
- * `userMessageFromError` を渡すと「エクスポート」のように生メッセージをそのまま
- * userMessage にする挙動も選択可能（6 ハンドラのうち 1 つだけ違うため）。
- *
- * 注意: 各 mapXxxError は `vrchatLogRouter()` 関数内で構築する。
- * トップレベルで構築するとモジュール読み込み時に `getXxxErrorMessage` 等を即時参照し、
- * テスト側で対応する関数のモック忘れがあると `TypeError` を起こすため。
+ * 失敗の種類ごとの変換は `vrchatLogRouter()` の中で作る。モジュールの読み込み時に作ると、説明の関数をモックし忘れた
+ * テストが、読み込みだけで `TypeError` になるため。
  */
 const reportFailureAsUserFacing = <E>(config: {
   /** 英文ログ用ラベル。例: "Export" → `"Export failed: ..."` */
@@ -222,17 +212,14 @@ const reportFailureAsUserFacing = <E>(config: {
   extractMessage: (e: E) => string;
   /** ERROR_CODES。デフォルト UNKNOWN */
   code?: ErrorCode;
-  /** false なら toast を発行しない（getImportBackupHistory のみ） */
+  /** false なら toast を発行しない */
   emitToast?: boolean;
-  /** true なら userMessage を生メッセージのみにする（exportLogStoreData のみ） */
+  /** true なら userMessage を生メッセージのみにする */
   userMessageFromError?: boolean;
 }) => {
   return (e: E): UserFacingError => {
     const errorMessage = config.extractMessage(e);
     logger.error({ message: `${config.logLabel} failed: ${errorMessage}` });
-    // toast は常に「<操作名>に失敗しました: <詳細>」形式で出す（旧コード互換）。
-    // userMessage は `userMessageFromError: true` の場合のみ詳細メッセージ単体になる
-    // （旧 export ハンドラの挙動を維持）。
     const prefixedMessage = `${config.userLabel}に失敗しました: ${errorMessage}`;
     const userMessage = config.userMessageFromError
       ? errorMessage
@@ -253,8 +240,6 @@ const reportFailureAsUserFacing = <E>(config: {
 };
 
 export const vrchatLogRouter = () => {
-  // mapXxxError は router 関数内に閉じ込め、`getXxxErrorMessage` 等の
-  // 遅延参照を保証する（テスト側のモック構築タイミングと整合させるため）。
   const mapExportError = reportFailureAsUserFacing({
     logLabel: 'Export',
     userLabel: 'エクスポート',
@@ -269,17 +254,17 @@ export const vrchatLogRouter = () => {
     extractMessage: getImportErrorMessage,
   });
 
-  const mapBackupHistoryError = reportFailureAsUserFacing({
+  const mapImportHistoryError = reportFailureAsUserFacing({
     logLabel: 'Failed to get backup history',
     userLabel: 'バックアップ履歴の取得',
-    extractMessage: getBackupErrorMessage,
+    extractMessage: getImportHistoryErrorMessage,
     emitToast: false,
   });
 
-  const mapRollbackError = reportFailureAsUserFacing({
+  const mapUndoImportError = reportFailureAsUserFacing({
     logLabel: 'Rollback',
     userLabel: 'ロールバック',
-    extractMessage: getRollbackErrorMessage,
+    extractMessage: getUndoImportErrorMessage,
   });
 
   return trpcRouter({
@@ -347,32 +332,32 @@ export const vrchatLogRouter = () => {
 
         return result;
       }),
-    getImportBackupHistory: procedure.query(() => {
-      logger.info('Getting import backup history');
+    getImportHistory: procedure.query(() => {
+      logger.info('Getting import history');
 
       return runEffect(
-        backupService
-          .getBackupHistory()
-          .pipe(Effect.mapError(mapBackupHistoryError)),
+        importHistoryService
+          .getHistory()
+          .pipe(Effect.mapError(mapImportHistoryError)),
       );
     }),
-    rollbackToBackup: consentedProcedure
+    undoImport: consentedProcedure
       .input(
         z.object({
-          backupId: z.string(),
+          importId: z.string(),
         }),
       )
       .mutation(async (opts) => {
         const { input } = opts;
-        logger.info(`Starting rollback to backup: ${input.backupId}`);
+        logger.info(`Undoing import: ${input.importId}`);
 
-        const backup = await runEffect(
-          rollbackService
-            .rollbackToBackup(input.backupId)
-            .pipe(Effect.mapError(mapRollbackError)),
+        const metadata = await runEffect(
+          undoImportService
+            .undoImport(input.importId)
+            .pipe(Effect.mapError(mapUndoImportError)),
         );
 
-        return { success: true, backup };
+        return { success: true, metadata };
       }),
   });
 };
