@@ -91,7 +91,7 @@ export interface UpdaterQuitControl {
 export const createElectronUpdater = (
   autoUpdater: AutoUpdaterSource,
   quitControl: UpdaterQuitControl,
-  staged: Pick<StagedUpdate, 'stage' | 'startSwitch'> | null,
+  staged: Pick<StagedUpdate, 'stage' | 'switchAndRelaunch'> | null,
   onStatusChange: (status: HostUpdateStatus) => void,
   canAutoInstall = canAutoInstallUpdates(),
   installsOnQuit = canInstallUpdatesOnQuit(),
@@ -106,6 +106,8 @@ export const createElectronUpdater = (
   let current: HostUpdateStatus = { status: 'none' };
   /** 直近の確認で見つかった版の、入れられるファイルが手元に揃ったか */
   let installerReady = false;
+  /** 直近にダウンロードし終えた版 */
+  let downloadedVersion: string | null = null;
   const setStatus = (next: HostUpdateStatus): void => {
     current = next;
     onStatusChange(next);
@@ -151,13 +153,15 @@ export const createElectronUpdater = (
 
   autoUpdater.on('update-downloaded', ({ version, downloadedFile }) => {
     installerReady = true;
+    downloadedVersion = version;
     if (staged === null) {
       setStatus({ status: 'downloaded', version });
       return;
     }
     // 用意できなくても、入れ直すインストーラは手元にあるので、再起動すれば更新できる
     void staged.stage(downloadedFile, version).then(() => {
-      if (installerReady && current.status !== 'none') {
+      // 用意の間に次の版を見つけていれば、その版の用意を待つ
+      if (installerReady && downloadedVersion === version) {
         setStatus({ status: 'downloaded', version });
       }
     });
@@ -195,7 +199,7 @@ export const createElectronUpdater = (
     },
     quitAndInstall: async () => {
       await quitControl.prepareQuit();
-      if (staged?.startSwitch({ relaunch: true })) {
+      if (await staged?.switchAndRelaunch()) {
         quitControl.forceQuit();
         return;
       }

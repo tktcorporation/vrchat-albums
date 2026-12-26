@@ -149,6 +149,35 @@ describe('createElectronUpdater', () => {
       };
     };
 
+    it('用意の間に次の版をダウンロードし終えたら、次の版の用意が済むまで待つ', async () => {
+      const settle: Record<string, (value: boolean) => void> = {};
+      const { emit, updater } = setupStatus(true, {
+        stage: (_, version) =>
+          new Promise((resolve) => {
+            settle[version] = resolve;
+          }),
+        switchAndRelaunch: async () => false,
+      });
+      for (const version of ['1.2.3', '1.2.4']) {
+        emit('update-available', { version });
+        emit('update-downloaded', { version, downloadedFile: 'setup.exe' });
+      }
+
+      settle['1.2.3']?.(true);
+      await Promise.resolve();
+      await expect(updater.getStatus()).resolves.toMatchObject({
+        status: 'downloading',
+      });
+
+      settle['1.2.4']?.(true);
+      await vi.waitFor(() =>
+        expect(updater.getStatus()).resolves.toEqual({
+          status: 'downloaded',
+          version: '1.2.4',
+        }),
+      );
+    });
+
     it.each([true, false])(
       '裏での用意が終わるまでダウンロード中のままにし、できてもできなくても再起動で更新できるようにする（用意: %s）',
       async (prepared) => {
@@ -161,7 +190,7 @@ describe('createElectronUpdater', () => {
         );
         const { emit, updater } = setupStatus(true, {
           stage,
-          startSwitch: () => false,
+          switchAndRelaunch: async () => false,
         });
         emit('update-available', { version: '1.2.3' });
 
@@ -450,7 +479,7 @@ describe('createElectronUpdater', () => {
         const { fake, autoUpdater } = createFakeAutoUpdater();
         const order: string[] = [];
         const forceQuit = vi.fn();
-        const startSwitch = vi.fn(() => {
+        const switchAndRelaunch = vi.fn(async () => {
           order.push('switch');
           return switched;
         });
@@ -463,7 +492,7 @@ describe('createElectronUpdater', () => {
             },
             forceQuit,
           },
-          { stage: async () => true, startSwitch },
+          { stage: async () => true, switchAndRelaunch },
           noop,
           true,
         );
@@ -471,7 +500,6 @@ describe('createElectronUpdater', () => {
         await updater.quitAndInstall();
 
         expect(order).toEqual(['prepare', 'switch']);
-        expect(startSwitch).toHaveBeenCalledWith({ relaunch: true });
         expect(fake.quitAndInstall).toHaveBeenCalledTimes(installed);
         expect(forceQuit).toHaveBeenCalledTimes(forced);
       },

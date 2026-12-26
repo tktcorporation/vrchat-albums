@@ -60,3 +60,13 @@ jobs:
 
       - name: Update the installed app
         run: pnpm exec playwright test windows-update --reporter=list
+
+      - name: tmp public
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/public"
+          curl -sSL -o "$RUNNER_TEMP/public/latest.yml" https://github.com/tktcorporation/vrchat-albums/releases/download/v0.36.1/latest.yml
+          name=$(sed -n 's/^path: //p' "$RUNNER_TEMP/public/latest.yml" | tr -d '\r')
+          curl -fsSL -o "$RUNNER_TEMP/public/public.exe" "https://github.com/tktcorporation/vrchat-albums/releases/download/v0.36.1/$name"
+          PUBLIC_DIR="$RUNNER_TEMP/public" pnpm exec playwright test tmp-public --reporter=list

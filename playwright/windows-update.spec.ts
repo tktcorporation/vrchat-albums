@@ -80,7 +80,8 @@ const installerCount = (): number =>
   );
 
 /** 利用者がアイコンから開いたときと同じく、テストやインストーラの子ではないプロセスとして始める */
-const startAppCommand = `Start-Process '${exe}' -ArgumentList '--remote-debugging-port=${DEBUG_PORT}'`;
+// ショートカットと同じに、現在のフォルダをインストール先にして開く
+const startAppCommand = `Start-Process '${exe}' -WorkingDirectory '${installDir}' -ArgumentList '--remote-debugging-port=${DEBUG_PORT}'`;
 
 const startApp = (): void => {
   powershell(startAppCommand);
@@ -188,6 +189,8 @@ test.afterAll(() => {
 /** 古い版を入れ直して開き、新しい版の用意が済むまで待つ */
 const openOldWithUpdateReady = async (): Promise<void> => {
   await closeApp();
+  // 閉じたアプリの切り替えが動いている間は、別のインストーラは何もせずに終わる
+  await expect.poll(installerCount, { timeout: 30_000 }).toBe(0);
   installOld();
   startApp();
   await withPage((page) =>
@@ -222,15 +225,16 @@ test('閉じるだけで、次に開くと新しい版になる', async () => {
   expect(runningPids()).toBe('');
 
   startApp();
-  await expect.poll(runningVersion).toBe(versionOf('new'));
+  await expect.poll(runningVersion, { timeout: 60_000 }).toBe(versionOf('new'));
 });
 
 for (const delayMs of [0, 300, 1_000]) {
   test(`閉じて ${delayMs} ミリ秒後に開き直しても、開いたアプリは終わらない`, async () => {
     await openOldWithUpdateReady();
-    await closeApp();
-    await wait(delayMs);
-    startApp();
+    // 終わった直後に開き直せるよう、閉じるのも開くのも 1 回の PowerShell で済ませる
+    powershell(
+      `(Get-Process VRChatAlbums | Where-Object MainWindowHandle -ne 0).CloseMainWindow(); while (Get-Process VRChatAlbums -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 5 }; Start-Sleep -Milliseconds ${delayMs}; ${startAppCommand}`,
+    );
     await expect.poll(runningPids, { timeout: 30_000 }).not.toBe('');
     const opened = runningPids();
 
@@ -238,6 +242,13 @@ for (const delayMs of [0, 300, 1_000]) {
     await wait(15_000);
     expect(runningPids()).toBe(opened);
     expect(installerCount()).toBe(0);
+
+    // 開き直しが先で切り替わらなかったときは、次に閉じたときに切り替わる
+    console.log(`${delayMs} ms: ${await runningVersion()}`);
+    await closeApp();
+    await expect
+      .poll(installedVersion, { timeout: 15_000 })
+      .toContain(versionOf('new'));
   });
 }
 

@@ -9,7 +9,8 @@
 ; 次の 2 つの引数でこのインストーラを動かす（electron/lib/host/stagedUpdate.ts）。
 ; - --stage-update: アプリが動いている間に、新しい版をインストール先の隣（<インストール先>.next）へ展開する
 ; - --switch-update --wait-pid=<PID> [--relaunch]: アプリが終わるのを待ち、フォルダの名前を替えて入れ替える。
-;   アプリが開いていれば終わらせず、何もしないで終わる
+;   アプリが開いていれば終わらせず、何もしないで終わる。待ち始めたら印（.next\switching）を書く。
+;   アプリはこれを見てから終わるので、インストーラが動かないのにアプリだけが消えることは無い
 ;
 ; 配布済みの版は、これから出る版のインストーラをこの引数で動かす。引数の処理を消すと、動いているアプリを
 ; 終わらせる通常のインストールになるので、消すときは先に、アプリの側が引数を渡さない版を行き渡らせる。
@@ -65,16 +66,23 @@
       !endif
       SetOutPath "$INSTDIR.next"
       Nsis7z::Extract "$PLUGINSDIR\next.7z"
-      File "/oname=${UNINSTALL_FILENAME}" "${UNINSTALLER_OUT_FILE}"
-      SetOutPath "$PLUGINSDIR"
-      ; 空き容量の不足などで途中までしか展開できなくても、展開の命令は失敗を返さない
+      ; 空き容量の不足などで途中までしか展開できなくても、展開の命令は失敗を返さないので、大きさで確かめる。
+      ; KB にするとき、定義は切り上げ、GetSize は切り捨てる
       ${GetSize} "$INSTDIR.next" "/S=0K" $R0 $R1 $R2
-      ${if} $R0 < ${APP_64_UNPACKED_SIZE}
-        RMDir /r "$INSTDIR.next"
-        SetErrorLevel 2
+      IntOp $R0 $R0 + 1
+      ClearErrors
+      File "/oname=${UNINSTALL_FILENAME}" "${UNINSTALLER_OUT_FILE}"
+      ${if} ${Errors}
+      ${orIf} $R0 < ${APP_64_UNPACKED_SIZE}
+        StrCpy $R3 3 ; 展開の失敗。NSIS が自分で終わるときの 1 と 2 は使わない
       ${else}
-        SetErrorLevel 0
+        StrCpy $R3 0
       ${endIf}
+      SetOutPath "$PLUGINSDIR"
+      ${if} $R3 != 0
+        RMDir /r "$INSTDIR.next"
+      ${endIf}
+      SetErrorLevel $R3
       Quit
     ${endIf}
 
@@ -82,6 +90,10 @@
     ${if} $R9 == "true"
       ; インストール先を現在のフォルダにしていると、名前を替えられない
       SetOutPath "$TEMP"
+      ${if} ${FileExists} "$INSTDIR.next\*.*"
+        FileOpen $R1 "$INSTDIR.next\switching" w
+        FileClose $R1
+      ${endIf}
       ${StdUtils.GetParameter} $R0 "wait-pid" "0"
       System::Call 'kernel32::OpenProcess(i 0x100000, i 0, i R0) p.R1'
       ${if} $R1 P<> 0
@@ -90,22 +102,35 @@
       ${endIf}
 
       StrCpy $R3 1 ; 終了コード。0 は入れ替えた
-      ${if} ${FileExists} "$INSTDIR.next\${APP_EXECUTABLE_FILENAME}"
+      ; update-ready.json は、アプリが展開を確かめて書いた印。用意をやり直すときは先に消す
+      ${if} ${FileExists} "$INSTDIR.next\update-ready.json"
+      ${andIf} ${FileExists} "$INSTDIR.next\${APP_EXECUTABLE_FILENAME}"
+      ${andIf} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
         RMDir /r "$INSTDIR.old"
-        ; 中のファイルが 1 つでも使われていれば失敗する。アプリの子プロセスが終わりきるのを 5 秒まで待ち、
-        ; その間に開き直されていれば諦める
+        ; 中のファイルが 1 つでも使われていれば、名前を替えられない。アプリの子プロセスが終わりきるのや、
+        ; ウイルス対策の検査が済むのを 5 秒まで待つ。その間に開き直されていれば諦める
         StrCpy $R2 0
         ${do}
           ClearErrors
           Rename "$INSTDIR" "$INSTDIR.old"
           ${ifNot} ${Errors}
             Rename "$INSTDIR.next" "$INSTDIR"
-            ${if} ${Errors}
-              Rename "$INSTDIR.old" "$INSTDIR"
-            ${else}
+            ${ifNot} ${Errors}
               StrCpy $R3 0
+              ${exitDo}
             ${endIf}
-            ${exitDo}
+            ; 戻さずに終わると、アプリがどこからも開けなくなるので、1 分まで試す。
+            ; 終わらないと、入れ直すためのインストーラも動かせない
+            StrCpy $R4 0
+            ${do}
+              ClearErrors
+              Rename "$INSTDIR.old" "$INSTDIR"
+              ${ifNot} ${Errors}
+                ${exitDo}
+              ${endIf}
+              Sleep 50
+              IntOp $R4 $R4 + 1
+            ${loopUntil} $R4 >= 1200
           ${endIf}
           Sleep 50
           IntOp $R2 $R2 + 1
@@ -122,6 +147,7 @@
       ${endIf}
       ${if} $R3 == 0
         Delete "$INSTDIR\update-ready.json"
+        Delete "$INSTDIR\switching"
         RMDir /r "$INSTDIR.old"
         ; electron-updater は、次の更新で変わった部分だけをダウンロードするために、今の版のインストーラを使う
         CopyFiles /SILENT "$EXEPATH" "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"

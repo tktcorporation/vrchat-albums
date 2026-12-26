@@ -1,11 +1,12 @@
-import * as path from 'node:path';
-
 /**
  * main プロセスの入口。ウィンドウ・トレイ・自動更新・OS の操作・エラー監視の初期化を受け持つ。
  *
  * tRPC の router・サービス・DB・worker は処理本体（utilityProcess、入口は `electron/backend/main.ts`）で動かし、
  * main は読み込まない。main と処理本体の分担とつなぎ方は `electron/lib/trpcTransport/index.ts` の JSDoc にある。
  */
+import * as os from 'node:os';
+import * as path from 'node:path';
+
 import { captureException, captureMessage } from '@sentry/electron/main';
 import { app, BrowserWindow, dialog } from 'electron';
 import { autoUpdater } from 'electron-updater';
@@ -152,16 +153,16 @@ const initializeApp = async () => {
   }
 
   if (stagedUpdate) {
-    if (stagedUpdate.switchOnStartup()) {
+    // ショートカットから開くと、現在のフォルダはインストール先になる。アプリから開いた画像ビューアなどが
+    // 引き継ぐと、アプリを閉じた後も使われたままになり、フォルダの名前を替えられない
+    process.chdir(os.homedir());
+    if (await stagedUpdate.switchOnStartup()) {
       app.quit();
       return;
     }
     // 二重起動ですぐ終わるアプリは切り替えないよう、確かめた後で登録する。
     // PC の終了と一緒に終わるときは quit が届かないので、次に開いたときに切り替える
-    app.on('quit', () => {
-      stagedUpdate.cancelStaging();
-      stagedUpdate.startSwitch({ relaunch: false });
-    });
+    app.on('quit', stagedUpdate.switchOnQuit);
   }
 
   backend.start();
