@@ -1,5 +1,6 @@
 import { Effect } from 'effect';
 
+import { pushAll } from '../../lib/pushAll';
 import {
   DETECTION_BROAD_PATTERNS,
   FILTER_PATTERNS,
@@ -55,17 +56,20 @@ export const loadStoredLogInfos = (
   >,
 ): Effect.Effect<StoredLogInfos> =>
   Effect.promise(async () => {
-    const { lines, unreadable, totalFiles } =
+    const { sections, unreadable, totalFiles } =
       await readStoredLinesSkippingUnreadable({
         ...props,
         isNeeded: (line) =>
           LOADED_PATTERNS.some((pattern) => line.includes(pattern)),
       });
-    const logLines = lines.map(castToVRChatLogLine);
-    const { logInfos } = parseLogLines(logLines);
+    const logInfos: StoredLogInfos['logInfos'] = [];
+    for (const section of sections) {
+      const logLines = section.map(castToVRChatLogLine);
+      pushAll(logInfos, parseLogLines(logLines).logInfos);
+    }
 
     // 未知の [Behaviour] パターンがあれば Sentry に送信して早期検出する
-    detectAndReportUnknownPatterns(logLines);
+    detectAndReportUnknownPatterns(sections.flat().map(castToVRChatLogLine));
 
     return { logInfos, unreadable, totalFiles };
   });

@@ -116,6 +116,21 @@ const LAYOUTS = [
     worldsWithoutUnreadable: ['World 4'],
   },
   {
+    name: 'エディタで保存し直して、改行が CRLF に変わったファイル',
+    write: (storeDir: string) => {
+      for (const yearMonth of MONTHS) {
+        nodeFs.writeFileSync(
+          monthFile(storeDir, yearMonth),
+          toContent(STORED[yearMonth]).replaceAll('\n', '\r\n'),
+        );
+      }
+    },
+    isReadOnSync: true,
+    isDeduplicatedOnSync: true,
+    unreadable: (storeDir: string) => monthFile(storeDir, '2024-05'),
+    worldsWithoutUnreadable: ['World 4'],
+  },
+  {
     name: '古い版が、月の途中で分けたファイル',
     write: (storeDir: string) => {
       for (const yearMonth of MONTHS) {

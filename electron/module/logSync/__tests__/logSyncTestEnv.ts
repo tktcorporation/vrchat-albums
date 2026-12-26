@@ -31,6 +31,8 @@ export const createLogSyncTestEnv = async () => {
     }
   };
   makeDirs();
+  const monthFile = (yearMonth: string) =>
+    path.join(logStoreDir, yearMonth, `logStore-${yearMonth}.txt`);
 
   registerHost(
     createTestHost({
@@ -75,6 +77,18 @@ export const createLogSyncTestEnv = async () => {
       );
     },
 
+    /** 1 か月分の保存したログのファイル */
+    monthFile,
+
+    /** 1 か月分のログを、保存した状態にする */
+    writeMonth: (yearMonth: string, lines: readonly string[]) => {
+      nodeFs.mkdirSync(path.dirname(monthFile(yearMonth)), { recursive: true });
+      nodeFs.writeFileSync(
+        monthFile(yearMonth),
+        lines.map((line) => `${line}\n`).join(''),
+      );
+    },
+
     /** logStore のすべてのファイルの行を、ファイル名の順につなげて返す */
     readLogStoreLines: (): string[] =>
       nodeFs.existsSync(logStoreDir)
@@ -85,7 +99,7 @@ export const createLogSyncTestEnv = async () => {
             .flatMap((name) =>
               nodeFs
                 .readFileSync(path.join(logStoreDir, name), 'utf8')
-                .split('\n')
+                .split(/\r?\n/)
                 .filter((line) => line !== ''),
             )
         : [],

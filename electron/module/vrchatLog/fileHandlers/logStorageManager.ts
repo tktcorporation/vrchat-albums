@@ -114,12 +114,12 @@ export const readStoredLinesSkippingUnreadable = async (props: {
       await listMonthFilesOrStandardOne(datefns.format(month, 'yyyy-MM')),
     );
   }
-  const { lines, unreadable } = await readLogStoreFiles(filePaths, {
+  const { sections, unreadable } = await readLogStoreFiles(filePaths, {
     isNeeded: props.isNeeded,
     onFilesRead: props.onFilesRead,
   });
   return {
-    lines: lines.map((line) => line.replace(/\r$/, '')),
+    sections,
     // 開けない場所にあるファイルは、無いものとして扱う。1 つの月のフォルダが壊れただけで、同期を失敗にしないため
     unreadable: unreadable.filter(({ path: filePath }) =>
       nodeFs.existsSync(filePath),
@@ -157,7 +157,7 @@ export const yearMonthOf = (logLine: string): string => {
 const readMonthLinesSkippingUnreadable = async (
   yearMonth: string,
 ): Promise<Set<string>> => {
-  const { lines, unreadable } = await readLogStoreFiles(
+  const { sections, unreadable } = await readLogStoreFiles(
     await listMonthFilesOrStandardOne(yearMonth),
   );
   for (const { path: filePath, cause } of unreadable) {
@@ -166,7 +166,7 @@ const readMonthLinesSkippingUnreadable = async (
       stack: toError(cause),
     });
   }
-  return new Set(lines);
+  return new Set(sections.flat());
 };
 
 /** ログ行を月（`YYYY-MM`）ごとに分けたもの */
@@ -267,11 +267,11 @@ const readFilesOrFail = (
   listFiles: () => Promise<string[]>,
 ): Effect.Effect<string[], LogStoreAccessFailed> =>
   accessLogStore(async () => {
-    const { lines, unreadable } = await readLogStoreFiles(await listFiles());
+    const { sections, unreadable } = await readLogStoreFiles(await listFiles());
     if (unreadable.length > 0) {
       throw unreadable[0].cause;
     }
-    return lines;
+    return sections.flat();
   });
 
 /** 1 か月分の保存済みの行を、保存した順に返す。読めないファイルが 1 つでもあれば失敗する */

@@ -1,3 +1,5 @@
+import * as nodeFs from 'node:fs';
+
 import { Effect } from 'effect';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -75,5 +77,26 @@ describe('ログ同期による DB への登録', () => {
       playerJoins: 1,
       playerLeaves: 1,
     });
+  });
+
+  it('読めない月があっても、その前の月の参加に、後の月のワールドの名前を付けない', async () => {
+    env.writeRawLog([logLine.playerJoin('2025.05.02 10:00:05', 1)]);
+    const [failedJoin] = logLine.worldJoin('2025.01.31 23:00:00', 1);
+    const [, laterName] = logLine.worldJoin('2025.03.01 00:00:00', 3);
+    const laterWorld = logLine.worldJoin('2025.03.01 10:00:00', 4);
+    env.writeMonth('2025-01', [failedJoin]);
+    env.writeMonth('2025-03', [laterName, ...laterWorld]);
+    // ファイルの場所にフォルダを置き、読み込みを失敗させる
+    nodeFs.mkdirSync(env.monthFile('2025-02'), { recursive: true });
+
+    await sync(LOG_SYNC_MODE.FULL);
+
+    expect(
+      getDB()
+        .select()
+        .from(vrchatWorldJoinLogs)
+        .all()
+        .map((row) => row.worldName),
+    ).toEqual(['World 4']);
   });
 });

@@ -134,7 +134,7 @@ export class ImportService {
     return Effect.gen({ self: this }, function* () {
       logger.info(`Starting import process for ${paths.length} paths`);
 
-      const importedData = yield* this.readLogStoreFiles(paths);
+      const importedData = yield* this.readSourceFiles(paths);
       const metadata = yield* this.storeLogLines(paths, importedData.logLines);
 
       const { logLines, processedFiles } = importedData;
@@ -150,7 +150,7 @@ export class ImportService {
   }
 
   /** 取り込み元のファイルをすべて読む。ここで失敗すれば、何も変えずに終わる */
-  private readLogStoreFiles(
+  private readSourceFiles(
     paths: string[],
   ): Effect.Effect<
     { logLines: VRChatLogLine[]; processedFiles: string[] },
@@ -175,7 +175,7 @@ export class ImportService {
         return yield* Effect.fail(new ImportNoFilesFound({ paths }));
       }
 
-      const { lines, unreadable } = yield* Effect.promise(() =>
+      const { sections, unreadable } = yield* Effect.promise(() =>
         readLogStoreFiles(filePaths),
       );
       if (unreadable.length > 0) {
@@ -186,8 +186,9 @@ export class ImportService {
           cause,
         });
       }
-      const logLines = lines
-        .map((line) => castToVRChatLogLine(line.replace(/\r$/, '')))
+      const logLines = sections
+        .flat()
+        .map(castToVRChatLogLine)
         .filter((line) => line.trim() !== '');
       return { logLines, processedFiles: filePaths };
     });
