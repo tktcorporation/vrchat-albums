@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.37.0
+
+### Minor Changes
+
+- [#963](https://github.com/tktcorporation/vrchat-albums/pull/963) [`b6df61b`](https://github.com/tktcorporation/vrchat-albums/commit/b6df61b47cce53df95ad505c79f9d3b01334f6fe) Thanks [@tktcorporation](https://github.com/tktcorporation)! - Windows で、ボタンを押さなくても新しい版になるようにしました。アプリを使っている間に裏で用意し、閉じると切り替わり、次に開いたときには新しい版になっています。「再起動して更新」を押したときも、2 秒ほどで開き直します。
+
 ## 0.36.2
 
 ### Patch Changes
