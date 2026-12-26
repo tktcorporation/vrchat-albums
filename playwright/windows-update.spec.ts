@@ -78,18 +78,20 @@ const installerCount = (): number =>
     ),
   );
 
-/** 利用者がアイコンから開いたときと同じく、テストやインストーラの子ではないプロセスとして始める */
 /** 開いたアプリの画面につなぐ番号。終わった直後のアプリの番号は使えないことがあるので、開くたびに変える */
 let debugPort = 9333;
 
-/** ショートカットから開くと、現在のフォルダはインストール先になる */
+/**
+ * 利用者がアイコンから開いたときと同じく、テストやインストーラの子ではないプロセスとして始める。
+ * ショートカットから開くと、現在のフォルダはインストール先になる。スタートアップや更新の後の開き直しでは別の場所になる
+ */
 const startAppCommand = (directory = installDir): string => {
   debugPort += 1;
   return `Start-Process '${exe}' -WorkingDirectory '${directory}' -ArgumentList '--remote-debugging-port=${debugPort}'`;
 };
 
-const startApp = (): void => {
-  powershell(startAppCommand());
+const startApp = (directory = installDir): void => {
+  powershell(startAppCommand(directory));
 };
 
 /** アプリの画面につなぐ。閉じるのは接続だけで、アプリは動き続ける */
@@ -192,12 +194,14 @@ test.afterAll(() => {
 });
 
 /** 古い版を入れ直して開き、新しい版の用意が済むまで待つ */
-const openOldWithUpdateReady = async (): Promise<void> => {
+const openOldWithUpdateReady = async (
+  directory = installDir,
+): Promise<void> => {
   await closeApp();
   // 閉じたアプリの切り替えが動いている間は、別のインストーラは何もせずに終わる
   await expect.poll(installerCount, { timeout: 30_000 }).toBe(0);
   installOld();
-  startApp();
+  startApp(directory);
   await withPage((page) =>
     expect(restartButton(page)).toBeVisible({ timeout: 120_000 }),
   );
@@ -219,7 +223,7 @@ const wait = (ms: number): Promise<void> =>
   });
 
 test('閉じるだけで、次に開くと新しい版になる', async () => {
-  await openOldWithUpdateReady();
+  await openOldWithUpdateReady(os.tmpdir());
   await closeApp();
 
   await expect

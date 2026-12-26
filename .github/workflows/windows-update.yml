@@ -3,8 +3,6 @@ name: Windows Update
 # インストールした本物のアプリで、更新の前後の動きを確かめる（playwright/windows-update.spec.ts）。
 # 2 つの版のインストーラを作るので、更新とインストーラに関わる変更のときだけ走らせる。
 on:
-  push:
-    branches: [claude/project-thread-jdlkxv]
   pull_request:
     paths:
       - '.github/workflows/windows-update.yml'
@@ -43,6 +41,8 @@ jobs:
         run: pnpm build
         env:
           NODE_ENV: production
+          # 配布する版と同じく、クラッシュの記録係のプロセスも動かす。送り先はこの機械の中なので、どこにも届かない
+          SENTRY_DSN: http://test@127.0.0.1:9/1
 
       # 確かめるのは入れ替えの順序なので、時間のかかる圧縮はしない
       - name: Package two versions
@@ -58,6 +58,5 @@ jobs:
             mv "dist-${pair%%:*}"/*.exe "dist-${pair%%:*}/latest.yml" "$dir"
           done
 
-      - name: tmp race
-        timeout-minutes: 12
-        run: pnpm exec playwright test tmp-race --reporter=list
+      - name: Update the installed app
+        run: pnpm exec playwright test windows-update --reporter=list

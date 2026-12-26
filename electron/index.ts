@@ -8,6 +8,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { captureException, captureMessage } from '@sentry/electron/main';
+import { Effect } from 'effect';
 import { app, BrowserWindow, dialog } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import * as originalFs from 'original-fs';
@@ -164,7 +165,9 @@ const initializeApp = async () => {
   if (stagedUpdate) {
     // ショートカットから開くと、現在のフォルダはインストール先になる。アプリから開いた画像ビューアなどが
     // 引き継ぐと、アプリを閉じた後も使われたままになり、フォルダの名前を替えられない
-    process.chdir(os.homedir());
+    Effect.runSync(
+      Effect.try(() => process.chdir(os.homedir())).pipe(Effect.ignore),
+    );
     isSwitchingOnStartup = true;
     if (await stagedUpdate.switchOnStartup()) {
       app.quit();
