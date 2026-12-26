@@ -19,12 +19,8 @@ import {
   beginInitProgressRun,
   type InitProgressRun,
 } from '../../initProgress/emitter';
-import {
-  LOG_SYNC_MODE,
-  type LogSyncLock,
-  runWithLogSyncLock,
-  syncLogsHoldingLock,
-} from '../../logSync/service';
+import { type LogSyncLock, runWithLogSyncLock } from '../../logSync/lock';
+import { LOG_SYNC_MODE, syncLogsHoldingLock } from '../../logSync/service';
 import * as migrationService from '../../migration/service';
 import * as settingStore from '../../settingStore';
 import * as vrchatWorldJoinLogService from '../../vrchatWorldJoinLog/service';
@@ -32,6 +28,7 @@ import * as vrchatWorldJoinLogService from '../../vrchatWorldJoinLog/service';
 // モジュールのモック
 vi.mock('../../../lib/logger');
 vi.mock('../../../lib/db/client');
+vi.mock('../../logSync/lock');
 vi.mock('../../logSync/service');
 vi.mock('../../vrchatWorldJoinLog/service');
 vi.mock('../../settingStore');

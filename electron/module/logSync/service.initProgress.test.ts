@@ -12,12 +12,8 @@ import {
 } from '../initProgress/schema';
 import { loadLogInfoIndexFromVRChatLog } from '../logInfo/service';
 import { appendLoglinesToFileFromLogFilePathList } from '../vrchatLog/vrchatLogController';
-import {
-  LOG_SYNC_MODE,
-  runWithLogSyncLock,
-  syncLogs,
-  syncLogsHoldingLock,
-} from './service';
+import { runWithLogSyncLock } from './lock';
+import { LOG_SYNC_MODE, syncLogs, syncLogsHoldingLock } from './service';
 
 vi.mock('../../lib/logger', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },

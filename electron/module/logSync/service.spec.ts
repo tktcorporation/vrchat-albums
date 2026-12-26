@@ -7,12 +7,8 @@ import {
 } from '../initProgress/emitter';
 import { loadLogInfoIndexFromVRChatLog } from '../logInfo/service';
 import { appendLoglinesToFileFromLogFilePathList } from '../vrchatLog/vrchatLogController';
-import {
-  LOG_SYNC_MODE,
-  runWithLogSyncLock,
-  syncLogs,
-  syncLogsHoldingLock,
-} from './service';
+import { runWithLogSyncLock } from './lock';
+import { LOG_SYNC_MODE, syncLogs, syncLogsHoldingLock } from './service';
 
 vi.mock('../logInfo/service', () => ({
   loadLogInfoIndexFromVRChatLog: vi.fn(),
@@ -128,8 +124,9 @@ describe('syncLogs', () => {
         syncMode: 'full',
         isFirstLaunch: false,
       });
-      expect(mockAppend).toHaveBeenCalledWith(true, syncRun);
+      expect(mockAppend).toHaveBeenCalledWith(expect.anything(), true, syncRun);
       expect(mockLoadLogInfo).toHaveBeenCalledWith(
+        expect.anything(),
         expect.objectContaining({ progress: syncRun }),
       );
       expect(syncRun.stage).toHaveBeenCalledWith('log_append', 100);
@@ -162,8 +159,9 @@ describe('syncLogs', () => {
       );
 
       expect(mockAppend).toHaveBeenCalledTimes(1);
-      expect(mockAppend).toHaveBeenCalledWith(false, caller);
+      expect(mockAppend).toHaveBeenCalledWith(expect.anything(), false, caller);
       expect(mockLoadLogInfo).toHaveBeenCalledWith(
+        expect.anything(),
         expect.objectContaining({ progress: caller }),
       );
       expect(caller.stage).toHaveBeenCalledWith('log_append', 0);

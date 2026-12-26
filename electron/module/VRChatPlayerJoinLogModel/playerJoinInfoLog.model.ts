@@ -12,6 +12,7 @@ import {
 import { insertInChunks } from '../../lib/db/chunkedInsert';
 import { type DBExecutor, getDB } from '../../lib/db/client';
 import { vrchatPlayerJoinLogs } from '../../lib/db/schema';
+import type { LogSyncLock } from '../logSync/lock';
 import type { VRChatPlayerJoinLog } from '../vrchatLog/service';
 
 /**
@@ -33,6 +34,7 @@ export type VRChatPlayerJoinLogModel = typeof vrchatPlayerJoinLogs.$inferSelect;
  * 同期で実行するので、ログの一括登録のトランザクションの中からそのトランザクションを渡して呼べる。
  */
 export const insertVRChatPlayerJoinLogs = (
+  _lock: LogSyncLock,
   executor: DBExecutor,
   playerJoinLogList: VRChatPlayerJoinLog[],
 ): VRChatPlayerJoinLogModel[] => {
@@ -61,12 +63,6 @@ export const insertVRChatPlayerJoinLogs = (
       .all(),
   );
 };
-
-/** 既定の DB に `insertVRChatPlayerJoinLogs` を実行する */
-export const createVRChatPlayerJoinLog = async (
-  playerJoinLogList: VRChatPlayerJoinLog[],
-): Promise<VRChatPlayerJoinLogModel[]> =>
-  insertVRChatPlayerJoinLogs(getDB(), playerJoinLogList);
 
 /** `[start, end)` の範囲の条件。end が null なら start 以降すべて */
 const joinDateTimeInRange = (start: Date, end: Date | null): SQL | undefined =>

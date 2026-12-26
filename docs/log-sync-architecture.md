@@ -123,6 +123,12 @@ DB に入った後は、保存したログが無くても、画面に出るも�
 `fileHandlers/logStoreFiles.ts` だけで、ほかの処理は行だけを受け取る。別の場所で名前を組み立てると、
 `rules/ast-grep/log-store-file-access.yml` が検出する。
 
+保存したログのファイルと、ログから作った DB の行（ワールド参加・プレイヤーの参加と退出）を書き換える関数は、最初の引数で
+`LogSyncLock` を求める。この値はログ同期の排他（`electron/module/logSync/lock.ts`）を取った処理だけが受け取るので、
+排他の外から呼ぶと型検査で止まる。DB の表へ直接 insert・update・delete するコードは
+`rules/ast-grep/log-record-write-access.yml` が検出する。求めないのは、起動時の DB の移行と、打った SQL をそのまま流す調査用の
+SQL コンソールだけ。
+
 ログがどの形で入っていても、`logStore.txt` を読まない 2 つの処理のほかは結果が同じになることを、
 `logStoreReaders.integration.test.ts` が、画面に出すものの元（訪問のワールド名、同じ場所にいた人、写真の入る訪問）まで比べて守る。形を増やすときは、そのテストの一覧に足す。
 

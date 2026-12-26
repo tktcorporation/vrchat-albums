@@ -3,6 +3,7 @@ import { and, asc, countDistinct, desc, gt, lt } from 'drizzle-orm';
 import { insertInChunks } from '../../../lib/db/chunkedInsert';
 import { type DBExecutor, getDB } from '../../../lib/db/client';
 import { vrchatWorldJoinLogs } from '../../../lib/db/schema';
+import type { LogSyncLock } from '../../logSync/lock';
 import type { VRChatWorldJoinLog } from '../../vrchatLog/service';
 
 /**
@@ -23,6 +24,7 @@ export type VRChatWorldJoinLogModel = typeof vrchatWorldJoinLogs.$inferSelect;
  * 同期で実行するので、ログの一括登録のトランザクションの中からそのトランザクションを渡して呼べる。
  */
 export const insertVRChatWorldJoinLogs = (
+  _lock: LogSyncLock,
   executor: DBExecutor,
   vrchatWorldJoinLogList: VRChatWorldJoinLog[],
 ): VRChatWorldJoinLogModel[] => {
@@ -45,12 +47,6 @@ export const insertVRChatWorldJoinLogs = (
         .all(),
   );
 };
-
-/** 既定の DB に `insertVRChatWorldJoinLogs` を実行する。service 層から呼び出される */
-export const createVRChatWorldJoinLog = async (
-  vrchatWorldJoinLogList: VRChatWorldJoinLog[],
-): Promise<VRChatWorldJoinLogModel[]> =>
-  insertVRChatWorldJoinLogs(getDB(), vrchatWorldJoinLogList);
 
 /** すべてのワールド参加ログを返す */
 export const findAllVRChatWorldJoinLogList = async (): Promise<

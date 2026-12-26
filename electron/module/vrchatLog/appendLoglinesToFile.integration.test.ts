@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { registerHost } from '../../lib/host';
 import { createTestHost } from '../../lib/host/testHost';
+import { withLogSyncLock } from '../logSync/lock';
 import { readStoredLinesSince } from './fileHandlers';
 import { readAllStoredLines } from './fileHandlers/logStorageManager';
 import { type VRChatLogLine, VRChatLogLineSchema } from './model';
@@ -22,7 +23,9 @@ describe('logStore のファイルの読み書き', () => {
 
   const append = (lines: string[], dedupCache = createDedupCache()) =>
     Effect.runPromise(
-      appendLoglinesToFile({ logLines: toLines(lines), dedupCache }),
+      withLogSyncLock((lock) =>
+        appendLoglinesToFile(lock, { logLines: toLines(lines), dedupCache }),
+      ),
     );
 
   const monthFile = (yearMonth: string, suffix = '') =>

@@ -28,11 +28,8 @@ import {
   createLogSyncTestEnv,
   logLine,
 } from '../logSync/__tests__/logSyncTestEnv';
-import {
-  LOG_SYNC_MODE,
-  runWithLogSyncLock,
-  syncLogs,
-} from '../logSync/service';
+import { runWithLogSyncLock, withLogSyncLock } from '../logSync/lock';
+import { LOG_SYNC_MODE, syncLogs } from '../logSync/service';
 import { castToVRChatLogLine } from './model';
 import { convertLogLinesToWorldAndPlayerJoinLogInfos } from './parsers';
 import { vrchatLogRouter } from './vrchatLogController';
@@ -796,7 +793,9 @@ describe('書き出しと、書き出したものの取り込み', () => {
 
         // 保存したログだけから DB を作り直しても同じになる
         __resetTestRDBClient();
-        await Effect.runPromise(loadLogInfoIndexFromVRChatLog({}));
+        await Effect.runPromise(
+          withLogSyncLock((lock) => loadLogInfoIndexFromVRChatLog(lock)),
+        );
         expect(readRecords()).toEqual(before.records);
 
         const [imported] = await caller.getImportBackupHistory();

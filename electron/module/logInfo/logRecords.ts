@@ -10,6 +10,7 @@ import {
   vrchatWorldJoinLogs,
 } from '../../lib/db/schema';
 import { type DBQueueError, getDBQueue } from '../../lib/dbQueue';
+import type { LogSyncLock } from '../logSync/lock';
 import type {
   VRChatPlayerJoinLog,
   VRChatPlayerLeaveLog,
@@ -27,18 +28,22 @@ export type LogInfo =
 
 /** 出来事を種類ごとのテーブルに登録し、新しく登録した行を返す。登録済みの出来事は飛ばす */
 export const insertLogInfos = (
+  lock: LogSyncLock,
   executor: DBExecutor,
   logInfos: readonly LogInfo[],
 ) => ({
   worldJoins: insertVRChatWorldJoinLogs(
+    lock,
     executor,
     logInfos.filter((log) => log.logType === 'worldJoin'),
   ),
   playerJoins: insertVRChatPlayerJoinLogs(
+    lock,
     executor,
     logInfos.filter((log) => log.logType === 'playerJoin'),
   ),
   playerLeaves: insertVRChatPlayerLeaveLogs(
+    lock,
     executor,
     logInfos
       .filter((log) => log.logType === 'playerLeave')
@@ -172,6 +177,7 @@ export const findUnregistered = (
  * 残すものを消さずに飛ばすと、消す側の行から登録したワールド名やユーザー ID が残る。
  */
 export const replaceLogRecords = (
+  lock: LogSyncLock,
   keys: readonly LogRecordKey[],
   remaining: readonly LogInfo[],
 ): Effect.Effect<void, DBQueueError> =>
@@ -182,5 +188,5 @@ export const replaceLogRecords = (
         .where(and(eq(name, key.name), eq(at, key.at)))
         .run();
     }
-    insertLogInfos(tx, remaining);
+    insertLogInfos(lock, tx, remaining);
   }, 'logRecords.replace');

@@ -25,10 +25,14 @@ import {
   createLogSyncTestEnv,
   logLine,
 } from '../logSync/__tests__/logSyncTestEnv';
+import type { LogSyncLock } from '../logSync/lock';
 import { LOG_SYNC_MODE, syncLogs } from '../logSync/service';
 import { insertVRChatPlayerJoinLogs } from '../VRChatPlayerJoinLogModel/playerJoinInfoLog.model';
 import { VRChatPlayerNameSchema } from './model';
 import { vrchatLogRouter } from './vrchatLogController';
+
+/** テストは 1 件ずつ順に動き、書き込みが重ならないので、排他を取らずに代わりの値を渡す */
+const lockStub = {} as LogSyncLock;
 
 const APP_QUIT =
   '2025.05.02 12:00:00 Log        -  VRCApplication: HandleApplicationQuit';
@@ -164,7 +168,7 @@ describe('ログの取り込みと、元に戻す処理', () => {
 
   it('取り込む前から DB にあった記録は、元に戻しても残る', async () => {
     // logStore の行を失い、DB にだけ残っている記録
-    insertVRChatPlayerJoinLogs(getDB(), [
+    insertVRChatPlayerJoinLogs(lockStub, getDB(), [
       {
         logType: 'playerJoin',
         playerName: VRChatPlayerNameSchema.parse('Player51'),

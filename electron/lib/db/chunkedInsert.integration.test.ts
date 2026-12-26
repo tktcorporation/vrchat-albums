@@ -1,6 +1,7 @@
 import { count } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import type { LogSyncLock } from '../../module/logSync/lock';
 import {
   VRChatWorldIdSchema,
   VRChatWorldInstanceIdSchema,
@@ -22,6 +23,9 @@ import {
   vrchatWorldJoinLogs,
   vrchatWorldJoinLogsFromPhoto,
 } from './schema';
+
+/** テストは 1 件ずつ順に動き、書き込みが重ならないので、排他を取らずに代わりの値を渡す */
+const lockStub = {} as LogSyncLock;
 
 /**
  * SQLite が 1 つの文に束縛できるパラメータの上限（32766）を、1 回の呼び出しで超える行数。
@@ -132,7 +136,9 @@ describe('パラメータの上限を超える行数の一括登録', () => {
 
     expect(() =>
       client.getDB().transaction((tx) => {
-        expect(insertVRChatWorldJoinLogs(tx, logs)).toHaveLength(ROW_COUNT);
+        expect(insertVRChatWorldJoinLogs(lockStub, tx, logs)).toHaveLength(
+          ROW_COUNT,
+        );
         throw new Error('rollback');
       }),
     ).toThrow('rollback');
@@ -153,7 +159,7 @@ describe('パラメータの上限を超える行数の一括登録', () => {
       worldInstanceId: VRChatWorldInstanceIdSchema.parse('99999'),
     };
 
-    const created = insertVRChatWorldJoinLogs(client.getDB(), [
+    const created = insertVRChatWorldJoinLogs(lockStub, client.getDB(), [
       first,
       sameNameOtherInstance,
     ]);

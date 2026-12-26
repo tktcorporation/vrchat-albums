@@ -13,6 +13,7 @@ import { toError } from '../../lib/errorMapping';
 import { logger } from '../../lib/logger';
 import type { InitProgressRun } from '../initProgress/emitter';
 import type { InitProgressDetails } from '../initProgress/schema';
+import type { LogSyncLock } from '../logSync/lock';
 import type { VRChatLogFileError } from '../vrchatLog/error';
 import type { VRChatLogLine } from '../vrchatLog/model';
 import * as vrchatLogService from '../vrchatLog/service';
@@ -224,27 +225,30 @@ const findReadStart = (): Effect.Effect<Date, LogInfoServiceError> =>
  *          - createdPlayerLeaveLogModelList: 作成されたプレイヤー退出ログ
  *          - createdVRChatPhotoPathModelList: 作成された写真パスモデル
  */
-export function loadLogInfoIndexFromVRChatLog({
-  excludeOldLogLoad = false,
-  preLoadedLogLines,
-  progress,
-}: {
-  excludeOldLogLoad?: boolean;
-  /**
-   * appendLoglinesToFileFromLogFilePathList で既に処理済みのログ行
-   *
-   * 背景: syncLogs の処理フローでは、step1（appendLoglines）で VRChat ログファイルを
-   * 読み込んで logStore に書き込み、step2（loadLogInfo）で logStore を再読み込みする。
-   * preLoadedLogLines を渡すことで step2 のファイル再読み込みをスキップし、
-   * メモリ上のデータを直接使用して起動時間を短縮する。
-   *
-   * INCREMENTAL モード + preLoadedLogLines がある場合のみ最適化が適用される。
-   * FULL モードではリカバリのため常にファイルから読み込む。
-   */
-  preLoadedLogLines?: VRChatLogLine[];
-  /** log_load 以降のステージの進捗と DB 登録の通知を送る実行。実行に属さない呼び出しでは省く */
-  progress?: InitProgressRun;
-} = {}): Effect.Effect<
+export function loadLogInfoIndexFromVRChatLog(
+  lock: LogSyncLock,
+  {
+    excludeOldLogLoad = false,
+    preLoadedLogLines,
+    progress,
+  }: {
+    excludeOldLogLoad?: boolean;
+    /**
+     * appendLoglinesToFileFromLogFilePathList で既に処理済みのログ行
+     *
+     * 背景: syncLogs の処理フローでは、step1（appendLoglines）で VRChat ログファイルを
+     * 読み込んで logStore に書き込み、step2（loadLogInfo）で logStore を再読み込みする。
+     * preLoadedLogLines を渡すことで step2 のファイル再読み込みをスキップし、
+     * メモリ上のデータを直接使用して起動時間を短縮する。
+     *
+     * INCREMENTAL モード + preLoadedLogLines がある場合のみ最適化が適用される。
+     * FULL モードではリカバリのため常にファイルから読み込む。
+     */
+    preLoadedLogLines?: VRChatLogLine[];
+    /** log_load 以降のステージの進捗と DB 登録の通知を送る実行。実行に属さない呼び出しでは省く */
+    progress?: InitProgressRun;
+  } = {},
+): Effect.Effect<
   LogProcessingResults,
   VRChatLogFileError | LogInfoError | LogInfoServiceError
 > {
@@ -452,7 +456,7 @@ export function loadLogInfoIndexFromVRChatLog({
             const batchNumber = Math.floor(i / BATCH_SIZE) + 1;
             const batch = newLogs.slice(i, i + BATCH_SIZE);
 
-            const inserted = insertLogInfos(tx, batch);
+            const inserted = insertLogInfos(lock, tx, batch);
             results.createdWorldJoinLogModelList.push(...inserted.worldJoins);
             results.createdPlayerJoinLogModelList.push(...inserted.playerJoins);
             results.createdPlayerLeaveLogModelList.push(

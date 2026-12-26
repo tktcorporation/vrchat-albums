@@ -8,6 +8,7 @@ import {
   vrchatWorldJoinLogs,
 } from '../../lib/db/schema';
 import { getDBQueue } from '../../lib/dbQueue';
+import type { LogSyncLock } from '../logSync/lock';
 import {
   OptionalVRChatPlayerIdSchema,
   VRChatPlayerNameSchema,
@@ -22,6 +23,9 @@ import type {
 import { insertVRChatPlayerJoinLogs } from '../VRChatPlayerJoinLogModel/playerJoinInfoLog.model';
 import { insertVRChatPlayerLeaveLogs } from '../VRChatPlayerLeaveLogModel/playerLeaveLog.model';
 import { insertVRChatWorldJoinLogs } from '../vrchatWorldJoinLog/VRChatWorldJoinLogModel/s_model';
+
+/** テストは 1 件ずつ順に動き、書き込みが重ならないので、排他を取らずに代わりの値を渡す */
+const lockStub = {} as LogSyncLock;
 
 /**
  * ログの一括登録（`loadLogInfoIndexFromVRChatLog` の手順 5）と同じ組み立てで、
@@ -70,9 +74,11 @@ describe('ログの一括登録のトランザクション', () => {
     await expect(
       Effect.runPromise(
         getDBQueue().transaction((tx) => {
-          insertVRChatWorldJoinLogs(tx, [worldJoin(joinDate)]);
-          insertVRChatPlayerJoinLogs(tx, [playerJoin('Alice', joinDate)]);
-          insertVRChatPlayerLeaveLogs(tx, [
+          insertVRChatWorldJoinLogs(lockStub, tx, [worldJoin(joinDate)]);
+          insertVRChatPlayerJoinLogs(lockStub, tx, [
+            playerJoin('Alice', joinDate),
+          ]);
+          insertVRChatPlayerLeaveLogs(lockStub, tx, [
             { leaveDateTime: joinDate, playerName: 'Alice', playerId: null },
           ]);
           throw new Error('batch failed');
@@ -87,13 +93,13 @@ describe('ログの一括登録のトランザクション', () => {
     const insertAll = () =>
       Effect.runPromise(
         getDBQueue().transaction((tx) => ({
-          world: insertVRChatWorldJoinLogs(tx, [worldJoin(joinDate)]),
-          player: insertVRChatPlayerJoinLogs(tx, [
+          world: insertVRChatWorldJoinLogs(lockStub, tx, [worldJoin(joinDate)]),
+          player: insertVRChatPlayerJoinLogs(lockStub, tx, [
             playerJoin('Alice', joinDate),
             playerJoin('Alice', joinDate),
             playerJoin('Bob', joinDate),
           ]),
-          leave: insertVRChatPlayerLeaveLogs(tx, [
+          leave: insertVRChatPlayerLeaveLogs(lockStub, tx, [
             { leaveDateTime: joinDate, playerName: 'Alice', playerId: null },
           ]),
         })),

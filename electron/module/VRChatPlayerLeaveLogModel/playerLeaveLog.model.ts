@@ -1,6 +1,7 @@
 import { insertInChunks } from '../../lib/db/chunkedInsert';
 import type { DBExecutor } from '../../lib/db/client';
 import { vrchatPlayerLeaveLogs } from '../../lib/db/schema';
+import type { LogSyncLock } from '../logSync/lock';
 
 /**
  * プレイヤー退出ログの行。
@@ -18,6 +19,7 @@ export type VRChatPlayerLeaveLogModel =
  * そのトランザクションを渡して呼べる。同じ人の同じ日時の退出が既にあれば、挿入しない。
  */
 export const insertVRChatPlayerLeaveLogs = (
+  _lock: LogSyncLock,
   executor: DBExecutor,
   leaveLogList: {
     leaveDateTime: Date;

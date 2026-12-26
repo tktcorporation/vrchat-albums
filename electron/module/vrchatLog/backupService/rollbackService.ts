@@ -9,10 +9,10 @@ import {
   replaceLogRecords,
   toLogRecordKey,
 } from '../../logInfo/logRecords';
+import { withLogSyncLock } from '../../logSync/lock';
 import {
   isRawLogMissing,
   reloadRawLogsHoldingLock,
-  withLogSyncLock,
 } from '../../logSync/service';
 import {
   type LogStoreAccessFailed,
@@ -111,8 +111,15 @@ export class RollbackService {
 
         const journal = yield* backupService.readJournal(backup);
         const remainingRecords = yield* findRemainingRecords(journal);
-        yield* removeLogLines(new Map(Object.entries(journal.addedLines)));
-        yield* replaceLogRecords(journal.addedRecords, remainingRecords).pipe(
+        yield* removeLogLines(
+          lock,
+          new Map(Object.entries(journal.addedLines)),
+        );
+        yield* replaceLogRecords(
+          lock,
+          journal.addedRecords,
+          remainingRecords,
+        ).pipe(
           // DBQueueError は Error ではない値なので、defect にする前に Error に変換する
           Effect.catch((error) => Effect.die(toError(error))),
         );

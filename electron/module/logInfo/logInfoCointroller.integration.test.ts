@@ -1,5 +1,4 @@
 import * as datefns from 'date-fns';
-import { Effect } from 'effect';
 import {
   afterAll,
   beforeAll,
@@ -11,8 +10,12 @@ import {
 } from 'vitest';
 
 import * as client from '../../lib/db/client';
+import type { LogSyncLock } from '../logSync/lock';
 import { VRChatPlayerNameSchema } from '../vrchatLog/model';
-import * as playerJoinLogService from '../VRChatPlayerJoinLogModel/playerJoinLog.service';
+import { insertVRChatPlayerJoinLogs } from '../VRChatPlayerJoinLogModel/playerJoinInfoLog.model';
+
+/** テストは 1 件ずつ順に動き、書き込みが重ならないので、排他を取らずに代わりの値を渡す */
+const lockStub = {} as LogSyncLock;
 
 describe('getFrequentPlayerNames tRPC endpoint integration tests', () => {
   beforeAll(async () => {
@@ -95,9 +98,7 @@ describe('getFrequentPlayerNames tRPC endpoint integration tests', () => {
       },
     ];
 
-    await Effect.runPromise(
-      playerJoinLogService.createVRChatPlayerJoinLogModel(testData),
-    );
+    insertVRChatPlayerJoinLogs(lockStub, client.getDB(), testData);
 
     // logInfoRouter をインポートしてテスト
     const { logInfoRouter } = await import('./logInfoCointroller');
@@ -171,9 +172,7 @@ describe('getFrequentPlayerNames tRPC endpoint integration tests', () => {
       },
     ];
 
-    await Effect.runPromise(
-      playerJoinLogService.createVRChatPlayerJoinLogModel(testData),
-    );
+    insertVRChatPlayerJoinLogs(lockStub, client.getDB(), testData);
 
     const { logInfoRouter } = await import('./logInfoCointroller');
     const router = logInfoRouter();
@@ -251,9 +250,7 @@ describe('getFrequentPlayerNames tRPC endpoint integration tests', () => {
       },
     ];
 
-    await Effect.runPromise(
-      playerJoinLogService.createVRChatPlayerJoinLogModel(testData),
-    );
+    insertVRChatPlayerJoinLogs(lockStub, client.getDB(), testData);
 
     const { logInfoRouter } = await import('./logInfoCointroller');
     const router = logInfoRouter();

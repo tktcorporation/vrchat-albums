@@ -7,6 +7,7 @@ import { match } from 'ts-pattern';
 import { toError } from '../../../lib/errorMapping';
 import { pushAll } from '../../../lib/pushAll';
 import { FileReplaceFailed, replaceFile } from '../../../lib/replaceFile';
+import type { LogSyncLock } from '../../logSync/lock';
 
 /**
  * 保存したログのファイルの、名前・並び・中身の読み方。
@@ -132,6 +133,7 @@ export const readLogFiles = async (
  * 途中で落ちても、ファイルは元の内容か新しい内容のどちらかになる。
  */
 export const removeLinesFromFile = (
+  _lock: LogSyncLock,
   filePath: string,
   removing: ReadonlySet<string>,
 ): Effect.Effect<void, FileReplaceFailed> =>
