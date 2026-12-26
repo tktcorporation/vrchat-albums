@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.36.2
+
+### Patch Changes
+
+- [#957](https://github.com/tktcorporation/vrchat-albums/pull/957) [`328d91a`](https://github.com/tktcorporation/vrchat-albums/commit/328d91a4ea9a4cf209509aa2069eafc80fc48fd8) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 取り込みの履歴が 1 件壊れていても、新しい取り込みができるようにしました。履歴のフォルダの名前を変えたときに、それより古い取り込みを先に戻せてしまい、記録が余分に消えることがあったのも直しました。
+
+- [#959](https://github.com/tktcorporation/vrchat-albums/pull/959) [`b7357a3`](https://github.com/tktcorporation/vrchat-albums/commit/b7357a3035f2d2176db4303862f519378a9e82d4) Thanks [@tktcorporation](https://github.com/tktcorporation)! - VRChat の新しいログを保存できなければ（ディスクの空きが無い、フォルダに書き込めないなど）、起動したときにも画面で知らせ、ログのフォルダを開くボタンを出すようにしました。これまで起動時は何も出ず、VRChat が元のログを消すと、その間の記録が戻せなくなることがありました。
+
+- [#961](https://github.com/tktcorporation/vrchat-albums/pull/961) [`66b994f`](https://github.com/tktcorporation/vrchat-albums/commit/66b994f1fadff5753b356ca7ee9fdafe587cf275) Thanks [@tktcorporation](https://github.com/tktcorporation)! - Windows で、更新のボタンが出ているときにアプリを閉じてすぐ開き直すと、開いたアプリが突然終わり、そのまま開かないことがある不具合を直しました。アプリを閉じただけでは更新が始まらなくなり、「再起動して更新」を押したときだけ新しい版に入れ替わります。
+
+- [#958](https://github.com/tktcorporation/vrchat-albums/pull/958) [`381531d`](https://github.com/tktcorporation/vrchat-albums/commit/381531d7a76427d88953729dd8333043b07fa846) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 保存したログを読み込むとき（初めて起動したときや「訪問の記録を作り直す」など）に、壊れて読めないものがあれば、どの月かと、ログのフォルダを開くボタンを出すようにしました。
+  保存したログを 1 つも読めないときも、VRChat のログの保存さえできれば、写真は読み込むようにしました。
+
+- [#956](https://github.com/tktcorporation/vrchat-albums/pull/956) [`f448fc9`](https://github.com/tktcorporation/vrchat-albums/commit/f448fc9cad1be7052056fe8c62b18bc3438c8cca) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 保存したログに壊れて読めない月があるとき、その前の月の最後の訪問が、別のワールドの名前で登録されないようにしました。保存したログをテキストエディタで保存し直して改行の書き方が変わっていても、同じ記録を二重に保存しないようにしました。
+
 ## 0.36.1
 
 ### Patch Changes
