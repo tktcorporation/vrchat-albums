@@ -3,6 +3,7 @@ import { memo, useCallback, useEffect, useRef } from 'react';
 
 import { cn } from '@/components/lib/utils';
 
+import { usePhotoDrag } from '../hooks/usePhotoDrag';
 import { useThumbnail } from '../hooks/useThumbnailCache';
 import type { ViewerPhoto } from './session';
 
@@ -27,13 +28,34 @@ const Thumb = ({
   onSelect: () => void;
 }) => {
   const src = useThumbnail(photo.path);
+  const startDrag = usePhotoDrag();
   return (
     <button
       type="button"
       tabIndex={-1}
       aria-label={photo.name}
       aria-current={isCurrent || undefined}
+      // 下の操作の並びは、押しても入力の対象を移さないように mousedown の既定の動作を止めている。
+      // 左ボタンで止めるとつかめなくなるので、止めずに、移ってきた入力の対象を離したときに手放す。
+      onMouseDown={(event) => {
+        if (event.button !== 0) {
+          return;
+        }
+        event.stopPropagation();
+        const { currentTarget } = event;
+        // タッチでは pointerup が mousedown より先に届くので、mouseup を待つ
+        window.addEventListener('mouseup', () => currentTarget.blur(), {
+          capture: true,
+          once: true,
+        });
+      }}
       onClick={onSelect}
+      draggable={src !== undefined}
+      onDragStart={(event) => {
+        // OS のドラッグの間に離しても mouseup は届かない
+        event.currentTarget.blur();
+        startDrag(event, [photo.id]);
+      }}
       className={cn(
         'block overflow-hidden rounded-media bg-foreground/8 transition-opacity duration-150 motion-reduce:transition-none',
         isCurrent
@@ -54,7 +76,7 @@ const Thumb = ({
   );
 };
 
-/** 前後の写真を 1 列に並べ、押すとその写真へ移る。訪問の変わり目は少し広く空ける。 */
+/** 前後の写真を 1 列に並べ、押すとその写真へ移る。つかむとアプリの外へ渡せる（拡大中の写真も、ここからなら渡せる）。訪問の変わり目は少し広く空ける。 */
 export const Filmstrip = memo(function Filmstrip({
   photos,
   index,

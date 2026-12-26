@@ -71,6 +71,14 @@ export interface HostShell {
   trashItem(targetPath: string): Promise<void>;
   /** 写真を一覧から外したことを、開いているすべてのウィンドウに知らせる */
   photoRemoved(photoId: string): Promise<void>;
+  /**
+   * アプリの外へドラッグで渡すファイルを預ける。実際に渡し始めるのは、画面が受け取った番号を殻へ
+   * 送ったとき（`electron/photoDrag.ts`）。どれか 1 組を渡し始めると、預かっている組は全部捨てる。
+   *
+   * @param filePaths 1 つ以上の絶対パス
+   * @returns 預けた組の番号
+   */
+  holdDragFiles(filePaths: readonly string[]): Promise<string>;
   /** 既定のブラウザで URL を開く。URL の許可判定は呼び出し側が済ませてから渡す */
   openExternal(url: string): Promise<void>;
   showOpenDialog(

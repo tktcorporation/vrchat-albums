@@ -79,6 +79,7 @@ const renderDay = (day: GalleryDay) => {
         onOpenInViewer: vi.fn(),
         onToggleSelect: vi.fn(),
         onCopySelected: vi.fn(),
+        getDragIds: ({ id }) => [id],
       }}
     />,
   );

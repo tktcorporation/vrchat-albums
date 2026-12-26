@@ -30,7 +30,7 @@ listen<boolean>('window:fullscreen')((isFullScreen) => {
  * ウィンドウの操作と、ドロップされたファイルの場所を調べるための API。
  * レンダラに任意の IPC 送受信を許さないよう、送信先チャンネルを固定した関数だけを公開する。
  * 受け手は electron/appWindow.ts（ウィンドウのボタン）、
- * electron/viewerWindow.ts（写真のウィンドウ）、electron/windowSurface.ts（テーマ）。
+ * electron/viewerWindow.ts（写真のウィンドウ）、electron/photoDrag.ts（外へのドラッグ）、electron/windowSurface.ts（テーマ）。
  */
 const mainBridge = {
   /** ウィンドウの描き方（electron/windowSurface.ts）。src/index.html が最初の描画の前に読む */
@@ -55,6 +55,16 @@ const mainBridge = {
     ipcRenderer.send('theme', theme);
   },
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
+  /**
+   * 預けたファイルを、アプリの外へドラッグで渡し始める（electron/photoDrag.ts）。
+   *
+   * @param dragId `vrchatPhoto.holdForDrag` が返した番号
+   * @param image ポインターに付ける絵（PNG）
+   * @param scale 絵の 1px が画面の何分の 1 か
+   */
+  startPhotoDrag: (dragId: string, image: Uint8Array, scale: number) => {
+    ipcRenderer.send('photo-drag:start', dragId, image, scale);
+  },
   /** 写真のウィンドウを開く。開いていれば中身を替える。形は `src/v2/viewer/session.ts` が決める */
   openViewer: (session: string) => {
     ipcRenderer.send('viewer:open', session);

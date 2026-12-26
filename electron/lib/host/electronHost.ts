@@ -100,9 +100,9 @@ export const createElectronHostInfo = (app: HostInfoSource): HostInfo => ({
 });
 
 /**
- * 殻の操作のうち、main プロセスのウィンドウとエラー監視を扱うもの。
+ * 殻の操作のうち、main プロセスのウィンドウ・外へのドラッグ・エラー監視を扱うもの。
  *
- * どれも `electron/electronUtil.ts`・`electron/viewerWindow.ts` や `@sentry/electron/main` を読み込む殻の本体にあり、
+ * どれも `electron/electronUtil.ts`・`electron/viewerWindow.ts`・`electron/photoDrag.ts` や `@sentry/electron/main` を読み込む殻の本体にあり、
  * この関数から直接 import すると、OS の操作だけを確かめたいテストまでそれらを読み込む。
  * 殻を組み立てる側（`electron/index.ts`）から関数として受け取る。
  */
@@ -113,6 +113,8 @@ export interface ElectronHostDeps {
   readonly onTermsAccepted: () => void;
   /** 写真を一覧から外したことを、開いているすべてのウィンドウに知らせる */
   readonly photoRemoved: (photoId: string) => void;
+  /** アプリの外へドラッグで渡すファイルを預かる */
+  readonly holdDragFiles: (filePaths: readonly string[]) => string;
 }
 
 export const createElectronHostShell = (deps: ElectronHostDeps): HostShell => ({
@@ -122,6 +124,9 @@ export const createElectronHostShell = (deps: ElectronHostDeps): HostShell => ({
   photoRemoved: async (photoId) => {
     deps.photoRemoved(photoId);
   },
+  // Windows の一部のアプリは `/` 区切りのパスを受け付けない
+  holdDragFiles: async (filePaths) =>
+    deps.holdDragFiles(filePaths.map((filePath) => path.normalize(filePath))),
   openExternal: (url) => getShell().openExternal(url),
   showOpenDialog: async (properties) => {
     const result = await getDialog().showOpenDialog({

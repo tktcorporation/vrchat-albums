@@ -1872,6 +1872,38 @@ export const trashVRChatPhoto = (photo: {
   });
 
 /**
+ * アプリの外へドラッグで渡す写真を、殻に預ける。
+ * 任意のファイルを渡せないよう、画面からはパスでなく取り込んだ写真の ID を受け取る。
+ * 消されている写真は渡さず、一覧からも外す。
+ *
+ * @returns 預けた番号と枚数。渡せる写真が 1 枚も無ければ null
+ */
+export const holdPhotosForDrag = async (
+  ids: string[],
+): Promise<{ dragId: string; count: number } | null> => {
+  const pathById = await model.getVRChatPhotoPathsByIds(ids);
+  const photoPaths: string[] = [];
+  for (const id of ids) {
+    const photoPath = pathById.get(id);
+    if (photoPath === undefined) {
+      continue;
+    }
+    if (fs.existsSyncSafe(photoPath)) {
+      photoPaths.push(photoPath);
+    } else {
+      await validateVRChatPhotoPathModel({ fullpath: photoPath });
+    }
+  }
+  if (photoPaths.length === 0) {
+    return null;
+  }
+  return {
+    dragId: await getHost().shell.holdDragFiles(photoPaths),
+    count: photoPaths.length,
+  };
+};
+
+/**
  * サムネイルを作る処理を並べる待ち行列。
  *
  * 元の写真を丸ごと読んで展開するため、1 枚で CPU を 1 コア使い切り、数十 MB のメモリを使う。
