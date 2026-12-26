@@ -30,4 +30,59 @@
       ${StdUtils.ExecShellAsUser} $0 "$launchLink" "open" "--updated"
     ${endIf}
   !macroend
+
+  !macro customInit
+    ${StdUtils.TestParameter} $R9 "stage-update"
+    ${if} $R9 == "true"
+      RMDir /r "$INSTDIR.next"
+      InitPluginsDir
+      !ifdef COMPRESS
+        SetCompress off
+      !endif
+      File /oname=$PLUGINSDIR\next.7z "${APP_64}"
+      !ifdef COMPRESS
+        SetCompress "${COMPRESS}"
+      !endif
+      SetOutPath "$INSTDIR.next"
+      Nsis7z::Extract "$PLUGINSDIR\next.7z"
+      File "/oname=${UNINSTALL_FILENAME}" "${UNINSTALLER_OUT_FILE}"
+      SetOutPath "$TEMP"
+      SetErrorLevel 0
+      Quit
+    ${endIf}
+    ${StdUtils.TestParameter} $R9 "commit-update"
+    ${if} $R9 == "true"
+      SetOutPath "$TEMP"
+      ${StdUtils.GetParameter} $R8 "wait-pid" "0"
+      System::Call 'kernel32::OpenProcess(i 0x100000, i 0, i R8) p.r1'
+      ${if} $1 P<> 0
+        System::Call 'kernel32::WaitForSingleObject(p r1, i 15000)'
+        System::Call 'kernel32::CloseHandle(p r1)'
+      ${endIf}
+      RMDir /r "$INSTDIR.old"
+      StrCpy $R7 0
+      ${do}
+        ClearErrors
+        Rename "$INSTDIR" "$INSTDIR.old"
+        ${ifNot} ${Errors}
+          ${exitDo}
+        ${endIf}
+        IntOp $R7 $R7 + 1
+        Sleep 50
+      ${loopUntil} $R7 > 100
+      ${if} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+        SetErrorLevel 3
+        Quit
+      ${endIf}
+      Rename "$INSTDIR.next" "$INSTDIR"
+      WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion" "${VERSION}"
+      ${StdUtils.TestParameter} $R9 "relaunch"
+      ${if} $R9 == "true"
+        ${StdUtils.ExecShellAsUser} $0 "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "open" "--updated"
+      ${endIf}
+      RMDir /r "$INSTDIR.old"
+      SetErrorLevel 0
+      Quit
+    ${endIf}
+  !macroend
 !endif
