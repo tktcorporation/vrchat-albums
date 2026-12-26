@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { drawDragImage } from './dragImage';
 
-/** ブラウザと同じく、読めていない絵や、数でない大きさを受け付けない */
 const sizes: [number, number][] = [];
 const context = {
   scale: vi.fn(),
@@ -14,6 +13,7 @@ const context = {
   fill: vi.fn(),
   fillText: vi.fn(),
 };
+/** ブラウザと同じく、数でない大きさを受け付けない */
 class Canvas {
   constructor(width: number, height: number) {
     if (!Number.isFinite(width) || !Number.isFinite(height)) {

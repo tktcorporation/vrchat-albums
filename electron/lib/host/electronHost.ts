@@ -100,9 +100,9 @@ export const createElectronHostInfo = (app: HostInfoSource): HostInfo => ({
 });
 
 /**
- * 殻の操作のうち、main プロセスのウィンドウとエラー監視を扱うもの。
+ * 殻の操作のうち、main プロセスのウィンドウ・外へのドラッグ・エラー監視を扱うもの。
  *
- * どれも `electron/electronUtil.ts`・`electron/viewerWindow.ts` や `@sentry/electron/main` を読み込む殻の本体にあり、
+ * どれも `electron/electronUtil.ts`・`electron/viewerWindow.ts`・`electron/photoDrag.ts` や `@sentry/electron/main` を読み込む殻の本体にあり、
  * この関数から直接 import すると、OS の操作だけを確かめたいテストまでそれらを読み込む。
  * 殻を組み立てる側（`electron/index.ts`）から関数として受け取る。
  */
