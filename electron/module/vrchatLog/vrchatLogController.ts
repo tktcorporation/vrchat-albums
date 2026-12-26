@@ -1,5 +1,4 @@
-import { Cause, Effect, Exit, Option, Result } from 'effect';
-import { match } from 'ts-pattern';
+import { Effect } from 'effect';
 import z from 'zod';
 
 import { runEffect } from '../../lib/effectTRPC';
@@ -9,8 +8,6 @@ import {
   ERROR_CODES,
   UserFacingError,
 } from '../../lib/errors';
-import type { InitProgressRun } from '../initProgress/emitter';
-import type { LogSyncLock } from '../logSync/lock';
 import { logger } from './../../lib/logger';
 import {
   consentedProcedure,
@@ -18,10 +15,6 @@ import {
   procedure,
   router as trpcRouter,
 } from './../../trpc';
-import * as vrchatLogFileDirService from './../vrchatLogFileDir/service';
-import * as worldJoinLogService from './../vrchatWorldJoinLog/service';
-import { FILTER_PATTERNS } from './constants/logPatterns';
-import { VRChatLogFileError } from './error';
 import {
   exportLogStore,
   getExportErrorMessage,
@@ -38,164 +31,6 @@ import {
   getImportErrorMessage,
   importService,
 } from './importService/importService';
-import type { VRChatLogLine } from './model';
-import * as vrchatLogService from './service';
-
-/**
- * appendLoglines の結果
- *
- * 背景: 処理済みのログ行を後続の registerLogs に直接渡すことで、
- * logStore ファイルの再読み込みを回避し、起動時間を短縮する。
- */
-export interface AppendLoglinesResult {
-  /** appendLoglines に渡されたログ行（日付フィルタ済み、logStore との重複除外は未実施） */
-  processedLogLines: VRChatLogLine[];
-}
-
-/**
- * もともとのVRC Log File 解析に必要な行だけ抜き出して、保管用のファイルに保存する
- * processAll=falseの場合、DBに保存されている最新のログ日時以降のみを処理するように改善
- * processAll=trueの場合、すべてのログファイルを処理する
- *
- * logStoreディレクトリは、VRChatログから抽出した必要な情報のみを保存するディレクトリです。
- * これは月ごとに整理され、`logStore/YYYY-MM/logStore-YYYY-MM.txt`という形式で保存されます。
- * このディレクトリはメタデータの保存用ではなく、ログデータ自体の保存用です。
- *
- * @param progress ファイル単位の進捗（log_append）を送る実行。実行に属さない呼び出しでは省く
- * @returns 処理結果。processedLogLines に新規処理されたログ行を含む。
- */
-export const appendLoglinesToFileFromLogFilePathList = async (
-  lock: LogSyncLock,
-  processAll = false,
-  progress?: InitProgressRun,
-): Promise<AppendLoglinesResult> => {
-  const vrchatlogFilesDirExit = await Effect.runPromiseExit(
-    vrchatLogFileDirService.getValidVRChatLogFileDir(),
-  );
-  if (Exit.isFailure(vrchatlogFilesDirExit)) {
-    const failOpt = Cause.findErrorOption(vrchatlogFilesDirExit.cause);
-    if (Option.isSome(failOpt)) {
-      throw new VRChatLogFileError(
-        match(failOpt.value.error)
-          .with('logFilesNotFound', () => 'LOG_FILES_NOT_FOUND' as const)
-          .with('logFileDirNotFound', () => 'LOG_FILE_DIR_NOT_FOUND' as const)
-          .exhaustive(),
-      );
-    }
-    const dieOpt = Result.getSuccess(
-      Cause.findDefect(vrchatlogFilesDirExit.cause),
-    );
-    if (Option.isSome(dieOpt)) {
-      throw dieOpt.value;
-    }
-    throw new Error('Effect was interrupted or failed with an unknown cause');
-  }
-  const vrchatlogFilesDir = vrchatlogFilesDirExit.value;
-
-  // DBから最新のログ日時を取得（processAllがfalseの場合のみ）
-  let startDate = new Date(0); // デフォルトは最古の日時
-  if (processAll) {
-    logger.info('Processing all logs (processAll=true)');
-  } else {
-    const latestWorldJoinLogExit = await Effect.runPromiseExit(
-      worldJoinLogService.findLatestWorldJoinLog(),
-    );
-    if (
-      Exit.isSuccess(latestWorldJoinLogExit) &&
-      latestWorldJoinLogExit.value
-    ) {
-      startDate = latestWorldJoinLogExit.value.joinDateTime;
-      logger.info(`Processing logs after ${startDate.toISOString()}`);
-    } else {
-      logger.info('No existing logs found in DB, processing all logs');
-    }
-  }
-
-  // すべてのログファイルパスを取得
-  const logFilePathListExit = await Effect.runPromiseExit(
-    vrchatLogFileDirService.getVRChatLogFilePathList(vrchatlogFilesDir.path),
-  );
-  if (Exit.isFailure(logFilePathListExit)) {
-    const failOpt = Cause.findErrorOption(logFilePathListExit.cause);
-    if (Option.isSome(failOpt)) {
-      throw new VRChatLogFileError('LOG_FILE_DIR_NOT_FOUND' as const);
-    }
-    const dieOpt = Result.getSuccess(
-      Cause.findDefect(logFilePathListExit.cause),
-    );
-    if (Option.isSome(dieOpt)) {
-      throw dieOpt.value;
-    }
-    throw new Error('Effect was interrupted or failed with an unknown cause');
-  }
-  const logFilePathList = logFilePathListExit.value;
-
-  logger.info(`Found ${logFilePathList.length} log files to process`);
-  progress?.stage('log_append', 0, {
-    current: 0,
-    total: logFilePathList.length,
-    unit: 'files',
-  });
-
-  let totalProcessedLines = 0;
-  let hasProcessedAnyLines = false;
-  const allProcessedLines: VRChatLogLine[] = [];
-
-  // 重複判定キャッシュを作成（sync操作全体で共有し、
-  // バッチごとのlogStoreファイル再読み込みを回避する）
-  const dedupCache = vrchatLogService.createDedupCache();
-
-  // ストリーミング処理で各バッチを処理
-  for await (const logLineBatch of vrchatLogService.getLogLinesByLogFilePathListStreaming(
-    {
-      logFilePathList: logFilePathList,
-      includesList: [...FILTER_PATTERNS],
-      skipUnterminatedLastLine: true,
-      batchSize: 1000, // バッチサイズを指定
-      onFilesRead: (filesRead, totalFiles) => {
-        progress?.stage(
-          'log_append',
-          totalFiles > 0 ? (filesRead / totalFiles) * 100 : 100,
-          { current: filesRead, total: totalFiles, unit: 'files' },
-        );
-      },
-    },
-  )) {
-    // ログ行をフィルタリング（processAll=trueの場合はスキップ）
-    const filteredLogLines = processAll
-      ? logLineBatch
-      : vrchatLogService.filterLogLinesByDate(logLineBatch, startDate);
-
-    if (filteredLogLines.length > 0) {
-      hasProcessedAnyLines = true;
-      totalProcessedLines += filteredLogLines.length;
-      // registerLogs に渡すために処理済み行を収集
-      allProcessedLines.push(...filteredLogLines);
-
-      logger.debug(`Processing batch of ${filteredLogLines.length} log lines`);
-
-      // 各バッチを保存（dedupCacheで重複判定を高速化）
-      // appendLoglinesToFile は Effect<void, never>
-      await Effect.runPromise(
-        vrchatLogService.appendLoglinesToFile(lock, {
-          logLines: filteredLogLines,
-          dedupCache,
-        }),
-      );
-    }
-  }
-
-  if (!hasProcessedAnyLines) {
-    logger.info('No new log lines to process after filtering');
-    return { processedLogLines: [] };
-  }
-
-  logger.info(`Processing completed: ${totalProcessedLines} log lines`);
-
-  return {
-    processedLogLines: allProcessedLines,
-  };
-};
 
 /**
  * 書き出し・取り込み・元に戻す処理の失敗を、ログに残し、toast で知らせ、画面に返すエラーに変える。
@@ -255,14 +90,14 @@ export const vrchatLogRouter = () => {
   });
 
   const mapImportHistoryError = reportFailureAsUserFacing({
-    logLabel: 'Failed to get backup history',
+    logLabel: 'Import history read',
     userLabel: 'バックアップ履歴の取得',
     extractMessage: getImportHistoryErrorMessage,
     emitToast: false,
   });
 
   const mapUndoImportError = reportFailureAsUserFacing({
-    logLabel: 'Rollback',
+    logLabel: 'Import undo',
     userLabel: 'ロールバック',
     extractMessage: getUndoImportErrorMessage,
   });

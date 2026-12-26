@@ -10,13 +10,12 @@ import {
 } from '../initProgress/emitter';
 import { insertLogInfos } from '../logInfo/logRecords';
 import { getSettingStore } from '../settingStore';
-import { VRChatLogFileError } from '../vrchatLog/error';
-import { convertLogLinesToWorldAndPlayerJoinLogInfos } from '../vrchatLog/service';
-import type { AppendLoglinesResult } from '../vrchatLog/vrchatLogController';
-import { appendLoglinesToFileFromLogFilePathList } from '../vrchatLog/vrchatLogController';
+import type { VRChatLogFileError } from '../vrchatLog/error';
+import { parseLogLines } from '../vrchatLog/service';
 import type { VRChatPhotoPathModel } from '../vrchatPhoto/model/vrchatPhotoPath.model';
 import { getVRChatPhotoDirPath } from '../vrchatPhoto/vrchatPhoto.service';
 import { generateMissingWorldJoinImages } from '../worldJoinImage/service';
+import { appendRawLogs } from './appendRawLogs';
 import { type LogSyncLock, withLogSyncLock } from './lock';
 import { LOG_SYNC_MODE, type LogSyncMode, toInitSyncMode } from './mode';
 import {
@@ -65,32 +64,6 @@ export function syncLogsHoldingLock(
   return runSync(lock, mode, progress);
 }
 
-/** VRChat のログファイルから、まだ保存していない行を logStore に足す */
-const appendRawLogs = (
-  lock: LogSyncLock,
-  processAll: boolean,
-  progress?: InitProgressRun,
-): Effect.Effect<AppendLoglinesResult, VRChatLogFileError> =>
-  Effect.tryPromise({
-    try: () =>
-      appendLoglinesToFileFromLogFilePathList(lock, processAll, progress),
-    catch: (error) => {
-      logger.error({
-        message: 'Failed to append log lines',
-        details: {
-          error: error instanceof Error ? error.message : String(error),
-        },
-      });
-      if (error instanceof VRChatLogFileError) {
-        return error;
-      }
-      return new VRChatLogFileError({
-        code: 'UNKNOWN',
-        message: error instanceof Error ? error.message : String(error),
-      });
-    },
-  });
-
 /** VRChat のログのフォルダかファイルが無いための失敗か */
 export const isRawLogMissing = (error: unknown): boolean =>
   match(error)
@@ -102,15 +75,13 @@ export const isRawLogMissing = (error: unknown): boolean =>
 
 /**
  * 今ある VRChat のログをすべて読み、logStore と DB に無い分を足す。
- * 差分同期は DB の最新の日時より前の行を読まないので、古い記録を足す前と、途中の行を取り除いた後に使う。
+ * 差分同期は DB の最新の日時より前の行を読まないので、取り込みの前と、取り込みを元に戻すときに使う。
  */
 export const reloadRawLogsHoldingLock = (
   lock: LogSyncLock,
 ): Effect.Effect<void, VRChatLogFileError> =>
   Effect.gen(function* () {
-    const { processedLogLines } = yield* appendRawLogs(lock, true);
-    const { logInfos } =
-      convertLogLinesToWorldAndPlayerJoinLogInfos(processedLogLines);
+    const { logInfos } = parseLogLines(yield* appendRawLogs(lock, 'all'));
     yield* (
       getDBQueue()
         .transaction(
@@ -131,12 +102,11 @@ const runSync = (
   Effect.gen(function* () {
     logger.info(`Starting log sync with mode: ${mode}`);
 
-    // Step 1: VRChatログファイルから新しいログ行を抽出・保存
-    // ファイル単位の進捗は appendLoglinesToFileFromLogFilePathList 内で送られる
+    // Step 1: VRChat のログの新しい行を保存
     progress.stage('log_append', 0);
-    const appendResult = yield* appendRawLogs(
+    const rawLogLines = yield* appendRawLogs(
       lock,
-      mode === LOG_SYNC_MODE.FULL,
+      mode === LOG_SYNC_MODE.FULL ? 'all' : 'sinceLatestWorldJoin',
       progress,
     );
     progress.stage('log_append', 100);
@@ -148,11 +118,7 @@ const runSync = (
         .with(LOG_SYNC_MODE.FULL, () => ({ kind: 'allStored' }) as const)
         .with(
           LOG_SYNC_MODE.INCREMENTAL,
-          () =>
-            ({
-              kind: 'sinceLatestRecord',
-              appendedLines: appendResult.processedLogLines,
-            }) as const,
+          () => ({ kind: 'sinceLatestRecord', rawLogLines }) as const,
         )
         .exhaustive(),
       progress,
@@ -167,7 +133,7 @@ const runSync = (
 
     logger.info(`Log sync completed successfully with mode: ${mode}`);
 
-    // Fire-and-forget: ワールド参加画像の自動生成（syncLogs の結果をブロックしない）
+    // 同期の結果を待たせないよう、終わりを待たない
     triggerWorldJoinImageGeneration();
 
     return { ...registeredLogs, createdVRChatPhotoPathModelList };
@@ -198,9 +164,7 @@ const withOwnSyncRun = (
 /**
  * 設定が有効な場合、未生成の World Join 画像を生成する
  *
- * 背景: syncLogs 完了後に非同期で実行される。
- * syncLogs の結果には影響しないため fire-and-forget で呼び出す。
- * エラーはログに記録するのみ（Sentry 経由で検知可能）。
+ * 画像はログにも DB にも書かないので、排他を放した後も続いてよい。失敗しても、記録に残すだけにする。
  */
 function triggerWorldJoinImageGeneration(): void {
   // effect-lint-allow-try-catch: getSettingStore() が初期化前に呼ばれた場合のエラーハンドリング

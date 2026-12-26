@@ -29,7 +29,7 @@ import {
 import {
   inReadingOrder,
   isImportableFile,
-  readLogFiles,
+  readLogStoreFiles,
 } from '../fileHandlers/logStoreFiles';
 import {
   importHistoryService,
@@ -37,7 +37,7 @@ import {
   type ImportMetadata,
 } from '../importHistory/importHistoryService';
 import { castToVRChatLogLine, type VRChatLogLine } from '../model';
-import { convertLogLinesToWorldAndPlayerJoinLogInfos } from '../parsers';
+import { parseLogLines } from '../parsers';
 import {
   ImportPreparationFailed,
   ImportFileAccessFailed,
@@ -176,7 +176,7 @@ export class ImportService {
       }
 
       const { lines, unreadable } = yield* Effect.promise(() =>
-        readLogFiles(filePaths),
+        readLogStoreFiles(filePaths),
       );
       if (unreadable.length > 0) {
         const [{ path: filePath, cause }] = unreadable;
@@ -215,8 +215,7 @@ export class ImportService {
             (error) => new ImportPreparationFailed({ message: error.message }),
           ),
         );
-        const { logInfos } =
-          convertLogLinesToWorldAndPlayerJoinLogInfos(logLines);
+        const { logInfos } = parseLogLines(logLines);
         const metadata = yield* importHistoryService
           .recordUpcomingImport({
             sourceFiles,

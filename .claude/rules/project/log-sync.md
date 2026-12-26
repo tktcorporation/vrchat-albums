@@ -37,7 +37,7 @@ await syncLogs();
 await syncLogs();
 
 // ❌ 禁止: 個別関数を直接呼び出し
-await appendRawLogs(lock, true);
+await appendRawLogs(lock, 'all');
 await registerLogs(lock, source, progress);
 ```
 

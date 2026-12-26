@@ -13,7 +13,7 @@ import {
   vrchatWorldJoinLogs,
 } from '../../lib/db/schema';
 import { eventEmitter } from '../../trpc';
-import { logInfoRouter } from '../logInfo/logInfoCointroller';
+import { logInfoRouter } from '../logInfo/logInfoController';
 import {
   createLogSyncTestEnv,
   logLine,

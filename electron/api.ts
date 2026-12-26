@@ -19,7 +19,7 @@ import {
   type InitProgressPayload,
   InitProgressPayloadSchema,
 } from './module/initProgress/schema';
-import { logInfoRouter } from './module/logInfo/logInfoCointroller';
+import { logInfoRouter } from './module/logInfo/logInfoController';
 import { logSyncRouter } from './module/logSync/logSyncController';
 import * as service from './module/service';
 import { settingsRouter } from './module/settings/settingsController';

@@ -85,7 +85,7 @@ const readFileLines = async (
 /** 同時に読むファイルの数 */
 const READ_CONCURRENCY = 5;
 
-export interface LogFilesContent {
+export interface LogStoreFilesContent {
   /** 読めたファイルの行を、渡した順につなげたもの。空の行は含まない */
   lines: string[];
   /** 読めなかったファイル。欠けてはいけない使い方では、1 つでもあれば失敗にする */
@@ -98,15 +98,15 @@ export interface LogFilesContent {
  * @param options.isNeeded 要る行か。省くとすべての行を返す
  * @param options.onFilesRead 読み始めるときと、何件か読み終えるたびに、読み終えたファイル数と総ファイル数を受け取る
  */
-export const readLogFiles = async (
+export const readLogStoreFiles = async (
   filePaths: readonly string[],
   options: {
     isNeeded?: (line: string) => boolean;
     onFilesRead?: (filesRead: number, totalFiles: number) => void;
   } = {},
-): Promise<LogFilesContent> => {
+): Promise<LogStoreFilesContent> => {
   const { isNeeded = () => true, onFilesRead } = options;
-  const result: LogFilesContent = { lines: [], unreadable: [] };
+  const result: LogStoreFilesContent = { lines: [], unreadable: [] };
   onFilesRead?.(0, filePaths.length);
   for (let i = 0; i < filePaths.length; i += READ_CONCURRENCY) {
     const batch = filePaths.slice(i, i + READ_CONCURRENCY);

@@ -22,6 +22,7 @@ import { type ImportJournal, ImportJournalSchema } from './importJournal';
 
 const METADATA_FILE_NAME = 'backup-metadata.json';
 const JOURNAL_FILE_NAME = 'import-journal.json';
+/** 取り込みごとのフォルダの名前。書き出しのフォルダと同じ形なのは、v0.34.0 以前の版が、取り込む前の記録をここへ書き出していたため */
 const FOLDER_PREFIX = 'vrchat-albums-export_';
 
 const isNotFound = (error: unknown): boolean =>

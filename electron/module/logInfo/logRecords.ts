@@ -172,9 +172,10 @@ export const findUnregistered = (
   });
 
 /**
- * 出来事を DB から消し、残すものを登録し直す。
+ * `keys` の出来事を DB から消し、`remaining` を登録する。取り込みを元に戻すときに使う。
  *
- * 残すものを消さずに飛ばすと、消す側の行から登録したワールド名やユーザー ID が残る。
+ * `remaining` は、`keys` のうち、取り除いた行のほかにも書いてあった出来事。消さずに残すと、
+ * 取り除いた行から登録したワールド名やユーザー ID のままになるので、消してから、残った行の内容で登録し直す。
  */
 export const replaceLogRecords = (
   lock: LogSyncLock,

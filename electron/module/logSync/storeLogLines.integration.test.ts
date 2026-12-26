@@ -86,7 +86,10 @@ describe('ログ同期による logStore への保存', () => {
     vi.spyOn(fs, 'open').mockRejectedValueOnce(
       Object.assign(new Error('resource busy or locked'), { code: 'EBUSY' }),
     );
-    await expect(sync()).rejects.toThrow();
+    await expect(sync()).rejects.toMatchObject({
+      code: 'UNKNOWN',
+      message: 'resource busy or locked',
+    });
     expect(joinedPlayerNames()).toEqual([]);
 
     await sync();

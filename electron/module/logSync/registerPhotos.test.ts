@@ -13,7 +13,7 @@ import { LOG_SYNC_MODE, type LogSyncMode } from './mode';
 import { registerPhotos } from './registerPhotos';
 
 vi.mock('../vrchatLog/service', () => ({
-  importLogLinesFromPhotoPaths: vi.fn().mockResolvedValue(undefined),
+  registerWorldJoinsFromPhotoPaths: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('../vrchatPhoto/vrchatPhoto.service', () => ({
@@ -65,14 +65,17 @@ describe('registerPhotos', () => {
       register(LOG_SYNC_MODE.INCREMENTAL, createInitProgressRunStub()),
     );
 
-    expect(vrchatLogService.importLogLinesFromPhotoPaths).toHaveBeenCalledWith({
+    expect(
+      vrchatLogService.registerWorldJoinsFromPhotoPaths,
+    ).toHaveBeenCalledWith({
       photoPaths: worldJoinPhotoPaths,
     });
     // 写真インデックス作成の後に取り込む
     const indexOrder = vi.mocked(vrchatPhotoService.createVRChatPhotoPathIndex)
       .mock.invocationCallOrder[0];
-    const importOrder = vi.mocked(vrchatLogService.importLogLinesFromPhotoPaths)
-      .mock.invocationCallOrder[0];
+    const importOrder = vi.mocked(
+      vrchatLogService.registerWorldJoinsFromPhotoPaths,
+    ).mock.invocationCallOrder[0];
     expect(indexOrder).toBeLessThan(importOrder);
   });
 
@@ -94,9 +97,9 @@ describe('registerPhotos', () => {
       [photo.photoPath],
       expect.anything(),
     );
-    expect(vrchatLogService.importLogLinesFromPhotoPaths).toHaveBeenCalledTimes(
-      1,
-    );
+    expect(
+      vrchatLogService.registerWorldJoinsFromPhotoPaths,
+    ).toHaveBeenCalledTimes(1);
     expect(created).toEqual([photo]);
   });
 
@@ -111,7 +114,7 @@ describe('registerPhotos', () => {
       ),
     ).rejects.toThrow('unexpected');
     expect(
-      vrchatLogService.importLogLinesFromPhotoPaths,
+      vrchatLogService.registerWorldJoinsFromPhotoPaths,
     ).not.toHaveBeenCalled();
   });
 

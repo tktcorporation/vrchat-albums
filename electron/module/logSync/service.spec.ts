@@ -6,8 +6,10 @@ import {
   beginInitProgressRun,
   type InitProgressRun,
 } from '../initProgress/emitter';
-import { appendLoglinesToFileFromLogFilePathList } from '../vrchatLog/vrchatLogController';
+import { VRChatLogFileError } from '../vrchatLog/error';
+import { VRChatLogLineSchema } from '../vrchatLog/model';
 import type { VRChatPhotoPathModel } from '../vrchatPhoto/model/vrchatPhotoPath.model';
+import { appendRawLogs } from './appendRawLogs';
 import { runWithLogSyncLock } from './lock';
 import { LOG_SYNC_MODE } from './mode';
 import { type RegisteredLogs, registerLogs } from './registerLogs';
@@ -18,9 +20,7 @@ vi.mock('./registerLogs', () => ({ registerLogs: vi.fn() }));
 
 vi.mock('./registerPhotos', () => ({ registerPhotos: vi.fn() }));
 
-vi.mock('../vrchatLog/vrchatLogController', () => ({
-  appendLoglinesToFileFromLogFilePathList: vi.fn(),
-}));
+vi.mock('./appendRawLogs', () => ({ appendRawLogs: vi.fn() }));
 
 vi.mock('../initProgress/emitter', () => ({
   beginInitProgressRun: vi.fn(),
@@ -41,7 +41,7 @@ vi.mock('../vrchatPhoto/vrchatPhoto.service', () => ({
   getVRChatPhotoDirPath: vi.fn(() => ({ value: '/tmp/photos' })),
 }));
 
-const mockAppend = vi.mocked(appendLoglinesToFileFromLogFilePathList);
+const mockAppend = vi.mocked(appendRawLogs);
 const mockRegisterLogs = vi.mocked(registerLogs);
 const mockRegisterPhotos = vi.mocked(registerPhotos);
 
@@ -51,12 +51,7 @@ const NO_REGISTERED_LOGS: RegisteredLogs = {
   createdPlayerLeaveLogModelList: [],
 };
 
-const appendResult = {
-  processedLogLines: [],
-  totalProcessed: 0,
-} as unknown as Awaited<
-  ReturnType<typeof appendLoglinesToFileFromLogFilePathList>
->;
+const RAW_LOG_LINES = [VRChatLogLineSchema.parse('2024.02.12 10:00:00 A')];
 
 let syncRun: InitProgressRun;
 
@@ -72,10 +67,12 @@ describe('syncLogs', () => {
     '%s の同期は、ログを保存し、ログを登録してから、同じモードで写真を登録する',
     async (mode) => {
       const callOrder: string[] = [];
-      mockAppend.mockImplementation(async () => {
-        callOrder.push('append');
-        return appendResult;
-      });
+      mockAppend.mockImplementation(() =>
+        Effect.promise(async () => {
+          callOrder.push('append');
+          return [];
+        }),
+      );
       mockRegisterLogs.mockImplementation(() =>
         Effect.sync(() => {
           callOrder.push('registerLogs');
@@ -107,7 +104,7 @@ describe('syncLogs', () => {
       createdPlayerLeaveLogModelList: [{ id: 'leave' }],
     } as RegisteredLogs;
     const photos = [{ id: 'photo' }] as VRChatPhotoPathModel[];
-    mockAppend.mockResolvedValue(appendResult);
+    mockAppend.mockReturnValue(Effect.succeed([]));
     mockRegisterLogs.mockReturnValue(Effect.succeed(registered));
     mockRegisterPhotos.mockReturnValue(Effect.succeed(photos));
 
@@ -120,11 +117,13 @@ describe('syncLogs', () => {
     // append 中に待機を挟む。直列化されていなければ待機中に2件目の append が割り込み、
     // 呼び出し順が [append, append, load, load] になる。
     const callOrder: string[] = [];
-    mockAppend.mockImplementation(async () => {
-      callOrder.push('append');
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      return appendResult;
-    });
+    mockAppend.mockImplementation(() =>
+      Effect.promise(async () => {
+        callOrder.push('append');
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        return [];
+      }),
+    );
     mockRegisterLogs.mockImplementation(() =>
       Effect.sync(() => {
         callOrder.push('load');
@@ -145,7 +144,7 @@ describe('syncLogs', () => {
       mockRegisterLogs.mockReturnValue(Effect.succeed(NO_REGISTERED_LOGS));
 
     it('単独で呼ばれたときは自分の実行を開始してそこへ進捗を送り、成功で completed として終える', async () => {
-      mockAppend.mockResolvedValue(appendResult);
+      mockAppend.mockReturnValue(Effect.succeed([]));
       succeedRegister();
 
       await Effect.runPromise(syncLogs(LOG_SYNC_MODE.FULL));
@@ -154,7 +153,11 @@ describe('syncLogs', () => {
         syncMode: 'full',
         isFirstLaunch: false,
       });
-      expect(mockAppend).toHaveBeenCalledWith(expect.anything(), true, syncRun);
+      expect(mockAppend).toHaveBeenCalledWith(
+        expect.anything(),
+        'all',
+        syncRun,
+      );
       expect(mockRegisterLogs).toHaveBeenCalledWith(
         expect.anything(),
         { kind: 'allStored' },
@@ -166,7 +169,11 @@ describe('syncLogs', () => {
     });
 
     it('単独で呼ばれて失敗したときは error として終える', async () => {
-      mockAppend.mockRejectedValue(new Error('read failed'));
+      mockAppend.mockReturnValue(
+        Effect.fail(
+          new VRChatLogFileError({ code: 'UNKNOWN', message: 'read failed' }),
+        ),
+      );
 
       await Effect.runPromiseExit(syncLogs(LOG_SYNC_MODE.INCREMENTAL));
 
@@ -179,7 +186,7 @@ describe('syncLogs', () => {
     });
 
     it('permit を持った呼び出し元からの同期は実行を開始も終了もせず、渡された報告先へ進捗を送る', async () => {
-      mockAppend.mockResolvedValue(appendResult);
+      mockAppend.mockReturnValue(Effect.succeed(RAW_LOG_LINES));
       succeedRegister();
       const caller = createInitProgressRunStub('startup');
 
@@ -190,12 +197,16 @@ describe('syncLogs', () => {
       );
 
       expect(mockAppend).toHaveBeenCalledTimes(1);
-      expect(mockAppend).toHaveBeenCalledWith(expect.anything(), false, caller);
+      expect(mockAppend).toHaveBeenCalledWith(
+        expect.anything(),
+        'sinceLatestWorldJoin',
+        caller,
+      );
       expect(mockRegisterLogs).toHaveBeenCalledWith(
         expect.anything(),
         {
           kind: 'sinceLatestRecord',
-          appendedLines: appendResult.processedLogLines,
+          rawLogLines: RAW_LOG_LINES,
         },
         caller,
       );
@@ -207,7 +218,7 @@ describe('syncLogs', () => {
 
   describe('runWithLogSyncLock', () => {
     it('permit を持っている間に呼ばれた syncLogs は、permit が返るまで始まらない', async () => {
-      mockAppend.mockResolvedValue(appendResult);
+      mockAppend.mockReturnValue(Effect.succeed([]));
       mockRegisterLogs.mockReturnValue(Effect.succeed(NO_REGISTERED_LOGS));
       const order: string[] = [];
       let standalone: Promise<unknown> = Promise.resolve();
@@ -235,7 +246,7 @@ describe('syncLogs', () => {
         runWithLogSyncLock(() => Promise.reject(failure)),
       ).rejects.toBe(failure);
 
-      mockAppend.mockResolvedValue(appendResult);
+      mockAppend.mockReturnValue(Effect.succeed([]));
       mockRegisterLogs.mockReturnValue(Effect.succeed(NO_REGISTERED_LOGS));
       await Effect.runPromise(syncLogs(LOG_SYNC_MODE.INCREMENTAL));
       expect(mockAppend).toHaveBeenCalledTimes(1);

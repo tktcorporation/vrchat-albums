@@ -24,14 +24,12 @@ import {
 } from './registerLogs';
 
 vi.mock('../vrchatLog/service', () => ({
-  convertLogLinesToWorldAndPlayerJoinLogInfos: vi.fn(() => ({ logInfos: [] })),
+  parseLogLines: vi.fn(() => ({ logInfos: [] })),
   loadStoredLogInfos: vi.fn(() =>
     Effect.succeed({
-      data: [],
-      errors: [],
-      totalProcessed: 0,
-      successCount: 0,
-      errorCount: 0,
+      logInfos: [],
+      unreadable: [],
+      totalFiles: 0,
     }),
   ),
 }));
@@ -63,11 +61,11 @@ vi.mock('../../lib/dbQueue', () => ({
 
 const NO_APPENDED_LINES: LogSource = {
   kind: 'sinceLatestRecord',
-  appendedLines: [],
+  rawLogLines: [],
 };
 const APPENDED_LINES = {
   kind: 'sinceLatestRecord',
-  appendedLines: [castToVRChatLogLine('2025.05.02 10:00:00 Log - 行')],
+  rawLogLines: [castToVRChatLogLine('2025.05.02 10:00:00 Log - 行')],
 } satisfies LogSource;
 
 const run = (source: LogSource, progress = createInitProgressRunStub()) =>
@@ -103,9 +101,9 @@ describe('registerLogs が読む範囲', () => {
   it('VRChat のログから読んだ行があれば、それを使い、保存したログは読まない', async () => {
     await run(APPENDED_LINES);
 
-    expect(
-      vrchatLogService.convertLogLinesToWorldAndPlayerJoinLogInfos,
-    ).toHaveBeenCalledWith(APPENDED_LINES.appendedLines);
+    expect(vrchatLogService.parseLogLines).toHaveBeenCalledWith(
+      APPENDED_LINES.rawLogLines,
+    );
     expect(vrchatLogService.loadStoredLogInfos).not.toHaveBeenCalled();
   });
 
@@ -166,17 +164,11 @@ describe('registerLogs が読む範囲', () => {
   });
 
   describe('保存したログに、読めないファイルがあるとき', () => {
-    const error = new VRChatLogFileError({
-      code: 'UNKNOWN',
-      message: 'broken',
-    });
-    const readResult = (successCount: number) =>
+    const readResult = (readableFiles: number) =>
       Effect.succeed({
-        data: [],
-        errors: [{ path: 'logStore-2024-02.txt', error }],
-        totalProcessed: successCount + 1,
-        successCount,
-        errorCount: 1,
+        logInfos: [],
+        unreadable: [{ path: 'logStore-2024-02.txt', cause: 'broken' }],
+        totalFiles: readableFiles + 1,
       });
 
     it('読めたファイルがあれば、読めた分だけで続ける', async () => {
@@ -192,7 +184,11 @@ describe('registerLogs が読む範囲', () => {
         readResult(0),
       );
 
-      expect(await run({ kind: 'allStored' })).toEqual(Exit.fail(error));
+      expect(await run({ kind: 'allStored' })).toEqual(
+        Exit.fail(
+          new VRChatLogFileError({ code: 'UNKNOWN', message: 'broken' }),
+        ),
+      );
     });
   });
 
@@ -205,16 +201,15 @@ describe('registerLogs が読む範囲', () => {
     };
     vi.mocked(vrchatLogService.loadStoredLogInfos).mockReturnValueOnce(
       Effect.succeed({
-        data: [logInfo],
-        errors: [],
-        totalProcessed: 1,
-        successCount: 1,
-        errorCount: 0,
+        logInfos: [logInfo],
+        unreadable: [],
+        totalFiles: 1,
       }),
     );
-    vi.mocked(
-      vrchatLogService.convertLogLinesToWorldAndPlayerJoinLogInfos,
-    ).mockReturnValueOnce({ logInfos: [logInfo], errors: [] });
+    vi.mocked(vrchatLogService.parseLogLines).mockReturnValueOnce({
+      logInfos: [logInfo],
+      errors: [],
+    });
     /** 0 件を登録した時点の、登録の進捗 */
     const insertStart = async (source: LogSource) => {
       const progress = createInitProgressRunStub();

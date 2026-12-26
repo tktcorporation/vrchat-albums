@@ -16,9 +16,9 @@ import {
   inReadingOrder,
   isMonthFile,
   LEGACY_FILE_NAME,
-  type LogFilesContent,
+  type LogStoreFilesContent,
   monthFileName,
-  readLogFiles,
+  readLogStoreFiles,
   removeLinesFromFile,
 } from './logStoreFiles';
 
@@ -98,7 +98,7 @@ export const readStoredLinesSkippingUnreadable = async (props: {
   range: StoredLogRange;
   isNeeded?: (line: string) => boolean;
   onFilesRead?: (filesRead: number, totalFiles: number) => void;
-}): Promise<LogFilesContent & { totalFiles: number }> => {
+}): Promise<LogStoreFilesContent & { totalFiles: number }> => {
   const { range } = props;
   const filePaths = range === 'all' ? await listLegacyFiles() : [];
   const end = datefns.endOfMonth(new Date());
@@ -114,7 +114,7 @@ export const readStoredLinesSkippingUnreadable = async (props: {
       await listMonthFilesOrStandardOne(datefns.format(month, 'yyyy-MM')),
     );
   }
-  const { lines, unreadable } = await readLogFiles(filePaths, {
+  const { lines, unreadable } = await readLogStoreFiles(filePaths, {
     isNeeded: props.isNeeded,
     onFilesRead: props.onFilesRead,
   });
@@ -131,7 +131,7 @@ export const readStoredLinesSkippingUnreadable = async (props: {
 /**
  * 月（`YYYY-MM`）ごとの、保存済みの行の集合。
  *
- * ログ同期は 1000 行ずつ appendLoglinesToFile を呼ぶ。呼ぶたびに月のファイル全体を読み直さないよう、
+ * ログ同期は 1000 行ずつ appendUnstoredLines を呼ぶ。呼ぶたびに月のファイル全体を読み直さないよう、
  * 同期の開始時に createDedupCache() で作って渡し、読み込みを月ごとに 1 回にする。
  */
 export type DedupCache = Map<string, Set<string>>;
@@ -157,7 +157,7 @@ export const yearMonthOf = (logLine: string): string => {
 const readMonthLinesSkippingUnreadable = async (
   yearMonth: string,
 ): Promise<Set<string>> => {
-  const { lines, unreadable } = await readLogFiles(
+  const { lines, unreadable } = await readLogStoreFiles(
     await listMonthFilesOrStandardOne(yearMonth),
   );
   for (const { path: filePath, cause } of unreadable) {
@@ -217,7 +217,7 @@ export const appendLinesByMonth = (
  *
  * @param props.dedupCache 重複判定キャッシュ（省略時は毎回ファイルを読み込む）
  */
-export const appendLoglinesToFile = (
+export const appendUnstoredLines = (
   lock: LogSyncLock,
   props: {
     logLines: readonly VRChatLogLine[];
@@ -267,7 +267,7 @@ const readFilesOrFail = (
   listFiles: () => Promise<string[]>,
 ): Effect.Effect<string[], LogStoreAccessFailed> =>
   accessLogStore(async () => {
-    const { lines, unreadable } = await readLogFiles(await listFiles());
+    const { lines, unreadable } = await readLogStoreFiles(await listFiles());
     if (unreadable.length > 0) {
       throw unreadable[0].cause;
     }

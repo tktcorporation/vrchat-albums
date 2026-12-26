@@ -33,7 +33,7 @@ import { LOG_SYNC_MODE } from '../logSync/mode';
 import { registerLogs } from '../logSync/registerLogs';
 import { syncLogs } from '../logSync/service';
 import { castToVRChatLogLine } from './model';
-import { convertLogLinesToWorldAndPlayerJoinLogInfos } from './parsers';
+import { parseLogLines } from './parsers';
 import { vrchatLogRouter } from './vrchatLogController';
 
 const LINES = [
@@ -246,7 +246,7 @@ describe('書き出しと、書き出したものの取り込み', () => {
       });
       expect(readRecords()).toEqual(expected);
 
-      const { logInfos } = convertLogLinesToWorldAndPlayerJoinLogInfos(
+      const { logInfos } = parseLogLines(
         env.readLogStoreLines().map(castToVRChatLogLine),
       );
       expect(

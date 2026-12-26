@@ -30,9 +30,8 @@ export const FILTER_PATTERNS = Object.values(LOG_PATTERNS);
 /**
  * 未知のログパターン検知用の広域フィルタ
  *
- * パーサーが処理するパターンより広い範囲を対象にすることで、
- * VRChat のログ形式が変更・追加された場合に早期検出できる。
- * パース処理には使わないこと（パフォーマンス劣化を避けるため）。
+ * `LOG_PATTERNS` より広い範囲を見て、VRChat のログの形が変わったか増えたことに早く気付くためのもの。
+ * 同期で保存する行を選ぶのには使わない。使わない行まで貯まり、保存したログが大きくなるため。
  */
 export const DETECTION_BROAD_PATTERNS = ['[Behaviour]'] as const;
 

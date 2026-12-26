@@ -28,7 +28,7 @@ export const startBackgroundSyncTimer = (store: SettingStore): void => {
 
 /**
  * 定期的なログ同期を止め、もう一度始められる状態に戻す。動いていなければ何もしない。
- * ウィンドウを開いて常駐を抜けたときと、処理本体の終了のときに呼ぶ。
+ * ウィンドウを開いて常駐を抜けたときと、処理本体（utilityProcess）の終了のときに呼ぶ。
  */
 export const stopBackgroundSyncTimer = (): void => {
   if (timer !== null) {
@@ -60,10 +60,6 @@ const runBackgroundSync = async (store: SettingStore, now: Date) => {
   if (syncResult._tag === 'Failure') {
     const error = syncResult.failure;
     const errorMessage = match(error)
-      .with(
-        { code: 'LOG_FILE_NOT_FOUND' },
-        () => 'VRChatのログファイルが見つかりませんでした',
-      )
       .with(
         { code: 'LOG_FILE_DIR_NOT_FOUND' },
         () => 'VRChatのログディレクトリが見つかりませんでした',

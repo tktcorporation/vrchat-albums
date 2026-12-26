@@ -101,7 +101,7 @@ describe('getFrequentPlayerNames tRPC endpoint integration tests', () => {
     insertVRChatPlayerJoinLogs(lockStub, client.getDB(), testData);
 
     // logInfoRouter をインポートしてテスト
-    const { logInfoRouter } = await import('./logInfoCointroller');
+    const { logInfoRouter } = await import('./logInfoController');
     const router = logInfoRouter();
 
     // tRPCエンドポイントを直接呼び出し
@@ -174,7 +174,7 @@ describe('getFrequentPlayerNames tRPC endpoint integration tests', () => {
 
     insertVRChatPlayerJoinLogs(lockStub, client.getDB(), testData);
 
-    const { logInfoRouter } = await import('./logInfoCointroller');
+    const { logInfoRouter } = await import('./logInfoController');
     const router = logInfoRouter();
 
     // limit=2で取得
@@ -193,7 +193,7 @@ describe('getFrequentPlayerNames tRPC endpoint integration tests', () => {
   });
 
   it('データが存在しない場合は空配列を返す', async () => {
-    const { logInfoRouter } = await import('./logInfoCointroller');
+    const { logInfoRouter } = await import('./logInfoController');
     const router = logInfoRouter();
 
     const result = await router.getFrequentPlayerNames({
@@ -252,7 +252,7 @@ describe('getFrequentPlayerNames tRPC endpoint integration tests', () => {
 
     insertVRChatPlayerJoinLogs(lockStub, client.getDB(), testData);
 
-    const { logInfoRouter } = await import('./logInfoCointroller');
+    const { logInfoRouter } = await import('./logInfoController');
     const router = logInfoRouter();
 
     // limitを指定せずに呼び出し（デフォルト=5が適用されるはず）

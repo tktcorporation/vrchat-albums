@@ -104,7 +104,8 @@ const timeOf = (line: string): number => {
  * 離れた所にある名前の行を、参加と組とみなす時間の差の上限。
  *
  * 名前の行は、ID の行と同じ秒か、すぐ後に出る。1 つの VRChat が次の参加を始めるまでには読み込みの時間がかかるので、
- * これより離れた名前の行は、別の参加のものとみなす。同じ参加のものだったときは、DB の名前の行を足し、残っていた行もそのまま書く。
+ * これより離れた名前の行は、別の参加のものとみなす。実は同じ参加のものだったときは、名前の行が 2 つ書き出されるが、
+ * 取り込む側は ID の行のすぐ後の方だけを使う。
  */
 const NAME_LINE_DELAY_LIMIT_MS = 10 * 1000;
 
@@ -224,7 +225,7 @@ const mergeLines = (
 ): ReadonlyMap<string, readonly string[]> => {
   const isWithin = createPeriodTest(period);
   const lines = storedLines.map(({ line }) => line);
-  // 日時の無い行は、直前の行の続きとみなす
+  // 日時の無い行は、直前の行の続きとみなす。最初の行に日時が無ければ、期間の始まりを決めていないときだけ書く
   let isPreviousWithin = period.from === undefined;
   const isSelected = lines.map((line) => {
     isPreviousWithin = isWithin(line) ?? isPreviousWithin;
@@ -237,8 +238,11 @@ const mergeLines = (
     linesByMonth.set(yearMonth, monthLines);
   };
   /**
-   * ID の行が前の月にある名前の行。月の先頭に書く。取り込む側は月をまたいで続けて読むので、
-   * 失敗した参加の組にならないよう、その参加の 2 行は、前の月の最後に書く
+   * 月の変わり目に入ったワールドの、ID の行と違う月に残っている名前の行。その月の先頭に書く。
+   *
+   * 取り込む側は、月をまたいで続けて読み、ID の行の次にある名前の行を組にする。入るのに失敗した参加には名前の行が
+   * 無いので、前の月がその ID の行で終わると、この行と組になってしまう。それを防ぐため、この行の参加の ID の行は、
+   * DB の名前で作った名前の行と並べて、前の月の最後に書く（`lastJoins`）。
    */
   const detachedLines = new Map<string, string[]>();
   const lastJoins: { yearMonth: string; lines: readonly string[] }[] = [];
@@ -316,6 +320,7 @@ const mergeLines = (
         line,
       ]);
     } else if (owner) {
+      // ID の行が残っていれば、その直後にもう書くことになっている
       if (owner.idIndex === null) {
         addLines(yearMonth, [owner.idLine, line]);
         restoredIdLines.add(owner.idLine);

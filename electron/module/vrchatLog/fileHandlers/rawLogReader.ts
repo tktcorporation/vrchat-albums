@@ -36,7 +36,7 @@ const detachFromSource = (line: string): string =>
  *   行が書き終われば次の同期で読む。VRChat が行の途中で落ちたログでは、その最後の行は読まれないままになる
  * @returns 抽出されたログ行の配列
  */
-export const getLogLinesFromLogFile = (props: {
+export const readRawLogFile = (props: {
   logFilePath: VRChatLogFilePath;
   includesList: string[];
   skipUnterminatedLastLine?: boolean;
@@ -111,7 +111,7 @@ export const getLogLinesFromLogFile = (props: {
  *   想定外の例外（defect）で失敗したときの error は undefined
  * @returns ファイルごとの行の配列（logFilePathList と同じ順）
  */
-const readLogFileBatch = async (props: {
+const readRawLogFileBatch = async (props: {
   logFilePathList: VRChatLogFilePath[];
   includesList: string[];
   skipUnterminatedLastLine?: boolean;
@@ -130,7 +130,7 @@ const readLogFileBatch = async (props: {
   const linesByFile = await Promise.all(
     batch.map(async (logFilePath) => {
       const exit = await Effect.runPromiseExit(
-        getLogLinesFromLogFile({
+        readRawLogFile({
           logFilePath,
           includesList: props.includesList,
           skipUnterminatedLastLine: props.skipUnterminatedLastLine,
@@ -158,17 +158,17 @@ const readLogFileBatch = async (props: {
 /**
  * 複数のログファイルから指定された文字列を含む行をストリーミングで抽出
  *
- * プロセスのメモリの使用量が多くても、読むのをやめない。VRChat は古いログを自分で消すので、
+ * メモリの使用量に上限を設けて途中で止めることはしない。VRChat は古いログを自分で消すので、
  * 読まずにいると、その間のログを保存できないまま失う。
  *
  * @param props.logFilePathList ログファイルパスのリスト
  * @param props.includesList 抽出対象とする文字列のリスト
- * @param props.skipUnterminatedLastLine getLogLinesFromLogFile を参照
+ * @param props.skipUnterminatedLastLine readRawLogFile を参照
  * @param props.concurrency 並列処理数（デフォルト: 5）
  * @param props.batchSize バッチサイズ（デフォルト: 1000行）
  * @yields {string[]} バッチサイズごとにまとめられたログ行の配列
  */
-export async function* getLogLinesByLogFilePathListStreaming(props: {
+export async function* streamRawLogLines(props: {
   logFilePathList: VRChatLogFilePath[];
   includesList: string[];
   skipUnterminatedLastLine?: boolean;
@@ -184,7 +184,7 @@ export async function* getLogLinesByLogFilePathListStreaming(props: {
 
   // ファイルバッチごとに処理
   for (let i = 0; i < props.logFilePathList.length; i += concurrency) {
-    const batchResults = await readLogFileBatch({
+    const batchResults = await readRawLogFileBatch({
       logFilePathList: props.logFilePathList,
       includesList: props.includesList,
       skipUnterminatedLastLine: props.skipUnterminatedLastLine,

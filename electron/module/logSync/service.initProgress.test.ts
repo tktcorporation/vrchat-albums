@@ -10,7 +10,7 @@ import {
   INIT_PROGRESS_CHANNEL,
   type InitRunPayload,
 } from '../initProgress/schema';
-import { appendLoglinesToFileFromLogFilePathList } from '../vrchatLog/vrchatLogController';
+import { appendRawLogs } from './appendRawLogs';
 import { runWithLogSyncLock } from './lock';
 import { LOG_SYNC_MODE } from './mode';
 import { type RegisteredLogs, registerLogs } from './registerLogs';
@@ -26,9 +26,7 @@ vi.mock('./registerPhotos', () => ({
   registerPhotos: vi.fn(() => Effect.succeed([])),
 }));
 
-vi.mock('../vrchatLog/vrchatLogController', () => ({
-  appendLoglinesToFileFromLogFilePathList: vi.fn(),
-}));
+vi.mock('./appendRawLogs', () => ({ appendRawLogs: vi.fn() }));
 
 vi.mock('../initProgress/stats', () => ({
   createInitStatsCollector: vi.fn(() => ({
@@ -59,13 +57,6 @@ const NO_REGISTERED_LOGS: RegisteredLogs = {
   createdPlayerLeaveLogModelList: [],
 };
 
-const appendResult = {
-  processedLogLines: [],
-  totalProcessed: 0,
-} as unknown as Awaited<
-  ReturnType<typeof appendLoglinesToFileFromLogFilePathList>
->;
-
 const waitTicks = () => new Promise((resolve) => setTimeout(resolve, 10));
 
 describe('進捗ストリームの実行とログ同期のセマフォ', () => {
@@ -77,9 +68,7 @@ describe('進捗ストリームの実行とログ同期のセマフォ', () => {
   beforeEach(() => {
     received = [];
     eventEmitter.on(INIT_PROGRESS_CHANNEL, listener);
-    vi.mocked(appendLoglinesToFileFromLogFilePathList).mockResolvedValue(
-      appendResult,
-    );
+    vi.mocked(appendRawLogs).mockReturnValue(Effect.succeed([]));
     vi.mocked(registerLogs).mockReturnValue(Effect.succeed(NO_REGISTERED_LOGS));
   });
 

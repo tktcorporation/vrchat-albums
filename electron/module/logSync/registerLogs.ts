@@ -11,7 +11,7 @@ import {
   type LogRecordKey,
   toLogRecordKey,
 } from '../logInfo/logRecords';
-import type { VRChatLogFileError } from '../vrchatLog/error';
+import { VRChatLogFileError } from '../vrchatLog/error';
 import type { StoredLogRange } from '../vrchatLog/fileHandlers/logStorageManager';
 import type { VRChatLogLine } from '../vrchatLog/model';
 import * as vrchatLogService from '../vrchatLog/service';
@@ -40,13 +40,13 @@ export type LogSource =
   | { readonly kind: 'allStored' }
   /**
    * DB にある最新の記録から後。
-   * `appendedLines` は、この同期が VRChat のログから読んだ行（前から保存していた行も含む）。あればそれだけを使い、
+   * `rawLogLines` は、この同期が VRChat のログから読んだ行（前から保存していた行も含む）。あればそれだけを使い、
    * 保存したログは読まない。無ければ、保存したログを最新の記録の月から読む。前の同期が保存の後で止まり、
    * VRChat のログからもその行が消えていると、保存したログにしか残っていないため。
    */
   | {
       readonly kind: 'sinceLatestRecord';
-      readonly appendedLines: VRChatLogLine[];
+      readonly rawLogLines: VRChatLogLine[];
     };
 
 /** 新しく登録した記録。登録済みだったものは含まない */
@@ -117,7 +117,7 @@ const readStoredLogInfos = (
   progress: InitProgressRun,
 ): Effect.Effect<LogInfo[], VRChatLogFileError> =>
   Effect.gen(function* () {
-    const result = yield* logStep(
+    const { logInfos, unreadable, totalFiles } = yield* logStep(
       `stored log read from ${range === 'all' ? 'the beginning' : range.fromMonthOf.toISOString()}`,
       vrchatLogService.loadStoredLogInfos({
         range,
@@ -133,21 +133,27 @@ const readStoredLogInfos = (
       }),
     );
 
-    if (result.errorCount > 0) {
+    const [firstUnreadable] = unreadable;
+    if (firstUnreadable !== undefined) {
       logger.warnWithSentry({
-        message: `Failed to process ${result.errorCount} log files out of ${result.totalProcessed}`,
+        message: `Failed to process ${unreadable.length} log files out of ${totalFiles}`,
         details: {
-          errorDetails: result.errors.map((e) => ({
-            path: e.path,
-            code: e.error.code,
+          unreadable: unreadable.map(({ path, cause }) => ({
+            path,
+            cause: String(cause),
           })),
         },
       });
-      if (result.successCount === 0) {
-        return yield* Effect.fail(result.errors[0].error);
+      if (unreadable.length === totalFiles) {
+        return yield* Effect.fail(
+          new VRChatLogFileError({
+            code: 'UNKNOWN',
+            message: String(firstUnreadable.cause),
+          }),
+        );
       }
     }
-    return result.data;
+    return logInfos;
   });
 
 /** 登録する出来事と、それを読み終えた時点の log_load の進捗（%） */
@@ -171,12 +177,9 @@ const readLogInfos = (
       };
     }
 
-    if (source.appendedLines.length > 0) {
+    if (source.rawLogLines.length > 0) {
       progress.stage('log_load', 0);
-      const { logInfos } =
-        vrchatLogService.convertLogLinesToWorldAndPlayerJoinLogInfos(
-          source.appendedLines,
-        );
+      const { logInfos } = vrchatLogService.parseLogLines(source.rawLogLines);
       // 読む範囲は決まっているので、DB を読めないのは登録もできない失敗として defect にする。
       // 起動処理は、defect なら起動の失敗にし、型付きのエラーなら記録を残して起動を続ける
       const latest = yield* findLatestRecordDates().pipe(Effect.orDie);
@@ -204,7 +207,7 @@ const readLogInfos = (
 /**
  * 出来事を、1 つのトランザクションで DB に登録する。途中で失敗すれば、1 件も登録しない。
  *
- * 同期で書き込むので、書き込みの間は進捗の送信が処理本体のイベントループで止まり、コミットの後でまとめて届く。
+ * DB への書き込みは処理本体（utilityProcess）のイベントループを止めるので、進捗はコミットの後でまとめて画面に届く。
  */
 const insertAll = (
   lock: LogSyncLock,
