@@ -37,7 +37,7 @@ test.skip(
   process.platform !== 'win32' || fixtures === '',
   'インストーラを用意した Windows の CI だけで走らせるテスト',
 );
-test.describe.configure({ mode: 'serial', retries: 0, timeout: 300_000 });
+test.describe.configure({ mode: 'default', retries: 0, timeout: 300_000 });
 
 const powershell = (command: string): string =>
   execFileSync('powershell', ['-NoProfile', '-Command', command], {
@@ -134,13 +134,12 @@ const installOld = (): void => {
 };
 
 let server: http.Server;
-let serving: 'old' | 'new' = 'old';
 
 test.beforeAll(async () => {
   server = http.createServer((request, response) => {
     const file = path.join(
       fixtures,
-      serving,
+      'new',
       path.basename(decodeURIComponent(request.url?.split('?')[0] ?? '')),
     );
     if (!fs.existsSync(file)) {
@@ -215,40 +214,21 @@ const wait = (ms: number): Promise<void> =>
   });
 
 
-const state = () => ({
-  shortcuts: powershell(`$w=New-Object -ComObject WScript.Shell; Get-ChildItem "$env:APPDATA\\Microsoft\\Windows\\Start Menu\\Programs","$([Environment]::GetFolderPath('Desktop'))" -Filter *VRChatAlbums*.lnk -Recurse | ForEach-Object { $l=$w.CreateShortcut($_.FullName); "$($_.Name) -> $($l.TargetPath) exists=$(Test-Path $l.TargetPath) cwd=$($l.WorkingDirectory)" }`),
-  settings: fs.readFileSync(path.join(process.env.APPDATA ?? '', 'VRChatAlbums/v0-settings.json'), 'utf8').length,
-  userData: fs.readdirSync(path.join(process.env.APPDATA ?? '', 'VRChatAlbums')).join(' '),
-  uninstall: powershell(`Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\* | Where-Object DisplayName -like 'VRChatAlbums*' | ForEach-Object { "$($_.DisplayName) $($_.DisplayVersion) $($_.UninstallString)" }`),
-  installed: installedVersion(),
-});
-
-test('公開版 0.36.1 から上がり、その次からは閉じるだけで切り替わる', async () => {
-  await closeApp();
-  await expect.poll(installerCount, { timeout: 60_000 }).toBe(0);
-  execFileSync(path.join(process.env.PUBLIC_DIR ?? '', 'public.exe'), ['/S']);
-  const { port } = server.address() as AddressInfo;
-  const point = () => fs.writeFileSync(path.join(installDir, 'resources/app-update.yml'), `provider: generic\nurl: http://127.0.0.1:${port}/\nupdaterCacheDirName: vrchat-albums-updater\n`);
-  point();
-  console.log('A', state());
-  startApp();
-  await withPage((page) => expect(restartButton(page)).toBeVisible({ timeout: 120_000 }));
-  const t = Date.now();
-  await withPage((page) => restartButton(page).click());
-  await expect.poll(installedVersion, { timeout: 120_000 }).toContain(versionOf('old'));
-  await expect.poll(runningPids, { timeout: 60_000 }).not.toBe('');
-  console.log('public -> staged build', Date.now() - t, 'ms');
-  console.log('B', state());
-  await closeApp();
-  await expect.poll(installerCount, { timeout: 60_000 }).toBe(0);
-  serving = 'new';
-  point();
-  startApp();
-  await withPage((page) => expect(restartButton(page)).toBeVisible({ timeout: 120_000 }));
-  await closeApp();
-  await expect.poll(installedVersion, { timeout: 15_000 }).toContain(versionOf('new'));
-  startApp();
-  await expect.poll(runningVersion, { timeout: 60_000 }).toBe(versionOf('new'));
-  console.log('C', state());
-  await closeApp();
-});
+const out = process.env.DIAG_DIR ?? '';
+for (const [index, delayMs] of [0, 0, 0, 20, 50, 100, 200, 400].entries()) {
+  test(`race ${index} ${delayMs}`, async () => {
+    await openOldWithUpdateReady();
+    const port = 9400 + index;
+    const start = startAppCommand.replace(String(DEBUG_PORT), String(port));
+    powershell(
+      `(Get-Process VRChatAlbums | Where-Object MainWindowHandle -ne 0).CloseMainWindow(); while (Get-Process VRChatAlbums -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 5 }; Start-Sleep -Milliseconds ${delayMs}; ${start}`,
+    );
+    await expect.poll(runningPids, { timeout: 30_000 }).not.toBe('');
+    const opened = runningPids();
+    await wait(8_000);
+    const http9 = powershell(`try { (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:${port}/json/version -TimeoutSec 5).Content } catch { "ERR $_" }`);
+    const procs = powershell(`Get-CimInstance Win32_Process -Filter "Name='VRChatAlbums.exe'" | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.ExecutablePath) $($_.CommandLine.Substring(0,[Math]::Min(260,$_.CommandLine.Length)))" }; Get-Process VRChatAlbums | Where-Object MainWindowHandle -ne 0 | ForEach-Object { "TITLE [$($_.MainWindowTitle)]" }`);
+    powershell(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $m=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($m).CopyFromScreen(0,0,0,0,$m.Size); $m.Save('${out}\\race${index}.png')`);
+    console.log(`RACE ${index} delay=${delayMs} same=${opened === runningPids()} installed=${installedVersion()} dirs=${['', '.next', '.old'].map((x) => `${x}:${fs.existsSync(installDir + x)}`).join(',')}\nHTTP ${http9.replaceAll('\n', ' ')}\n${procs}`);
+  });
+}

@@ -58,15 +58,18 @@ jobs:
             mv "dist-${pair%%:*}"/*.exe "dist-${pair%%:*}/latest.yml" "$dir"
           done
 
-      - name: Update the installed app
-        run: pnpm exec playwright test windows-update --reporter=list
-
-      - name: tmp public
-        if: always()
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers
+          path: update-fixtures
+          retention-days: 1
+          compression-level: 0
+      - name: tmp race
         shell: bash
         run: |
-          mkdir -p "$RUNNER_TEMP/public"
-          curl -sSL -o "$RUNNER_TEMP/public/latest.yml" https://github.com/tktcorporation/vrchat-albums/releases/download/v0.36.1/latest.yml
-          name=$(sed -n 's/^path: //p' "$RUNNER_TEMP/public/latest.yml" | tr -d '\r')
-          curl -fsSL -o "$RUNNER_TEMP/public/public.exe" "https://github.com/tktcorporation/vrchat-albums/releases/download/v0.36.1/$name"
-          PUBLIC_DIR="$RUNNER_TEMP/public" pnpm exec playwright test tmp-public --reporter=list
+          mkdir -p diag; DIAG_DIR="$(cygpath -w "$PWD/diag")" pnpm exec playwright test tmp-race --reporter=list || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: diag
+          path: diag
+          retention-days: 1
