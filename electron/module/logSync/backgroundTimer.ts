@@ -28,7 +28,7 @@ export const startBackgroundSyncTimer = (store: SettingStore): void => {
 
 /**
  * 定期的なログ同期を止め、もう一度始められる状態に戻す。動いていなければ何もしない。
- * ウィンドウを開いて常駐を抜けたときと、処理本体の終了のときに呼ぶ。
+ * ウィンドウを開いて常駐を抜けたときと、処理本体（utilityProcess）の終了のときに呼ぶ。
  */
 export const stopBackgroundSyncTimer = (): void => {
   if (timer !== null) {
@@ -61,16 +61,16 @@ const runBackgroundSync = async (store: SettingStore, now: Date) => {
     const error = syncResult.failure;
     const errorMessage = match(error)
       .with(
-        { code: 'LOG_FILE_NOT_FOUND' },
-        () => 'VRChatのログファイルが見つかりませんでした',
-      )
-      .with(
         { code: 'LOG_FILE_DIR_NOT_FOUND' },
         () => 'VRChatのログディレクトリが見つかりませんでした',
       )
       .with(
         { code: 'LOG_FILES_NOT_FOUND' },
         () => 'VRChatのログファイルが存在しません',
+      )
+      .with(
+        { code: 'LOG_STORE_WRITE_FAILED' },
+        () => '新しいログを保存できませんでした',
       )
       .with({ code: 'UNKNOWN' }, () => '不明なエラーが発生しました')
       .otherwise(() => '予期せぬエラーが発生しました');
@@ -89,7 +89,14 @@ const runBackgroundSync = async (store: SettingStore, now: Date) => {
     createdVRChatPhotoPathModelList,
     createdWorldJoinLogModelList,
     createdPlayerJoinLogModelList,
+    unreadableLogs,
   } = syncResult.success;
+  if (unreadableLogs.length > 0) {
+    await getHost().shell.notify({
+      title: '読めないログがあります',
+      body: unreadableLogs.join('、'),
+    });
+  }
   if (
     createdVRChatPhotoPathModelList.length === 0 &&
     createdWorldJoinLogModelList.length === 0 &&

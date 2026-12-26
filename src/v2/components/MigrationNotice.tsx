@@ -1,14 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { trpcReact } from '@/trpc';
 
 import { MigrationDialog } from './MigrationDialog';
 
-/**
- * Migration notice hook that manages migration dialog and notifications
- */
-export const useMigrationNotice = () => {
+/** 旧アプリのデータが残っていれば、移行を案内する */
+export const MigrationNotice = () => {
   const [showMigrationDialog, setShowMigrationDialog] = useState(false);
+  const hasFailedRef = useRef(false);
   const [isInitializing, setIsInitializing] = useState(true);
 
   // 初期化を遅延実行（アプリの起動を妨げない）
@@ -58,34 +57,29 @@ export const useMigrationNotice = () => {
     isInitializing,
   ]);
 
-  const handleMigrationComplete = async () => {
-    // Mark the notice as shown after successful migration
-    await setMigrationNoticeShown.mutateAsync();
-
-    // Refetch migration status to update UI
-    await refetchMigrationStatus();
-
-    // Close the dialog
+  const handleMigrationComplete = () => {
     setShowMigrationDialog(false);
+    setMigrationNoticeShown.mutate();
+    void refetchMigrationStatus();
   };
 
   const handleMigrationCancel = () => {
-    // Mark the notice as shown when user cancels
-    setMigrationNoticeShown.mutate();
+    // 移せなかったときは「案内済み」にせず、次の起動でもう一度案内する。案内済みにすると古いログを移す入口が無くなる
+    if (!hasFailedRef.current) {
+      setMigrationNoticeShown.mutate();
+    }
 
     setShowMigrationDialog(false);
   };
 
-  return {
-    showMigrationDialog,
-    handleMigrationComplete,
-    handleMigrationCancel,
-    MigrationDialog: () => (
-      <MigrationDialog
-        open={showMigrationDialog}
-        onClose={handleMigrationCancel}
-        onMigrationComplete={() => void handleMigrationComplete()}
-      />
-    ),
-  };
+  return (
+    <MigrationDialog
+      open={showMigrationDialog}
+      onClose={handleMigrationCancel}
+      onMigrationComplete={handleMigrationComplete}
+      onMigrationFailed={() => {
+        hasFailedRef.current = true;
+      }}
+    />
+  );
 };

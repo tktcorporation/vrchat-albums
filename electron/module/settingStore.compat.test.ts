@@ -104,7 +104,7 @@ describe('設定ファイルの互換性（既存の設定を読む）', () => {
       termsAccepted: true,
       termsVersion: '1.3.0',
       backgroundFileCreateFlag: true,
-      windowBounds: EXISTING_SETTINGS.windowBounds,
+      windowBounds: { ...EXISTING_SETTINGS.windowBounds, maximized: false },
     });
   });
 });

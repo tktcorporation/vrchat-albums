@@ -91,7 +91,7 @@ export function usePhotoGallery(
       },
     );
 
-  // ゴミ箱へ移した写真を、読み直さずに一覧からも外す。
+  // ゴミ箱へ移した写真や、消されていた写真を、読み直さずに一覧からも外す。
   const utils = trpcReact.useUtils();
   useEffect(
     () =>

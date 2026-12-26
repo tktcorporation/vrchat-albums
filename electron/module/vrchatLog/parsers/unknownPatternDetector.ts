@@ -3,20 +3,16 @@ import {
   DETECTION_BROAD_PATTERNS,
   FILTER_PATTERNS,
   KNOWN_NOISE_PATTERNS,
-  LOG_PATTERNS,
 } from '../constants/logPatterns';
 import type { VRChatLogLine } from '../model';
 
 /**
  * パーサーが処理対象として認識するすべてのパターン + 処理不要な既知ノイズ。
- * FILTER_PATTERNS に加え、補助的に使われるパターン（ワールド名抽出用等）と、
- * VRChat が正常に出力するが処理不要なパターンを含む。
  *
  * この一覧に含まれる文字列を持つ行は「既知」として扱い、未知パターン検知の対象外とする。
  */
 const KNOWN_PATTERNS: readonly string[] = [
   ...FILTER_PATTERNS,
-  LOG_PATTERNS.WORLD_NAME,
   ...KNOWN_NOISE_PATTERNS,
 ];
 

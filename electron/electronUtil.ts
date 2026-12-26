@@ -3,21 +3,13 @@ import { join } from 'node:path';
 
 import { Effect, Result } from 'effect';
 // Packages
-import {
-  app,
-  type BrowserWindow,
-  Menu,
-  type Rectangle,
-  screen,
-  shell,
-  Tray,
-} from 'electron';
-import { match } from 'ts-pattern';
+import { app, type BrowserWindow, Menu, shell, Tray } from 'electron';
 
 import { createAppWindow } from './appWindow';
 import { logger } from './lib/logger';
 import { pathExistsAsync } from './lib/pathExists';
-import { fitToWorkArea } from './lib/windowPlacement';
+import type { WindowState } from './lib/settingsFile';
+import { fitToDisplay, rememberPlacement } from './lib/windowPlacementMemory';
 import { closeViewerWindow, saveViewerWindowState } from './viewerWindow';
 
 /**
@@ -27,22 +19,17 @@ import { closeViewerWindow, saveViewerWindowState } from './viewerWindow';
  * 組み立ては `electron/index.ts` が行う。
  */
 interface WindowBoundsStore {
-  readonly load: () => Rectangle | undefined;
-  readonly save: (bounds: Rectangle) => void;
+  readonly load: () => WindowState | undefined;
+  readonly save: (bounds: WindowState) => void;
 }
 
 let windowBoundsStore: WindowBoundsStore | null = null;
 
-const WINDOW_CONFIG = {
-  DEFAULT_WIDTH: 1024,
-  DEFAULT_HEIGHT: 768,
-  MIN_WIDTH: 800,
-  MIN_HEIGHT: 600,
-} as const;
+const DEFAULT_SIZE = { width: 1024, height: 768 } as const;
+const MIN_SIZE = { width: 800, height: 600 } as const;
 
-type DisplayMetricsError =
-  | { code: 'WINDOW_DESTROYED'; message: string }
-  | { code: 'BOUNDS_ADJUSTMENT_FAILED'; message: string };
+/** メインウィンドウの、次に開くときのために保存する状態を読む */
+let readState: (() => WindowState) | null = null;
 
 /**
  * メインウィンドウを生成するヘルパー関数。
@@ -54,25 +41,17 @@ function createWindow(): BrowserWindow {
   }
   const savedBounds = windowBoundsStore.load();
 
-  const placement = savedBounds
-    ? fitToWorkArea(savedBounds, screen.getPrimaryDisplay().workArea, {
-        width: WINDOW_CONFIG.MIN_WIDTH,
-        height: WINDOW_CONFIG.MIN_HEIGHT,
-      })
-    : {
-        width: WINDOW_CONFIG.DEFAULT_WIDTH,
-        height: WINDOW_CONFIG.DEFAULT_HEIGHT,
-      };
-
-  const mainWindow = createAppWindow({
-    ...placement,
-    minWidth: WINDOW_CONFIG.MIN_WIDTH,
-    minHeight: WINDOW_CONFIG.MIN_HEIGHT,
-    // 透過ウィンドウ（vibrancy とガラス調の背景のため）は、ページが描画されるまで中身が無く
-    // デスクトップが透けて見える。最初の描画が済むまで createAppWindow が表示を待つ。
-    transparent: true,
-    vibrancy: 'under-window',
-    visualEffectState: 'active',
+  const mainWindow = createAppWindow(
+    {
+      ...(savedBounds ? fitToDisplay(savedBounds, MIN_SIZE) : DEFAULT_SIZE),
+      minWidth: MIN_SIZE.width,
+      minHeight: MIN_SIZE.height,
+    },
+    'page',
+  );
+  readState = rememberPlacement(mainWindow, {
+    maximized: savedBounds?.maximized ?? false,
+    min: MIN_SIZE,
   });
 
   // ウィンドウの状態を保存
@@ -80,97 +59,9 @@ function createWindow(): BrowserWindow {
     saveWindowBounds(mainWindow);
   });
 
-  // ディスプレイ構成が変更された時のハンドリング
-  const displayMetricsChangedHandler = (): Effect.Effect<
-    void,
-    DisplayMetricsError
-  > => {
-    // ウィンドウが破棄されているかチェック
-    if (!mainWindow || mainWindow.isDestroyed()) {
-      return Effect.fail({
-        code: 'WINDOW_DESTROYED' as const,
-        message: 'Window has been destroyed',
-      });
-    }
-
-    return Effect.try({
-      try: () => {
-        const currentBounds = mainWindow.getBounds();
-        const currentDisplay = screen.getDisplayNearestPoint({
-          x: currentBounds.x,
-          y: currentBounds.y,
-        });
-
-        // ウィンドウが表示可能な領域に収まるように調整
-        const adjustedBounds = {
-          width: Math.min(
-            currentBounds.width,
-            currentDisplay.workAreaSize.width,
-          ),
-          height: Math.min(
-            currentBounds.height,
-            currentDisplay.workAreaSize.height,
-          ),
-          x: Math.max(
-            currentDisplay.workArea.x, // Ensure x is within workArea.x
-            Math.min(
-              currentBounds.x,
-              currentDisplay.workArea.x +
-                currentDisplay.workAreaSize.width -
-                currentBounds.width,
-            ),
-          ),
-          y: Math.max(
-            currentDisplay.workArea.y, // Ensure y is within workArea.y
-            Math.min(
-              currentBounds.y,
-              currentDisplay.workArea.y +
-                currentDisplay.workAreaSize.height -
-                currentBounds.height,
-            ),
-          ),
-        };
-
-        mainWindow.setBounds(adjustedBounds);
-      },
-      catch: (error): DisplayMetricsError => ({
-        code: 'BOUNDS_ADJUSTMENT_FAILED' as const,
-        message: `Failed to adjust window bounds: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      }),
-    });
-  };
-
-  const displayMetricsChangedWrapper = () => {
-    const handlerResult = Effect.runSync(
-      Effect.result(displayMetricsChangedHandler()),
-    );
-    if (handlerResult._tag === 'Failure') {
-      const error = handlerResult.failure;
-      match(error.code)
-        .with('WINDOW_DESTROYED', () => {
-          // ウィンドウが破棄されている場合はログ出力しない（正常な状態）
-        })
-        .with('BOUNDS_ADJUSTMENT_FAILED', () => {
-          logger.error({
-            message: `Display metrics changed handler error: ${error.message}`,
-          });
-        })
-        .exhaustive();
-    }
-  };
-
-  screen.on('display-metrics-changed', displayMetricsChangedWrapper);
-
-  // ウィンドウ破棄時にイベントリスナーを削除
   mainWindow.once('closed', () => {
     // 写真のウィンドウだけが残ると、一覧へ戻る手段が無くなる
     closeViewerWindow();
-    screen.removeListener(
-      'display-metrics-changed',
-      displayMetricsChangedWrapper,
-    );
   });
 
   return mainWindow;
@@ -184,10 +75,10 @@ const saveWindowBounds = (window: BrowserWindow): void => {
     });
     return;
   }
-  if (window.isDestroyed()) {
+  if (window.isDestroyed() || !readState) {
     return;
   }
-  windowBoundsStore.save(window.getBounds());
+  windowBoundsStore.save(readState());
 };
 
 let mainWindow: BrowserWindow | null = null;

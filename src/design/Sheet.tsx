@@ -1,5 +1,5 @@
 import '../index.css';
-import { RotateCcw } from 'lucide-react';
+import { ArrowDown, RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { ProgressBar, ProgressRing } from '@/components/ui/progress';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Switch } from '@/components/ui/switch';
 import {
@@ -118,7 +119,7 @@ function Sheet() {
   return (
     <main className="h-full overflow-auto scroll-pt-16">
       <div className="max-w-6xl mx-auto px-6 sm:px-10 pb-12 space-y-10">
-        <div className="album-toolbar sticky top-0 z-20 flex items-center justify-between font-visit">
+        <div className="album-toolbar bg-background sticky top-0 z-20 flex items-center justify-between font-visit">
           <h1 className="text-lg font-semibold">{copy.title}</h1>
           <label className="flex items-center gap-3 text-sm">
             {copy.theme}
@@ -259,6 +260,11 @@ function Sheet() {
               {participants ? copy.active : copy.hidden}
             </Badge>
             <Badge variant="secondary">{copy.pending}</Badge>
+            <ProgressBar label={copy.pending} value={42} className="w-32" />
+            <ProgressBar label={copy.pending} className="w-32" />
+            <ProgressRing label={copy.pending} value={42}>
+              <ArrowDown aria-hidden />
+            </ProgressRing>
           </div>
         </section>
         <Dialog

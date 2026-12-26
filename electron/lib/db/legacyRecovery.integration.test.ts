@@ -20,6 +20,7 @@ import {
   migrateRDBClient,
 } from './client';
 import { planLegacyRecovery, setAsideLegacyDatabase } from './legacyRecovery';
+import { loadEmbeddedMigrations } from './migrations';
 import { TABLE_REBUILD_SOURCES } from './schema';
 
 /** アプリのバージョン 0.31.6 が作った DB（行を含む） */
@@ -128,7 +129,9 @@ describe('migrateRDBClient で引き継げなかった DB', () => {
     // 同じ場所の DB は空で、マイグレーションを適用済み
     const fresh = getRawSQLite();
     expect(rowCount(fresh, 'VRChatPhotoPathModels')).toEqual({ n: 0 });
-    expect(rowCount(fresh, '__drizzle_migrations')).toEqual({ n: 1 });
+    expect(rowCount(fresh, '__drizzle_migrations')).toEqual({
+      n: loadEmbeddedMigrations().length,
+    });
     expect(
       fresh
         .prepare("SELECT name FROM sqlite_master WHERE name = 'Migrations'")

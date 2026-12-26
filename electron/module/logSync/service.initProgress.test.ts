@@ -10,26 +10,23 @@ import {
   INIT_PROGRESS_CHANNEL,
   type InitRunPayload,
 } from '../initProgress/schema';
-import { loadLogInfoIndexFromVRChatLog } from '../logInfo/service';
-import { appendLoglinesToFileFromLogFilePathList } from '../vrchatLog/vrchatLogController';
-import {
-  LOG_SYNC_MODE,
-  runWithLogSyncLock,
-  syncLogs,
-  syncLogsHoldingLock,
-} from './service';
+import { appendRawLogs } from './appendRawLogs';
+import { runWithLogSyncLock } from './lock';
+import { LOG_SYNC_MODE } from './mode';
+import { type RegisteredLogs, registerLogs } from './registerLogs';
+import { syncLogs, syncLogsHoldingLock } from './service';
 
 vi.mock('../../lib/logger', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }));
 
-vi.mock('../logInfo/service', () => ({
-  loadLogInfoIndexFromVRChatLog: vi.fn(),
+vi.mock('./registerLogs', () => ({ registerLogs: vi.fn() }));
+
+vi.mock('./registerPhotos', () => ({
+  registerPhotos: vi.fn(() => Effect.succeed([])),
 }));
 
-vi.mock('../vrchatLog/vrchatLogController', () => ({
-  appendLoglinesToFileFromLogFilePathList: vi.fn(),
-}));
+vi.mock('./appendRawLogs', () => ({ appendRawLogs: vi.fn() }));
 
 vi.mock('../initProgress/stats', () => ({
   createInitStatsCollector: vi.fn(() => ({
@@ -54,12 +51,12 @@ vi.mock('../vrchatPhoto/vrchatPhoto.service', () => ({
   getVRChatPhotoDirPath: vi.fn(() => ({ value: '/tmp/photos' })),
 }));
 
-const appendResult = {
-  processedLogLines: [],
-  totalProcessed: 0,
-} as unknown as Awaited<
-  ReturnType<typeof appendLoglinesToFileFromLogFilePathList>
->;
+const NO_REGISTERED_LOGS: RegisteredLogs = {
+  createdWorldJoinLogModelList: [],
+  createdPlayerJoinLogModelList: [],
+  createdPlayerLeaveLogModelList: [],
+  unreadableLogs: [],
+};
 
 const waitTicks = () => new Promise((resolve) => setTimeout(resolve, 10));
 
@@ -72,14 +69,8 @@ describe('進捗ストリームの実行とログ同期のセマフォ', () => {
   beforeEach(() => {
     received = [];
     eventEmitter.on(INIT_PROGRESS_CHANNEL, listener);
-    vi.mocked(appendLoglinesToFileFromLogFilePathList).mockResolvedValue(
-      appendResult,
-    );
-    vi.mocked(loadLogInfoIndexFromVRChatLog).mockReturnValue(
-      Effect.succeed([]) as unknown as ReturnType<
-        typeof loadLogInfoIndexFromVRChatLog
-      >,
-    );
+    vi.mocked(appendRawLogs).mockReturnValue(Effect.succeed([]));
+    vi.mocked(registerLogs).mockReturnValue(Effect.succeed(NO_REGISTERED_LOGS));
   });
 
   afterEach(() => {

@@ -19,19 +19,18 @@ import {
   beginInitProgressRun,
   type InitProgressRun,
 } from '../../initProgress/emitter';
-import {
-  LOG_SYNC_MODE,
-  type LogSyncLock,
-  runWithLogSyncLock,
-  syncLogsHoldingLock,
-} from '../../logSync/service';
+import { type LogSyncLock, runWithLogSyncLock } from '../../logSync/lock';
+import { LOG_SYNC_MODE } from '../../logSync/mode';
+import { syncLogsHoldingLock } from '../../logSync/service';
 import * as migrationService from '../../migration/service';
 import * as settingStore from '../../settingStore';
+import { VRChatLogFileError } from '../../vrchatLog/error';
 import * as vrchatWorldJoinLogService from '../../vrchatWorldJoinLog/service';
 
 // モジュールのモック
 vi.mock('../../../lib/logger');
 vi.mock('../../../lib/db/client');
+vi.mock('../../logSync/lock');
 vi.mock('../../logSync/service');
 vi.mock('../../vrchatWorldJoinLog/service');
 vi.mock('../../settingStore');
@@ -118,7 +117,7 @@ describe('settingsController.initializeAppData', () => {
       .mockResolvedValue([]);
 
     // syncLogs returns Effect, not Promise
-    mockSyncLogs.mockReturnValue(Effect.succeed({ success: true }));
+    mockSyncLogs.mockReturnValue(Effect.succeed({ unreadableLogs: [] }));
     vi.mocked(runWithLogSyncLock).mockImplementation((task) => task(lockStub));
     vi.mocked(beginInitProgressRun).mockImplementation(() => createRunStub(1));
 
@@ -135,13 +134,15 @@ describe('settingsController.initializeAppData', () => {
     initializeAppData = await getInitializeAppDataFunction();
   });
 
-  it('正常な初期化処理が完了する', async () => {
+  it('正常な初期化処理が完了し、読めなかったログを返す', async () => {
     if (!initializeAppData) {
       throw new Error('initializeAppData not initialized');
     }
+    const unreadableLogs = ['2024-05'];
+    mockSyncLogs.mockReturnValueOnce(Effect.succeed({ unreadableLogs }));
     const result = await initializeAppData();
 
-    expect(result).toEqual({ success: true });
+    expect(result).toEqual({ success: true, unreadableLogs });
 
     // 各ステップが実行されることを確認
     expect(mockLogger.info).toHaveBeenCalledWith(
@@ -340,7 +341,35 @@ describe('settingsController.initializeAppData', () => {
     );
   });
 
-  it('その他のログ同期エラーは警告として記録され処理は継続される', async () => {
+  it('新しいログを保存できなければ、画面で知らせて起動を続ける', async () => {
+    mockSyncLogs.mockReturnValue(
+      Effect.fail(
+        new VRChatLogFileError({
+          code: 'LOG_STORE_WRITE_FAILED',
+          message: 'ENOSPC: no space left on device, write',
+        }),
+      ),
+    );
+    const eventEmitter = new EventEmitter();
+    const toasts: unknown[] = [];
+    eventEmitter.on('toast', (message: unknown) => toasts.push(message));
+
+    const initialize = await getInitializeAppDataFunction(eventEmitter);
+    await expect(initialize()).resolves.toEqual({
+      success: true,
+      unreadableLogs: [],
+    });
+
+    expect(toasts).toMatchObject([
+      {
+        errorInfo: {
+          code: ERROR_CODES.LOG_STORE_WRITE_FAILED,
+        },
+      },
+    ]);
+  });
+
+  it('その他のログ同期エラーは警告として記録し、画面で知らせて処理を続ける', async () => {
     // ログ同期で別のエラー
     mockSyncLogs.mockReturnValue(
       Effect.fail({
@@ -349,12 +378,16 @@ describe('settingsController.initializeAppData', () => {
       }),
     );
 
-    if (!initializeAppData) {
-      throw new Error('initializeAppData not initialized');
-    }
-    const result = await initializeAppData();
+    const eventEmitter = new EventEmitter();
+    const toasts: unknown[] = [];
+    eventEmitter.on('toast', (message: unknown) => toasts.push(message));
+    const initialize = await getInitializeAppDataFunction(eventEmitter);
+    const result = await initialize();
 
-    expect(result).toEqual({ success: true });
+    expect(result).toEqual({ success: true, unreadableLogs: [] });
+    expect(toasts).toMatchObject([
+      { errorInfo: { userMessage: 'ログ同期中にエラーが発生しました。' } },
+    ]);
     expect(mockLogger.warnWithSentry).toHaveBeenCalledWith({
       message: 'Log sync failed: Some other error',
       details: { errorTag: 'OTHER_ERROR' },
@@ -430,8 +463,8 @@ describe('settingsController.initializeAppData', () => {
     ]);
 
     // 2 回目は即答せず、1 回目の完了を待って同じ結果を受け取る
-    expect(firstResult).toEqual({ success: true });
-    expect(secondResult).toEqual({ success: true });
+    expect(firstResult).toEqual({ success: true, unreadableLogs: [] });
+    expect(secondResult).toEqual({ success: true, unreadableLogs: [] });
     // 初期化本体は 1 回しか走らない
     expect(mockDbClient.migrateRDBClient).toHaveBeenCalledTimes(1);
     expect(mockSyncLogs).toHaveBeenCalledTimes(1);
@@ -468,7 +501,7 @@ describe('settingsController.initializeAppData', () => {
       throw new Error('initializeAppData not initialized');
     }
     const result = await initializeAppData();
-    expect(result).toEqual({ success: true });
+    expect(result).toEqual({ success: true, unreadableLogs: [] });
   });
 
   it('エラー発生後もフラグがリセットされる', async () => {
@@ -490,7 +523,7 @@ describe('settingsController.initializeAppData', () => {
       throw new Error('initializeAppData not initialized');
     }
     const result = await initializeAppData();
-    expect(result).toEqual({ success: true });
+    expect(result).toEqual({ success: true, unreadableLogs: [] });
   });
 
   it('初期化はログ同期のセマフォの permit を持ったまま、進捗の実行を開始から終了まで進める', async () => {
@@ -558,7 +591,7 @@ describe('settingsController.initializeAppData', () => {
     const result = await initializeAppData();
 
     // 1 回目の集計が終わっていなくても、ログ同期と終了直前の集計まで進む
-    expect(result).toEqual({ success: true });
+    expect(result).toEqual({ success: true, unreadableLogs: [] });
     expect(mockSyncLogs).toHaveBeenCalledTimes(1);
     expect(run.flushStats).toHaveBeenCalledTimes(2);
     expect(vi.mocked(run.end).mock.calls).toEqual([['completed']]);
@@ -577,7 +610,7 @@ describe('settingsController.initializeAppData', () => {
     }
     const result = await initializeAppData();
 
-    expect(result).toEqual({ success: true });
+    expect(result).toEqual({ success: true, unreadableLogs: [] });
     expect(vi.mocked(run.end).mock.calls).toEqual([['completed']]);
     expect(mockLogger.error).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -602,7 +635,7 @@ describe('settingsController.initializeAppData', () => {
     await expect(initializeAppData()).rejects.toBeDefined();
     const result = await initializeAppData();
 
-    expect(result).toEqual({ success: true });
+    expect(result).toEqual({ success: true, unreadableLogs: [] });
     expect(mockDbClient.migrateRDBClient).toHaveBeenCalledTimes(2);
     expect(beginInitProgressRun).toHaveBeenCalledTimes(2);
     expect(vi.mocked(failedRun.end).mock.calls).toEqual([['error']]);
@@ -647,7 +680,10 @@ describe('settingsController.initializeAppData', () => {
       eventEmitter.on('toast', (message: unknown) => toasts.push(message));
 
       const initialize = await getInitializeAppDataFunction(eventEmitter);
-      await expect(initialize()).resolves.toEqual({ success: true });
+      await expect(initialize()).resolves.toEqual({
+        success: true,
+        unreadableLogs: [],
+      });
 
       expect(toasts).toEqual([expect.stringContaining(backupPath)]);
       expect(mockSyncLogs).toHaveBeenCalledWith(
@@ -659,6 +695,26 @@ describe('settingsController.initializeAppData', () => {
       expect(run.setLaunch).toHaveBeenCalledWith(
         expect.objectContaining({ isFirstLaunch: false }),
       );
+    });
+
+    it('DB を作り直した起動でログ同期も失敗したら、複製の場所の知らせだけを残す', async () => {
+      mockDbClient.migrateRDBClient.mockResolvedValue({
+        kind: 'rebuilt',
+        backupPath,
+        setAsidePath: '/userData/backups/db-unrecoverable-x.sqlite',
+        reason,
+      });
+      mockSyncLogs.mockReturnValue(
+        Effect.fail(new VRChatLogFileError('LOG_STORE_WRITE_FAILED')),
+      );
+      const eventEmitter = new EventEmitter();
+      const toasts: unknown[] = [];
+      eventEmitter.on('toast', (message: unknown) => toasts.push(message));
+
+      const initialize = await getInitializeAppDataFunction(eventEmitter);
+      await initialize();
+
+      expect(toasts).toEqual([expect.stringContaining(backupPath)]);
     });
 
     it('作り直せないテーブルがあれば、複製の場所を含む説明で起動を止める', async () => {

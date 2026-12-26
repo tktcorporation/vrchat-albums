@@ -376,6 +376,9 @@ const GalleryContent = memo(
           ),
         onToggleSelect: handleToggleSelect,
         onCopySelected: () => copySelectedRef.current?.(),
+        // 選んだ写真をつかんだら選んだ順に全部、選んでいない写真ならその 1 枚だけを渡す。
+        getDragIds: ({ id }) =>
+          selectedPhotos.includes(id) ? selectedPhotos : [id],
       }),
       [selectedPhotos, isMultiSelectMode, handleToggleSelect],
     );

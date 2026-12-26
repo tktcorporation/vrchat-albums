@@ -1,10 +1,4 @@
 {
-  "@chenglou/pretext@1.0.0": {
-    "licenses": "MIT",
-    "repository": "https://github.com/chenglou/pretext",
-    "path": "node_modules/@chenglou/pretext",
-    "licenseFile": "node_modules/@chenglou/pretext/LICENSE"
-  },
   "@napi-rs/image@1.16.0": {
     "licenses": "MIT",
     "repository": "https://github.com/Brooooooklyn/Image",
@@ -290,14 +284,6 @@
     "path": "node_modules/remark-gfm",
     "licenseFile": "node_modules/remark-gfm/license"
   },
-  "rxjs@7.8.2": {
-    "licenses": "Apache-2.0",
-    "repository": "https://github.com/reactivex/rxjs",
-    "publisher": "Ben Lesh",
-    "email": "ben@benlesh.com",
-    "path": "node_modules/rxjs",
-    "licenseFile": "node_modules/rxjs/LICENSE.txt"
-  },
   "superjson@2.2.6": {
     "licenses": "MIT",
     "repository": "https://github.com/blitz-js/superjson",
@@ -349,7 +335,7 @@
     "path": "node_modules/uuidv7",
     "licenseFile": "node_modules/uuidv7/LICENSE"
   },
-  "vrchat-albums@0.31.6": {
+  "vrchat-albums@0.34.0": {
     "licenses": "Custom: https://github.com/tktcorporation/vrchat-albums/releases",
     "repository": "https://github.com/tktcorporation/vrchat-albums",
     "publisher": "tktcorporation",

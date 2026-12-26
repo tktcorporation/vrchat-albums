@@ -8,6 +8,7 @@ vi.mock('../logger', () => ({
 }));
 
 import { createTestHost } from '../host/testHost';
+import { logger } from '../logger';
 import { BACKEND_SHUTDOWN_TIMEOUT_MS } from './protocol';
 import {
   type BackendChildProcess,
@@ -118,6 +119,7 @@ describe('createBackendSupervisor', () => {
       backgroundSync: true,
     });
     expect(onRestarted).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalledTimes(1);
   });
 
   it('止まっている間に常駐へ入ったら、送れなかった指示の代わりに次の init で伝える', async () => {
@@ -164,6 +166,7 @@ describe('createBackendSupervisor', () => {
     expect(children).toHaveLength(1);
     expect(onRestarted).not.toHaveBeenCalled();
     expect(child.kill).not.toHaveBeenCalled();
+    expect(logger.error).not.toHaveBeenCalled();
   });
 
   it('処理本体が動いていなければ、止めるのはすぐ終わる', async () => {

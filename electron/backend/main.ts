@@ -112,13 +112,19 @@ const start = async (init: InitMessage): Promise<BackendRuntime> => {
   const { drainDBQueues } = await import('../lib/dbQueue');
   initRDBClient({ db_url: resolveDatabasePath(info) });
 
-  const [{ router }, { eventEmitter }, backgroundTimer, cleanupScheduler] =
-    await Promise.all([
-      import('../api'),
-      import('../trpc'),
-      import('../module/logSync/backgroundTimer'),
-      import('../module/vrchatPhoto/thumbnailCacheCleanupScheduler'),
-    ]);
+  const [
+    { router },
+    { eventEmitter },
+    { UPDATE_STATUS_CHANNEL },
+    backgroundTimer,
+    cleanupScheduler,
+  ] = await Promise.all([
+    import('../api'),
+    import('../trpc'),
+    import('../module/updater/router'),
+    import('../module/logSync/backgroundTimer'),
+    import('../module/vrchatPhoto/thumbnailCacheCleanupScheduler'),
+  ]);
   cleanupScheduler.startThumbnailCacheCleanupScheduler();
 
   const connections = new Map<string, () => void>();
@@ -137,6 +143,9 @@ const start = async (init: InitMessage): Promise<BackendRuntime> => {
       connections.get(connectionId)?.();
       connections.delete(connectionId);
     },
+    publishUpdateStatus: (status) => {
+      eventEmitter.emit(UPDATE_STATUS_CHANNEL, status);
+    },
     setBackgroundSync: (enabled) => {
       if (enabled) {
         backgroundTimer.startBackgroundSyncTimer(settingStore);
@@ -151,7 +160,7 @@ const start = async (init: InitMessage): Promise<BackendRuntime> => {
       settingStore.setViewerWindow(state);
     },
     // 新しい処理が始まらないよう、タイマーと画面との接続を先に止める。実行中の DB の処理を待ってから
-    // DB を閉じ、殻の操作の待ちは最後に打ち切る（DB の処理の途中で殻の操作を待つことがあるため）
+    // DB を閉じ、main との接続は最後に閉じる（DB の処理の途中で殻の操作を待つことがあるため）
     shutdown: async () => {
       backgroundTimer.stopBackgroundSyncTimer();
       cleanupScheduler.stopThumbnailCacheCleanupScheduler();

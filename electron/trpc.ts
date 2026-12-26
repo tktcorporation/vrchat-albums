@@ -6,6 +6,7 @@ import { match, P } from 'ts-pattern';
 import type { ZodError } from 'zod';
 
 import { UserFacingError } from './lib/errors';
+import { emitErrorToast } from './lib/errorToast';
 import { logger } from './lib/logger';
 import * as settingService from './module/settings/service';
 import { getSettingStore } from './module/settingStore';
@@ -166,21 +167,7 @@ const logError = (
   // 構造化エラー情報を含むトーストメッセージを生成
   match(err)
     .with(P.instanceOf(UserFacingError), (userErr) => {
-      // 構造化エラー情報がある場合
-      if (userErr.code && userErr.category) {
-        const structuredToastMessage = {
-          message: userErr.message,
-          errorInfo: {
-            code: userErr.code,
-            category: userErr.category,
-            userMessage: userErr.userMessage ?? userErr.message,
-          },
-        };
-        eventEmitter.emit('toast', structuredToastMessage);
-      } else {
-        // UserFacingErrorだが構造化情報がない場合
-        eventEmitter.emit('toast', userErr.message);
-      }
+      emitErrorToast(eventEmitter, userErr);
     })
     .with(P.instanceOf(Error), (error) => {
       // Zodバリデーションエラーの場合
@@ -265,7 +252,7 @@ const requireCurrentTermsConsent = t.middleware(async (opts) => {
 });
 
 /**
- * 利用者のログや写真をアプリへ取り込む手続き（初期化・ログ同期・取り込み・ロールバック・旧アプリからの移行）は
+ * 利用者のログや写真をアプリへ取り込む手続き（初期化・ログ同期・取り込み・元に戻す処理・旧アプリからの移行）は
  * これで定義する。画面側の流れを経ずに呼ばれても、現在の版の利用規約に同意するまでメインプロセス側で拒むため。
  * 取り込み済みのデータを DB から引くだけの手続きは、取り込みがこの判定を通った後にしか中身を持たないので対象にしない。
  */

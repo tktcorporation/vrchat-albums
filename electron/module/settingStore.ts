@@ -8,7 +8,7 @@ import { getHost } from '../lib/host';
 import {
   resolveSettingStoreName,
   type SettingStoreName as StoreName,
-  type ViewerWindowState,
+  type WindowState,
 } from '../lib/settingsFile';
 
 const settingStoreKey = [
@@ -308,11 +308,11 @@ const setSettingStore = (name: StoreName) => {
       setRemoveAdjacentDuplicateWorldEntriesFlag(set),
     getBackgroundFileCreateFlag: getBackgroundFileCreateFlag(getB),
     setBackgroundFileCreateFlag: setBackgroundFileCreateFlag(set),
-    setWindowBounds: (bounds: Rectangle) => {
+    setWindowBounds: (bounds: WindowState) => {
       store.set('windowBounds', bounds);
     },
     // 読むのは main（`electron/lib/settingsFile.ts`）だけ
-    setViewerWindow: (state: ViewerWindowState) => {
+    setViewerWindow: (state: WindowState) => {
       store.set('viewerWindow', state);
     },
     getWindowBounds: (): Rectangle | undefined => {
@@ -417,8 +417,8 @@ export interface SettingStore {
   getBackgroundFileCreateFlag: () => boolean | null;
   setBackgroundFileCreateFlag: (flag: boolean) => void;
   getWindowBounds: () => Rectangle | undefined;
-  setWindowBounds: (bounds: Rectangle) => void;
-  setViewerWindow: (state: ViewerWindowState) => void;
+  setWindowBounds: (bounds: WindowState) => void;
+  setViewerWindow: (state: WindowState) => void;
   getTermsAccepted: () => boolean;
   setTermsAccepted: (accepted: boolean) => void;
   getTermsVersion: () => string;

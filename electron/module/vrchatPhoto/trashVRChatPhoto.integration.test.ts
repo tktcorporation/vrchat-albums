@@ -25,8 +25,11 @@ import {
 } from './vrchatPhoto.service';
 
 let scanStates: PhotoFolderScanStates = {};
+let photosRoot = '';
 vi.mock('../settingStore', () => ({
   getSettingStore: () => ({
+    getVRChatPhotoDir: () => photosRoot,
+    getVRChatPhotoExtraDirList: () => [],
     getPhotoFolderScanStates: () => scanStates,
     setPhotoFolderScanStates: (next: PhotoFolderScanStates) => {
       scanStates = next;
@@ -96,6 +99,16 @@ describe('trashVRChatPhoto', () => {
     expect(await model.getVRChatPhotoPathByPhotoPath(locked)).not.toBeNull();
     expect(photoRemoved).not.toHaveBeenCalled();
     fs.rmSync(dir, { recursive: true });
+  });
+
+  it('写真フォルダごと見えない写真は、消されたとみなさず失敗を返す', async () => {
+    photosRoot = '/photos';
+    withTrash(() => Promise.reject(new Error('not found')));
+    const error = await Effect.runPromise(Effect.flip(trashVRChatPhoto(photo)));
+    photosRoot = '';
+    expect(error._tag).toBe('PhotoTrashFailed');
+    expect(await model.getVRChatPhotoPathByPhotoPath(photoPath)).not.toBeNull();
+    expect(photoRemoved).not.toHaveBeenCalled();
   });
 
   it('ファイルがもう無い写真は、記録だけを消して知らせる', async () => {

@@ -3,6 +3,7 @@ paths:
   - 'electron/module/vrchatLog/**/*'
   - 'electron/module/vrchatPhoto/**/*'
   - 'electron/module/logInfo/**/*'
+  - 'electron/module/logSync/**/*'
 ---
 
 # タイムゾーン処理ガイドライン

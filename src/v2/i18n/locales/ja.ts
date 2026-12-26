@@ -8,6 +8,15 @@ const ja: Translations = {
     loading: '読み込み中...',
     refresh: '更新',
     syncFailed: 'ログを読み込めませんでした',
+    unreadableLogs: {
+      title: '読めないログがあります',
+      more: 'ほか{count}件',
+    },
+    logsNotStored: {
+      title: 'ログを保存できません',
+      description:
+        'ディスクの空き容量と、フォルダの書き込み権限を確認してください',
+    },
     search: {
       open: '検索を開く',
       clear: '検索を解除',
@@ -168,11 +177,10 @@ const ja: Translations = {
       failed: '取り込めませんでした',
       history: '取り込みの履歴',
       historyLoadFailed:
-        'インポート履歴を読み込めませんでした。バックアップフォルダのアクセス権限を確認してください',
+        '取り込みの履歴を読み込めませんでした。履歴のフォルダのアクセス権限を確認してください',
       rollback: '元に戻す',
       rolledBack: '元に戻しました',
       rollbackDone: '取り込む前に戻しました',
-      rollbackDoneDetail: 'アプリを再起動すると表示に反映されます',
       rollbackFailed: '元に戻せませんでした',
     },
     info: {
@@ -180,13 +188,14 @@ const ja: Translations = {
       update: {
         checkForUpdates: 'アップデートを確認',
         checking: '確認中...',
-        available: '新しいバージョン {version} が利用可能です',
         upToDate: '最新バージョンです',
-        downloaded: '新しいバージョンがダウンロード済みです',
-        installAndRestart: 'インストールして再起動',
+        downloading: '新しいバージョン {version} をダウンロード中',
+        restartToUpdate: '再起動して更新',
+        installing: '更新して開き直します',
         checkFailed: 'アップデートの確認に失敗しました',
+        downloadFailed: 'ダウンロードできませんでした',
+        retry: 'もう一度試す',
         openDownloadPage: 'ダウンロードページを開く',
-        installUpdate: 'アップデートをインストール',
         availableOpenDownloadPage:
           '新しいバージョン {version} が利用可能です。ダウンロードページを開く',
       },

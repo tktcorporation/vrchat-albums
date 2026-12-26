@@ -41,6 +41,7 @@ export const HOST_RPC_ARGS = {
   'shell.openPath': z.tuple([z.string()]),
   'shell.trashItem': z.tuple([z.string()]),
   'shell.photoRemoved': z.tuple([z.string()]),
+  'shell.holdDragFiles': z.tuple([z.array(z.string()).nonempty()]),
   'shell.openExternal': z.tuple([z.string()]),
   'shell.showOpenDialog': z.tuple([
     z.array(z.enum(['openDirectory', 'openFile', 'multiSelections'])),

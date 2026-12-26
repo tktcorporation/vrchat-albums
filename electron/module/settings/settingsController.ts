@@ -14,17 +14,19 @@ import {
   ERROR_CODES,
   UserFacingError,
 } from '../../lib/errors';
-import { getHost, type HostUpdateCheckResult } from '../../lib/host';
+import { emitErrorToast } from '../../lib/errorToast';
+import { getHost } from '../../lib/host';
 import { logger } from '../../lib/logger';
 import { beginInitProgressRun } from '../initProgress/emitter';
+import { type LogSyncLock, runWithLogSyncLock } from '../logSync/lock';
 import {
   LOG_SYNC_MODE,
-  type LogSyncLock,
   type LogSyncMode,
-  runWithLogSyncLock,
-  syncLogsHoldingLock,
   toInitSyncMode,
-} from '../logSync/service';
+} from '../logSync/mode';
+import type { RegisteredLogs } from '../logSync/registerLogs';
+import { syncLogsHoldingLock } from '../logSync/service';
+import { syncErrorToUserFacing } from '../logSync/syncErrorToUserFacing';
 import { getSettingStore } from '../settingStore';
 import * as vrchatWorldJoinLogService from '../vrchatWorldJoinLog/service';
 import {
@@ -34,6 +36,13 @@ import {
 } from './../../trpc';
 import * as settingService from './service';
 
+/** 起動時の初期化の結果 */
+interface InitializationResult {
+  success: true;
+  /** 画面で知らせる */
+  unreadableLogs: RegisteredLogs['unreadableLogs'];
+}
+
 /**
  * 実行中の初期化処理。重複した呼び出しは新しく走らせず、これに合流して同じ結果を受け取る。
  *
@@ -41,7 +50,7 @@ import * as settingService from './service';
  * 重なると、レンダラーから初期化が 2 回呼ばれることがある。2 回目に「成功」を即答すると、
  * レンダラーは DB の準備前にギャラリーを開いてしまうため、1 回目の完了まで待たせる。
  */
-let inFlightInitialization: Promise<{ success: true }> | null = null;
+let inFlightInitialization: Promise<InitializationResult> | null = null;
 
 // 前回の PhotoPath を記録しておくための変数
 let lastKnownPhotoPath: string | null = null;
@@ -118,12 +127,12 @@ const toMigrationUserFacingError = (error: unknown): unknown =>
 /**
  * アプリケーション起動時の初期化処理。
  * 進捗ストリームの実行を最初から最後まで、ログ同期のセマフォの permit を持ったまま進める。
- * permit の外で開始すると、初期化中に始まった単独のログ同期（バックグラウンド同期・インポート後の同期など）が
+ * permit の外で開始すると、初期化中に始まった単独のログ同期（手動更新・バックグラウンド同期）が
  * 初期化の実行を置き換えたり閉じたりしてしまうため。単独の同期は初期化が終わるまで待つ。
  */
 const runInitialization = (
   eventEmitter: EventEmitter,
-): Promise<{ success: true }> =>
+): Promise<InitializationResult> =>
   runWithLogSyncLock((lock) =>
     runInitializationHoldingLock(lock, eventEmitter),
   );
@@ -134,7 +143,7 @@ const runInitialization = (
 const runInitializationHoldingLock = async (
   lock: LogSyncLock,
   eventEmitter: EventEmitter,
-): Promise<{ success: true }> => {
+): Promise<InitializationResult> => {
   // 起動種別は DB の準備ができるまで判定できないため、null で実行を始めて Step 2 で設定する
   const run = beginInitProgressRun('startup', null);
 
@@ -310,8 +319,6 @@ const runInitializationHoldingLock = async (
         const isSetupRequired = match(errorTag)
           .with('LOG_FILE_DIR_NOT_FOUND', () => true)
           .with('LOG_FILES_NOT_FOUND', () => true)
-          .with('LogFileDirNotFound', () => true)
-          .with('LogFilesNotFound', () => true)
           .otherwise(() => false);
 
         if (isSetupRequired) {
@@ -340,6 +347,13 @@ const runInitializationHoldingLock = async (
           }`,
           details: { errorTag },
         });
+        // 起動は続けるので、ここで伝えないと、新しいログが入っていないことに気づけない。保存できないまま
+        // VRChat が元のログを消すと、その間の記録は戻せない
+        // 知らせは 1 件しか出せない。DB を作り直した起動では、今しか出ない複製の場所を優先する。同期の失敗は、直るまで
+        // 起動のたびに出る
+        if (rebuiltDatabase === null) {
+          emitErrorToast(eventEmitter, syncErrorToUserFacing(logSyncError));
+        }
       } else {
         // Defect: re-throw して Sentry で捕捉
         const dieOpt = Result.getSuccess(Cause.findDefect(logSyncExit.cause));
@@ -360,7 +374,12 @@ const runInitializationHoldingLock = async (
     run.end('completed');
 
     logger.info('=== Application data initialization completed ===');
-    return { success: true };
+    return {
+      success: true,
+      unreadableLogs: Exit.isSuccess(logSyncExit)
+        ? logSyncExit.value.unreadableLogs
+        : [],
+    };
   } catch (error) {
     logger.error({
       message: 'Application data initialization failed',
@@ -395,23 +414,6 @@ export const settingsRouter = () =>
       const version = settingService.getAppVersion();
       return version;
     }),
-    checkForUpdatesAndReturnResult: procedure.query(
-      async (): Promise<{
-        isUpdateAvailable: boolean;
-        updateInfo: HostUpdateCheckResult | null;
-      }> => {
-        const exit = await Effect.runPromiseExit(
-          settingService.getElectronUpdaterInfo(),
-        );
-        if (Exit.isFailure(exit)) {
-          return { isUpdateAvailable: false, updateInfo: null };
-        }
-        return {
-          isUpdateAvailable: exit.value.isUpdateAvailable,
-          updateInfo: exit.value.updateInfo,
-        };
-      },
-    ),
     throwErrorForSentryTest: procedure.mutation(async () => {
       logger.debug('Throwing test error for Sentry integration');
       const sentryTestError = new Error(

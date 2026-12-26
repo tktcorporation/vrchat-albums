@@ -34,6 +34,14 @@ export interface Translations {
     loading: string;
     refresh: string;
     syncFailed: string;
+    unreadableLogs: {
+      title: string;
+      more: string;
+    };
+    logsNotStored: {
+      title: string;
+      description: string;
+    };
     search: {
       open: string;
       clear: string;
@@ -209,7 +217,6 @@ export interface Translations {
       rollback: string;
       rolledBack: string;
       rollbackDone: string;
-      rollbackDoneDetail: string;
       rollbackFailed: string;
     };
     info: {
@@ -217,13 +224,14 @@ export interface Translations {
       update: {
         checkForUpdates: string;
         checking: string;
-        available: string;
         upToDate: string;
-        downloaded: string;
-        installAndRestart: string;
+        downloading: string;
+        restartToUpdate: string;
+        installing: string;
         checkFailed: string;
+        downloadFailed: string;
+        retry: string;
         openDownloadPage: string;
-        installUpdate: string;
         availableOpenDownloadPage: string;
       };
       licenses: string;

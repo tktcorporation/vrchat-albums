@@ -83,7 +83,7 @@ function checkServiceReturnsEffect(filePath: string, content: string) {
     const line = lines[i];
     if (
       (line.includes('ResultAsync<') ||
-        // Result< にマッチするが PartialSuccessResult 等の部分一致を除外
+        // Result< にマッチするが 名前の一部だけが Result の型（FooResult など）を除外
         /(?<![A-Za-z])Result</.test(line)) &&
       !line.trimStart().startsWith('//') &&
       !line.trimStart().startsWith('*')

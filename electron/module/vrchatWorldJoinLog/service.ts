@@ -1,26 +1,7 @@
 import { Effect } from 'effect';
 
 import { type DBHelperError, enqueueTask } from '../../lib/dbHelper';
-import type { VRChatWorldJoinLog } from '../vrchatLog/service';
 import * as model from './VRChatWorldJoinLogModel/s_model';
-
-/**
- * ワールド参加ログをDBへ保存する
- * loadLogInfoIndexFromVRChatLog から利用される
- */
-export const createVRChatWorldJoinLogModel = (
-  vrchatWorldJoinLogList: VRChatWorldJoinLog[],
-): Effect.Effect<model.VRChatWorldJoinLogModel[], DBHelperError> => {
-  return Effect.tryPromise({
-    try: () => model.createVRChatWorldJoinLog(vrchatWorldJoinLogList),
-    catch: (error): DBHelperError => ({
-      type: 'BATCH_OPERATION_FAILED',
-      message: `Failed to create world join logs: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
-    }),
-  });
-};
 
 /**
  * すべてのワールド参加ログを取得する

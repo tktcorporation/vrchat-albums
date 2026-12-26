@@ -4,6 +4,7 @@ import type React from 'react';
 import { memo, useState } from 'react';
 
 import { cn } from '@/components/lib/utils';
+import { invalidatePhotoGalleryQueries } from '@/queryClient';
 import { trpcClient, trpcReact } from '@/trpc';
 
 import { Button } from '../../../components/ui/button';
@@ -34,6 +35,7 @@ const getFilenameFromPath = (filePath: string): string => {
 const DataImport = memo(() => {
   const { t } = useI18n();
   const { toast } = useToast();
+  const utils = trpcReact.useUtils();
   const [selectedPaths, setSelectedPaths] = useState<string[]>([]);
   const [isDragOver, setIsDragOver] = useState(false);
   // インポート履歴を取得
@@ -42,7 +44,7 @@ const DataImport = memo(() => {
     isLoading: isLoadingHistory,
     error: historyError,
     refetch: refetchHistory,
-  } = trpcReact.vrchatLog.getImportBackupHistory.useQuery();
+  } = trpcReact.vrchatLog.getImportHistory.useQuery();
   // ファイル選択
   const selectFiles = async () => {
     // effect-lint-allow-try-catch: React フロントエンド境界
@@ -105,9 +107,16 @@ const DataImport = memo(() => {
 
     setSelectedPaths(filePaths);
   };
+  // 途中で失敗しても一部は変わっているので、結果にかかわらず読み直す
+  const refreshAfterChange = () => {
+    void refetchHistory();
+    void invalidatePhotoGalleryQueries(utils);
+    void utils.logInfo.invalidate();
+  };
   // インポート実行
   const { mutate: importFiles, isPending: isImporting } =
     trpcReact.vrchatLog.importLogStoreFiles.useMutation({
+      onSettled: refreshAfterChange,
       onSuccess: (result) => {
         toast({
           title: t('settings.import.done'),
@@ -118,7 +127,6 @@ const DataImport = memo(() => {
           duration: 5000,
         });
         setSelectedPaths([]);
-        void refetchHistory();
       },
       onError: (error) => {
         toast({
@@ -129,16 +137,14 @@ const DataImport = memo(() => {
         });
       },
     });
-  // ロールバック実行
-  const { mutate: rollbackToBackup, isPending: isRollingBack } =
-    trpcReact.vrchatLog.rollbackToBackup.useMutation({
+  // 取り込みを元に戻す
+  const { mutate: undoImport, isPending: isUndoing } =
+    trpcReact.vrchatLog.undoImport.useMutation({
+      onSettled: refreshAfterChange,
       onSuccess: () => {
         toast({
           title: t('settings.import.rollbackDone'),
-          description: t('settings.import.rollbackDoneDetail'),
-          duration: 8000,
         });
-        void refetchHistory();
       },
       onError: (error) => {
         toast({
@@ -152,7 +158,7 @@ const DataImport = memo(() => {
   const handleImport = () => {
     importFiles({ filePaths: selectedPaths });
   };
-  const isBusy = isImporting || isRollingBack;
+  const isBusy = isImporting || isUndoing;
 
   return (
     <>
@@ -242,36 +248,37 @@ const DataImport = memo(() => {
         importHistory.length > 0 && (
           <SettingsSection title={t('settings.import.history')}>
             <SettingsGroup>
-              {importHistory.map((backup) => (
+              {importHistory.map((entry) => (
                 <SettingsItem
-                  key={backup.id}
+                  key={entry.id}
                   label={format(
-                    new Date(backup.importTimestamp),
+                    new Date(entry.importTimestamp),
                     'yyyy/M/d H:mm',
                   )}
                   description={[
-                    backup.sourceFiles
+                    entry.sourceFiles
                       .map((file) => getFilenameFromPath(file))
                       .join(', '),
                     t('settings.import.lines').replace(
                       '{count}',
-                      backup.totalLogLines.toLocaleString(),
+                      entry.totalLogLines.toLocaleString(),
                     ),
                   ]
                     .filter(Boolean)
                     .join('  ')}
                 >
-                  {backup.status === 'completed' ? (
+                  {entry.undoable && (
                     <Button
                       variant="secondary"
                       size="sm"
-                      onClick={() => rollbackToBackup({ backupId: backup.id })}
+                      onClick={() => undoImport({ importId: entry.id })}
                       disabled={isBusy}
                     >
                       <Undo2 aria-hidden className="size-4" />
                       {t('settings.import.rollback')}
                     </Button>
-                  ) : (
+                  )}
+                  {entry.status === 'rolled_back' && (
                     <span className="text-sm text-muted-foreground">
                       {t('settings.import.rolledBack')}
                     </span>

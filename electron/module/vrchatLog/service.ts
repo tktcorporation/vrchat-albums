@@ -1,197 +1,88 @@
 import { Effect } from 'effect';
-import { match } from 'ts-pattern';
 
-import type {
-  VRChatLogFilePath,
-  VRChatLogFilesDirPath,
-} from '../vrchatLogFileDir/model';
-import * as vrchatLogFileDirService from '../vrchatLogFileDir/service';
+import { pushAll } from '../../lib/pushAll';
 import {
   DETECTION_BROAD_PATTERNS,
   FILTER_PATTERNS,
 } from './constants/logPatterns';
-import type { VRChatLogFileError } from './error';
-import { LogFileDirNotFound, type VRChatLogError } from './errors';
 // ファイルハンドラー機能のインポート
 import {
-  appendLoglinesToFile,
+  appendUnstoredLines,
   createDedupCache,
-  getLegacyLogStoreFilePath,
-  getLogLinesByLogFilePathList,
-  getLogLinesByLogFilePathListStreaming,
-  getLogLinesByLogFilePathListWithPartialSuccess,
-  getLogStoreFilePathForDate,
-  getLogStoreFilePathsInRange,
-  importLogLinesFromPhotoPaths,
+  streamRawLogLines,
+  registerWorldJoinsFromPhotoPaths,
+  readStoredLinesSkippingUnreadable,
 } from './fileHandlers';
-import type { VRChatLogStoreFilePath } from './model';
+import { castToVRChatLogLine } from './model';
 // パーサー機能のインポート
 import {
-  convertLogLinesToWorldAndPlayerJoinLogInfos,
-  extractPlayerJoinInfoFromLog,
+  parseLogLines,
   filterLogLinesByDate,
   type VRChatPlayerJoinLog,
   type VRChatPlayerLeaveLog,
   type VRChatWorldJoinLog,
 } from './parsers';
-// TODO: アプリイベントの型は今後実装
-// import type {
-//   VRChatAppExitLog,
-//   VRChatAppStartLog,
-// } from './parsers/appEventParser';
 import { detectAndReportUnknownPatterns } from './parsers/unknownPatternDetector';
-import type { PartialSuccessResult } from './types/partialSuccess';
 
 /**
  * VRChatログサービスのメインインターフェース
  * ログファイルの処理と情報抽出を提供
  */
 
-/**
- * 指定されたログディレクトリからVRChatログ情報を取得
- * @param logFilesDir VRChatログファイルのディレクトリパス
- * @returns ワールド参加・プレイヤー参加/退出ログの配列
- */
-export const getVRChaLogInfoFromLogPath = (
-  logFilesDir: VRChatLogFilesDirPath,
-): Effect.Effect<
-  (VRChatWorldJoinLog | VRChatPlayerJoinLog | VRChatPlayerLeaveLog)[],
-  // TODO: アプリイベントの型は今後実装
-  // | VRChatAppStartLog
-  // | VRChatAppExitLog
-  VRChatLogFileError | VRChatLogError
-> =>
-  Effect.gen(function* () {
-    const logFilePathList = yield* vrchatLogFileDirService
-      .getVRChatLogFilePathList(logFilesDir)
-      .pipe(
-        Effect.mapError((fsError) =>
-          match(fsError)
-            .with(
-              'ENOENT',
-              () =>
-                new LogFileDirNotFound({
-                  message: 'VRChat log file directory not found',
-                }),
-            )
-            .exhaustive(),
-        ),
-      );
+/** 保存したログから読んだ出来事 */
+export interface StoredLogInfos {
+  logInfos: (VRChatWorldJoinLog | VRChatPlayerJoinLog | VRChatPlayerLeaveLog)[];
+  /** 読めなかったファイル。その中の出来事は `logInfos` に無い。ログのフォルダを開けなければ、そのフォルダ 1 件になる */
+  unreadable: { path: string; cause: unknown }[];
+  /** 読もうとしたファイルの数。読めなかったものも含む */
+  totalFiles: number;
+}
 
-    const logInfoList =
-      yield* getVRChaLogInfoByLogFilePathList(logFilePathList);
-
-    return logInfoList;
-  });
+/** 保存した行のうち、パーサーに渡す行と、未知の形を見つけるための行に含まれる文字列 */
+const LOADED_PATTERNS = [
+  ...new Set([...FILTER_PATTERNS, ...DETECTION_BROAD_PATTERNS]),
+];
 
 /**
- * ログファイルパスのリストからVRChatログ情報を取得
- * @param logFilePathList ログファイルパスの配列
- * @returns ワールド参加・プレイヤー参加/退出ログの配列
+ * 保存したログから、出来事を読む。読めないファイルがあっても、読めた分を返す。
+ *
+ * @param props.range `StoredLogRange` を参照
+ * @param props.onFilesRead `readStoredLinesSkippingUnreadable` を参照
  */
-export const getVRChaLogInfoByLogFilePathList = (
-  logFilePathList: (VRChatLogFilePath | VRChatLogStoreFilePath)[],
-): Effect.Effect<
-  (VRChatWorldJoinLog | VRChatPlayerJoinLog | VRChatPlayerLeaveLog)[],
-  // TODO: アプリイベントの型は今後実装
-  // | VRChatAppStartLog
-  // | VRChatAppExitLog
-  VRChatLogFileError | VRChatLogError
-> =>
-  Effect.gen(function* () {
-    // FILTER_PATTERNS（パース対象）に加え、DETECTION_BROAD_PATTERNS（[Behaviour] 等）も
-    // 含めて読み込む。パーサーはマッチしない行をスキップするため既存動作に影響しない。
-    // 広域フィルタの行は未知パターン検知に使われる。
-    const logLineList = yield* getLogLinesByLogFilePathList({
-      logFilePathList,
-      includesList: [
-        ...new Set([...FILTER_PATTERNS, ...DETECTION_BROAD_PATTERNS]),
-      ],
-    });
-
-    const parseResult =
-      convertLogLinesToWorldAndPlayerJoinLogInfos(logLineList);
+export const loadStoredLogInfos = (
+  props: Pick<
+    Parameters<typeof readStoredLinesSkippingUnreadable>[0],
+    'range' | 'onFilesRead'
+  >,
+): Effect.Effect<StoredLogInfos> =>
+  Effect.promise(async () => {
+    const { sections, unreadable, totalFiles } =
+      await readStoredLinesSkippingUnreadable({
+        ...props,
+        isNeeded: (line) =>
+          LOADED_PATTERNS.some((pattern) => line.includes(pattern)),
+      });
+    const logInfos: StoredLogInfos['logInfos'] = [];
+    for (const section of sections) {
+      const logLines = section.map(castToVRChatLogLine);
+      pushAll(logInfos, parseLogLines(logLines).logInfos);
+    }
 
     // 未知の [Behaviour] パターンがあれば Sentry に送信して早期検出する
-    detectAndReportUnknownPatterns(logLineList);
+    detectAndReportUnknownPatterns(sections.flat().map(castToVRChatLogLine));
 
-    // エラーがあってもログ情報は返す（部分的な成功を許容）
-    return parseResult.logInfos;
-  });
-
-export type LogInfoPartialSuccessResult = PartialSuccessResult<
-  (VRChatWorldJoinLog | VRChatPlayerJoinLog | VRChatPlayerLeaveLog)[],
-  { path: string; error: VRChatLogFileError | VRChatLogError }
->;
-
-/**
- * 複数のVRChatログファイルからログ情報を取得（部分的な成功を許容）
- * エラーが発生しても処理を継続し、成功した部分のデータを返す
- * @param logFilePathList ログファイルパスのリスト
- * @returns 部分的な成功結果（成功したログ情報とエラー情報）
- */
-export const getVRChaLogInfoByLogFilePathListWithPartialSuccess = (
-  logFilePathList: (VRChatLogFilePath | VRChatLogStoreFilePath)[],
-  options?: {
-    /** ファイルを読み終えるたびに、読み終えたファイル数と総ファイル数を受け取る（進捗表示用） */
-    onFilesRead?: (filesRead: number, totalFiles: number) => void;
-  },
-): Effect.Effect<LogInfoPartialSuccessResult> =>
-  Effect.tryPromise({
-    try: async (): Promise<LogInfoPartialSuccessResult> => {
-      const logLineListResult =
-        await getLogLinesByLogFilePathListWithPartialSuccess({
-          logFilePathList,
-          onFilesRead: options?.onFilesRead,
-          includesList: [
-            ...new Set([...FILTER_PATTERNS, ...DETECTION_BROAD_PATTERNS]),
-          ],
-        });
-
-      const parseResult = convertLogLinesToWorldAndPlayerJoinLogInfos(
-        logLineListResult.data,
-      );
-
-      detectAndReportUnknownPatterns(logLineListResult.data);
-
-      return {
-        data: parseResult.logInfos,
-        errors: logLineListResult.errors,
-        totalProcessed: logLineListResult.totalProcessed,
-        successCount: logLineListResult.successCount,
-        errorCount: logLineListResult.errorCount,
-      };
-    },
-    catch: (e) => {
-      // Error type is `never` - unexpected errors should propagate
-      throw e;
-    },
+    return { logInfos, unreadable, totalFiles };
   });
 
 // ファイルハンドラー機能の再エクスポート
 export {
-  appendLoglinesToFile,
+  appendUnstoredLines,
   createDedupCache,
-  getLogLinesByLogFilePathList,
-  getLogLinesByLogFilePathListStreaming,
-  getLogStoreFilePathForDate,
-  getLegacyLogStoreFilePath,
-  getLogStoreFilePathsInRange,
-  importLogLinesFromPhotoPaths,
+  streamRawLogLines,
+  registerWorldJoinsFromPhotoPaths,
 };
 // 型定義の再エクスポート
-export type {
-  VRChatWorldJoinLog,
-  VRChatPlayerJoinLog,
-  VRChatPlayerLeaveLog,
-  // TODO: アプリイベントの型は今後実装
-  // VRChatAppStartLog,
-  // VRChatAppExitLog,
-};
+export type { VRChatWorldJoinLog, VRChatPlayerJoinLog, VRChatPlayerLeaveLog };
 
 // パーサー機能の再エクスポート
-export {
-  convertLogLinesToWorldAndPlayerJoinLogInfos,
-  extractPlayerJoinInfoFromLog,
-  filterLogLinesByDate,
-};
+export { parseLogLines, filterLogLinesByDate };

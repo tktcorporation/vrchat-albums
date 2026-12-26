@@ -4,9 +4,14 @@
  * tRPC の router・サービス・DB・worker は処理本体（utilityProcess、入口は `electron/backend/main.ts`）で動かし、
  * main は読み込まない。main と処理本体の分担とつなぎ方は `electron/lib/trpcTransport/index.ts` の JSDoc にある。
  */
+import * as os from 'node:os';
+import * as path from 'node:path';
+
 import { captureException, captureMessage } from '@sentry/electron/main';
+import { Effect } from 'effect';
 import { app, BrowserWindow, dialog } from 'electron';
 import { autoUpdater } from 'electron-updater';
+import * as originalFs from 'original-fs';
 
 import { registerWindowControls, revealWindow } from './appWindow';
 import * as electronUtil from './electronUtil';
@@ -17,6 +22,7 @@ import {
   createElectronHostShell,
 } from './lib/host/electronHost';
 import { createElectronUpdater } from './lib/host/electronUpdater';
+import { createStagedUpdate } from './lib/host/stagedUpdate';
 import { configureErrorReporting, logger } from './lib/logger';
 import {
   initializeMainSentry,
@@ -28,7 +34,9 @@ import {
   settingStoreFilePath,
 } from './lib/settingsFile';
 import { startTrpcBroker } from './lib/trpcTransport';
+import { holdDragFiles, registerPhotoDrag } from './photoDrag';
 import { announcePhotoRemoved, registerViewerWindow } from './viewerWindow';
+import { registerThemeSource, roundWindowCorners } from './windowSurface';
 
 const hostInfo = createElectronHostInfo(app);
 
@@ -50,6 +58,16 @@ configureErrorReporting({
 // 処理本体の起動より先に初期化する
 initializeMainSentry(readSettings);
 
+/** インストールした Windows のアプリでだけ、更新を裏で用意して切り替える */
+const stagedUpdate =
+  process.platform === 'win32' && app.isPackaged
+    ? createStagedUpdate({
+        installDir: path.dirname(app.getPath('exe')),
+        currentVersion: app.getVersion(),
+        fs: originalFs,
+      })
+    : null;
+
 const backend = createBackendSupervisor({
   hostInfo,
   errorReporting: isMainSentryInitialized(),
@@ -57,12 +75,18 @@ const backend = createBackendSupervisor({
     reloadWindow: electronUtil.reloadMainWindow,
     onTermsAccepted: () => initializeMainSentry(readSettings),
     photoRemoved: announcePhotoRemoved,
+    holdDragFiles,
   }),
   // 更新のインストールでも、通常の終了と同じ手順で処理本体を終えてからインストーラに渡す
-  updater: createElectronUpdater(autoUpdater, {
-    prepareQuit: () => lifecycle.shutdown(),
-    forceQuit: () => lifecycle.forceQuit(),
-  }),
+  updater: createElectronUpdater(
+    autoUpdater,
+    {
+      prepareQuit: () => lifecycle.shutdown('installUpdate'),
+      forceQuit: () => lifecycle.forceQuit(),
+    },
+    stagedUpdate,
+    (status) => backend.send({ kind: 'updateStatus', status }),
+  ),
   // lifecycle は下で作る。この関数は処理本体の起動（app の準備の後）にだけ呼ばれる
   isBackgroundSyncEnabled: () => lifecycle.isInBackground(),
   // 処理本体の中の接続と購読は失われたので、画面を読み込み直して接続を張り直す
@@ -84,13 +108,23 @@ const lifecycle = createAppLifecycle({
   app,
   backend,
   getWindows: () => BrowserWindow.getAllWindows(),
+  getMainWindow: electronUtil.getWindow,
   saveWindowBounds: electronUtil.saveOpenWindowBounds,
   isBackgroundEnabled: () => readSettings().backgroundFileCreateFlag,
   platform: process.platform,
 });
 
-/** 利用者の操作（トレイ・Dock・二重起動）でウィンドウを出す。終了の手順の間は出さない */
+/** 起動の始めに、用意した更新への切り替えを試している間か */
+let isSwitchingOnStartup = false;
+
+/**
+ * 利用者の操作（トレイ・Dock・二重起動）でウィンドウを出す。終了の手順の間は出さない。
+ * 起動の始めの切り替えの間も出さない。処理本体を起動する前なので、出しても画面とつながらない
+ */
 const showWindow = (): void => {
+  if (isSwitchingOnStartup) {
+    return;
+  }
   lifecycle.whenRunning(() => {
     revealWindow(electronUtil.createOrGetWindow());
   });
@@ -105,7 +139,10 @@ electronUtil.initializeWindowBoundsStore({
   save: (bounds) => backend.send({ kind: 'setWindowBounds', bounds }),
 });
 
+roundWindowCorners();
 registerWindowControls();
+registerThemeSource();
+registerPhotoDrag();
 registerViewerWindow({
   loadState: () => readSettings().viewerWindow,
   saveState: (state) => backend.send({ kind: 'setViewerWindow', state }),
@@ -126,6 +163,23 @@ const initializeApp = async () => {
       app.quit();
       return;
     }
+  }
+
+  if (stagedUpdate) {
+    // ショートカットから開くと、現在のフォルダはインストール先になる。アプリから開いた画像ビューアなどが
+    // 引き継ぐと、アプリを閉じた後も使われたままになり、フォルダの名前を替えられない
+    Effect.runSync(
+      Effect.try(() => process.chdir(os.homedir())).pipe(Effect.ignore),
+    );
+    isSwitchingOnStartup = true;
+    if (await stagedUpdate.switchOnStartup()) {
+      app.quit();
+      return;
+    }
+    isSwitchingOnStartup = false;
+    // 二重起動ですぐ終わるアプリは切り替えないよう、確かめた後で登録する。
+    // PC の終了と一緒に終わるときは quit が届かないので、次に開いたときに切り替える
+    app.on('quit', stagedUpdate.switchOnQuit);
   }
 
   backend.start();

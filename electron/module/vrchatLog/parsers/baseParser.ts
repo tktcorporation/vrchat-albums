@@ -10,8 +10,7 @@ import type { VRChatLogLine } from '../model';
  * VRChat ログ行の先頭に現れる日時 (`YYYY.MM.DD HH:mm:ss`) を取り出す正規表現。
  *
  * グループ1 = 日付 (`YYYY.MM.DD`)、グループ2 = 時刻 (`HH:mm:ss`) で、
- * そのまま {@link parseLogDateTime} に渡せる。各パーサーで同じ日時パターンを
- * 個別定義していたものを単一ソース化したもの。
+ * そのまま {@link parseLogDateTime} に渡せる。
  */
 export const LOG_DATE_TIME_REGEX = /(\d{4}\.\d{2}\.\d{2}) (\d{2}:\d{2}:\d{2})/;
 
@@ -45,12 +44,6 @@ export const parseLogDateTime = (dateStr: string, timeStr: string): Date => {
     new Date(),
   );
 };
-
-// 注意: ワールドID検証機能はvalueObjectsパターンに移行されました
-// VRChatWorldId.isValid() を使用してください
-
-// 注意: プレイヤーID検証機能はvalueObjectsパターンに移行されました
-// VRChatPlayerId.isValid() を使用してください
 
 /**
  * ログ行を日付でフィルタリング

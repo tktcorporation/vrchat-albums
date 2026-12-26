@@ -89,7 +89,7 @@ No → CVA + Radix UI パターンで新規作成
 
 ## レイアウト
 
-操作バーの高さは `--album-toolbar-height`。写真はその下を流れる。モーダルは `src/components/ui/dialog.tsx`。空・エラーの画面は `src/v2/components/CenteredMessage.tsx`。
+操作バーの高さは `--album-toolbar-height`。写真はその下端で切る（`DESIGN.md`）。モーダルは `src/components/ui/dialog.tsx`。空・エラーの画面は `src/v2/components/CenteredMessage.tsx`。
 
 ## 参照ファイル
 

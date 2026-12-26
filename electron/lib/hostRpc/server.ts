@@ -42,13 +42,20 @@ const openExternalChecked = (shell: HostShell, url: string): Promise<void> => {
  * 相対パスは OS の作業ディレクトリから解決され、意図しない場所を開いたり消したりしうるので、
  * 絶対パスだけを受け付ける。対象（フォルダ・写真・ログ）はどれも処理本体が絶対パスで持つ。
  */
+const withAbsolutePaths = <T>(
+  targetPaths: readonly string[],
+  run: (absolutePaths: readonly string[]) => Promise<T>,
+): Promise<T> => {
+  const relative = targetPaths.find((target) => !path.isAbsolute(target));
+  return relative === undefined
+    ? run(targetPaths)
+    : Promise.reject(new Error(`Refused a relative path: ${relative}`));
+};
+
 const withAbsolutePath = <T>(
   targetPath: string,
   run: (absolutePath: string) => Promise<T>,
-): Promise<T> =>
-  path.isAbsolute(targetPath)
-    ? run(targetPath)
-    : Promise.reject(new Error(`Refused a relative path: ${targetPath}`));
+): Promise<T> => withAbsolutePaths([targetPath], () => run(targetPath));
 
 /** 要求を実際の実装へ渡す表。操作を足すと、表の書き漏らしが型エラーになる */
 const createDispatchTable = (impl: {
@@ -60,6 +67,8 @@ const createDispatchTable = (impl: {
   'shell.trashItem': (targetPath) =>
     withAbsolutePath(targetPath, (p) => impl.shell.trashItem(p)),
   'shell.photoRemoved': (photoId) => impl.shell.photoRemoved(photoId),
+  'shell.holdDragFiles': (filePaths) =>
+    withAbsolutePaths(filePaths, (paths) => impl.shell.holdDragFiles(paths)),
   'shell.openExternal': (url) => openExternalChecked(impl.shell, url),
   'shell.showOpenDialog': (properties) => impl.shell.showOpenDialog(properties),
   'shell.showSaveDialog': (options) => impl.shell.showSaveDialog(options),

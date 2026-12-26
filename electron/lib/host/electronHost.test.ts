@@ -87,6 +87,7 @@ describe('createElectronHostShell', () => {
       reloadWindow,
       onTermsAccepted,
       photoRemoved: vi.fn(),
+      holdDragFiles: vi.fn(),
     });
 
     await shell.reloadWindow();
@@ -95,5 +96,22 @@ describe('createElectronHostShell', () => {
 
     await shell.onTermsAccepted();
     expect(onTermsAccepted).toHaveBeenCalledTimes(1);
+  });
+
+  it('外へ渡すファイルのパスを、OS の書き方にそろえて預ける', async () => {
+    const holdDragFiles = vi.fn(() => 'drag-1');
+    const shell = createElectronHostShell({
+      reloadWindow: vi.fn(),
+      onTermsAccepted: vi.fn(),
+      photoRemoved: vi.fn(),
+      holdDragFiles,
+    });
+
+    await expect(shell.holdDragFiles(['/photos//a.png'])).resolves.toBe(
+      'drag-1',
+    );
+    expect(holdDragFiles).toHaveBeenCalledWith([
+      path.normalize('/photos/a.png'),
+    ]);
   });
 });

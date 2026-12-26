@@ -1,4 +1,3 @@
-import * as dateFns from 'date-fns';
 import {
   and,
   asc,
@@ -13,6 +12,7 @@ import {
 import { insertInChunks } from '../../lib/db/chunkedInsert';
 import { type DBExecutor, getDB } from '../../lib/db/client';
 import { vrchatPlayerJoinLogs } from '../../lib/db/schema';
+import type { LogSyncLock } from '../logSync/lock';
 import type { VRChatPlayerJoinLog } from '../vrchatLog/service';
 
 /**
@@ -34,6 +34,7 @@ export type VRChatPlayerJoinLogModel = typeof vrchatPlayerJoinLogs.$inferSelect;
  * 同期で実行するので、ログの一括登録のトランザクションの中からそのトランザクションを渡して呼べる。
  */
 export const insertVRChatPlayerJoinLogs = (
+  _lock: LogSyncLock,
   executor: DBExecutor,
   playerJoinLogList: VRChatPlayerJoinLog[],
 ): VRChatPlayerJoinLogModel[] => {
@@ -63,54 +64,12 @@ export const insertVRChatPlayerJoinLogs = (
   );
 };
 
-/** 既定の DB に `insertVRChatPlayerJoinLogs` を実行する */
-export const createVRChatPlayerJoinLog = async (
-  playerJoinLogList: VRChatPlayerJoinLog[],
-): Promise<VRChatPlayerJoinLogModel[]> =>
-  insertVRChatPlayerJoinLogs(getDB(), playerJoinLogList);
-
 /** `[start, end)` の範囲の条件。end が null なら start 以降すべて */
 const joinDateTimeInRange = (start: Date, end: Date | null): SQL | undefined =>
   and(
     gte(vrchatPlayerJoinLogs.joinDateTime, start),
     end === null ? undefined : lt(vrchatPlayerJoinLogs.joinDateTime, end),
   );
-
-/**
- * joinDateTime を２つ取得して、その間にある playerJoinLog を取得する
- * endJoinDateTime がない場合は以降のデータを最大n日分取得する
- */
-export const getVRChatPlayerJoinLogListByJoinDateTime = async (
-  props:
-    | {
-        gteJoinDateTime: Date;
-        ltJoinDateTime: Date;
-        getUntilDays: null;
-      }
-    | {
-        gteJoinDateTime: Date;
-        ltJoinDateTime: null;
-        // endJoinDateTime がない場合は以降のデータを最大n日分取得する
-        getUntilDays: number;
-      }
-    | {
-        gteJoinDateTime: Date;
-        ltJoinDateTime: null;
-        // getUntilDaysもnullの場合は無制限に取得する
-        getUntilDays: null;
-      },
-): Promise<VRChatPlayerJoinLogModel[]> => {
-  const end =
-    props.ltJoinDateTime ??
-    (props.getUntilDays === null
-      ? null
-      : dateFns.addDays(props.gteJoinDateTime, props.getUntilDays));
-  return getDB()
-    .select()
-    .from(vrchatPlayerJoinLogs)
-    .where(joinDateTimeInRange(props.gteJoinDateTime, end))
-    .all();
-};
 
 /**
  * 複数の日時範囲のプレイヤー参加ログを一度のクエリで取得する

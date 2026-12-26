@@ -253,17 +253,21 @@ describe('ワールドの見出し', () => {
 describe('countPhotosAbove', () => {
   const layout = layoutDay(dayOf([200, 300]), 1280);
 
-  it('上へ流れきった行の写真だけを数える', () => {
-    const [first, second, third] = layout.rows;
-    const thirdTop = first.height + second.height + PHOTO_GAP * 2;
-    const inFirstTwoRows = first.photos.length + second.photos.length;
+  it('ワールドの見出しを含めて、上へ流れきった行の写真だけを数える', () => {
+    const { rows } = layout;
+    const headings = rows.filter(({ headingHeight }) => headingHeight > 0);
+    expect(headings.length).toBeGreaterThan(1);
 
-    expect(countPhotosAbove(layout, 0)).toBe(0);
-    expect(countPhotosAbove(layout, first.height - 1)).toBe(0);
-    expect(countPhotosAbove(layout, thirdTop + 1)).toBe(inFirstTwoRows);
-    expect(countPhotosAbove(layout, thirdTop + third.height - 1)).toBe(
-      inFirstTwoRows,
-    );
+    let rowTop = 0;
+    let passed = 0;
+    for (const row of rows) {
+      expect(countPhotosAbove(layout, rowTop + 1)).toBe(passed);
+      expect(countPhotosAbove(layout, rowTop + rowHeight(row) - 1)).toBe(
+        passed,
+      );
+      rowTop += rowHeight(row) + PHOTO_GAP;
+      passed += row.photos.length;
+    }
   });
 
   it('日の下端では、その日の写真をすべて数える', () => {

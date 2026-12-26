@@ -2,7 +2,10 @@ import { invalidatePhotoGalleryQueries } from '@/queryClient';
 import { trpcReact } from '@/trpc';
 
 import { useI18n } from '../i18n/store';
+import { ERROR_CODES, parseErrorFromTRPC } from '../types/errors';
 import { useToast } from './use-toast';
+import { useLogsNotStoredNotice } from './useLogsNotStoredNotice';
+import { useUnreadableLogsNotice } from './useUnreadableLogsNotice';
 
 /**
  * ログ同期のモード定義
@@ -31,25 +34,34 @@ interface UseLogSyncOptions {
 
 /**
  * ログの同期処理を統一的に扱うカスタムフック
- * appendLoglines → loadLogInfo の順序を保証する
+ * ログの保存 → DB への登録の順序を保証する
  */
 export const useLogSync = (options?: UseLogSyncOptions) => {
   const { toast: showToast } = useToast();
   const { t } = useI18n();
   const utils = trpcReact.useUtils();
+  const notifyUnreadableLogs = useUnreadableLogsNotice();
+  const notifyLogsNotStored = useLogsNotStoredNotice();
 
   const syncLogsMutation = trpcReact.logSync.syncLogs.useMutation({
-    onSuccess: () => {
+    onSuccess: ({ unreadableLogs }) => {
       // キャッシュの無効化
       void invalidatePhotoGalleryQueries(utils);
+      notifyUnreadableLogs(unreadableLogs);
       options?.onSuccess?.();
     },
     onError: (error) => {
-      showToast({
-        variant: 'destructive',
-        title: t('common.syncFailed'),
-        description: error.message,
-      });
+      if (
+        parseErrorFromTRPC(error).code === ERROR_CODES.LOG_STORE_WRITE_FAILED
+      ) {
+        notifyLogsNotStored();
+      } else {
+        showToast({
+          variant: 'destructive',
+          title: t('common.syncFailed'),
+          description: error.message,
+        });
+      }
       options?.onError?.(error);
     },
   });

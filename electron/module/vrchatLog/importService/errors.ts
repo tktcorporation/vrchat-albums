@@ -11,17 +11,14 @@ export class ImportNoFilesFound extends Data.TaggedError('ImportNoFilesFound')<{
   paths: string[];
 }> {}
 
-/** インポート前バックアップに失敗 */
-export class ImportBackupFailed extends Data.TaggedError('ImportBackupFailed')<{
+/** 取り込みで何が増えるかを、調べるか保存できなかった。何も取り込んでいない */
+export class ImportPreparationFailed extends Data.TaggedError(
+  'ImportPreparationFailed',
+)<{
   message: string;
 }> {}
 
-/** インポート対象ファイルが存在しない */
-export class ImportFileNotFound extends Data.TaggedError('ImportFileNotFound')<{
-  path: string;
-}> {}
-
-/** インポート対象パスの存在確認に失敗（権限不足・I/O エラーなど） */
+/** インポート対象の存在確認か読み込みに失敗（権限不足・I/O エラーなど） */
 export class ImportFileAccessFailed extends Data.TaggedError(
   'ImportFileAccessFailed',
 )<{
@@ -30,23 +27,21 @@ export class ImportFileAccessFailed extends Data.TaggedError(
   cause: unknown;
 }> {}
 
-/** インポート後のDB同期に失敗 */
-export class ImportDbSyncFailed extends Data.TaggedError('ImportDbSyncFailed')<{
+/** 取り込む前に、VRChat のログを読めなかった。何も取り込んでいない */
+export class ImportSyncFailed extends Data.TaggedError('ImportSyncFailed')<{
   message: string;
 }> {}
 
-/** logStore統合に失敗 */
-export class ImportLogstoreIntegrationFailed extends Data.TaggedError(
-  'ImportLogstoreIntegrationFailed',
-)<{
+/** logStore か DB に足す途中で失敗した。足した分は元に戻せる */
+export class ImportInterrupted extends Data.TaggedError('ImportInterrupted')<{
   message: string;
+  cause: unknown;
 }> {}
 
 /** インポートエラーの Union 型 */
 export type ImportServiceError =
   | ImportNoFilesFound
-  | ImportBackupFailed
-  | ImportFileNotFound
+  | ImportPreparationFailed
   | ImportFileAccessFailed
-  | ImportDbSyncFailed
-  | ImportLogstoreIntegrationFailed;
+  | ImportSyncFailed
+  | ImportInterrupted;

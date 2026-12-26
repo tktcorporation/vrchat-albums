@@ -27,6 +27,7 @@ export const electronExternal = [
   'electron-store',
   'electron-unhandled',
   'electron-updater',
+  'original-fs',
   '@napi-rs/image',
   '@resvg/resvg-js',
   'clip-filepaths',

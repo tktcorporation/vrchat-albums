@@ -1,104 +1,45 @@
-import { Cause, Effect, Exit, Semaphore } from 'effect';
-import { match } from 'ts-pattern';
+import { Effect } from 'effect';
+import { match, P } from 'ts-pattern';
 
+import { getDBQueue } from '../../lib/dbQueue';
+import { toError } from '../../lib/errorMapping';
 import { logger } from '../../lib/logger';
 import {
   beginInitProgressRun,
   type InitProgressRun,
 } from '../initProgress/emitter';
-import type { InitLaunch } from '../initProgress/schema';
-import type { LogInfoError } from '../logInfo/error';
-import type { LogInfoServiceError } from '../logInfo/errors';
-import { loadLogInfoIndexFromVRChatLog } from '../logInfo/service';
+import { insertLogInfos } from '../logInfo/logRecords';
 import { getSettingStore } from '../settingStore';
-import { VRChatLogFileError } from '../vrchatLog/error';
-import type { VRChatLogError } from '../vrchatLog/errors';
-import type { AppendLoglinesResult } from '../vrchatLog/vrchatLogController';
-import { appendLoglinesToFileFromLogFilePathList } from '../vrchatLog/vrchatLogController';
+import type { VRChatLogFileError } from '../vrchatLog/error';
+import { parseLogLines } from '../vrchatLog/service';
 import type { VRChatPhotoPathModel } from '../vrchatPhoto/model/vrchatPhotoPath.model';
 import { getVRChatPhotoDirPath } from '../vrchatPhoto/vrchatPhoto.service';
-import type { VRChatPlayerJoinLogModel } from '../VRChatPlayerJoinLogModel/playerJoinInfoLog.model';
-import type { VRChatPlayerLeaveLogModel } from '../VRChatPlayerLeaveLogModel/playerLeaveLog.model';
-import type { VRChatWorldJoinLogModel } from '../vrchatWorldJoinLog/VRChatWorldJoinLogModel/s_model';
 import { generateMissingWorldJoinImages } from '../worldJoinImage/service';
+import { appendRawLogs } from './appendRawLogs';
+import { type LogSyncLock, withLogSyncLock } from './lock';
+import { LOG_SYNC_MODE, type LogSyncMode, toInitSyncMode } from './mode';
+import {
+  type LatestRecordsReadFailed,
+  registerLogs,
+  type RegisteredLogs,
+} from './registerLogs';
+import { registerPhotos } from './registerPhotos';
 
-interface LogSyncResults {
-  createdWorldJoinLogModelList: VRChatWorldJoinLogModel[];
-  createdPlayerJoinLogModelList: VRChatPlayerJoinLogModel[];
-  createdPlayerLeaveLogModelList: VRChatPlayerLeaveLogModel[];
+interface LogSyncResults extends RegisteredLogs {
   createdVRChatPhotoPathModelList: VRChatPhotoPathModel[];
 }
 
-/**
- * ログ同期のモード定義
- */
-export const LOG_SYNC_MODE = {
-  /**
-   * 全件処理モード
-   * - 初回起動時
-   * - 設定画面からの手動更新時
-   */
-  FULL: 'FULL',
-  /**
-   * 差分処理モード
-   * - 通常の更新時
-   * - バックグラウンド更新時
-   */
-  INCREMENTAL: 'INCREMENTAL',
-} as const;
-
-export type LogSyncMode = (typeof LOG_SYNC_MODE)[keyof typeof LOG_SYNC_MODE];
-
-/**
- * ログ同期モードを進捗ストリームの起動種別の表記に変換する。
- */
-export const toInitSyncMode = (mode: LogSyncMode): InitLaunch['syncMode'] =>
-  match(mode)
-    .with(LOG_SYNC_MODE.FULL, () => 'full' as const)
-    .with(LOG_SYNC_MODE.INCREMENTAL, () => 'incremental' as const)
-    .exhaustive();
-
-/**
- * ログ同期の並行実行を直列化するセマフォ (permit=1)。
- *
- * logSyncController の定期バックグラウンド同期と、ユーザー操作による FULL/INCREMENTAL 同期が
- * 同時に走ると、appendLoglines → loadLogInfo の順序前提が崩れ、DB 二重書き込みやキャッシュ不整合を
- * 招く (ADR-001)。モジュールスコープで単一インスタンスを保持し、全ての syncLogs 呼び出しを直列化する。
- * 進捗ストリームの実行（initProgress/emitter.ts）も permit を持っている間に開始・終了するので、
- * 実行が重なることは無い。
- *
- * 生の boolean フラグ（共有可変状態）ではなく Semaphore を使う理由:
- * withPermits は Effect の完了時（成功・失敗・中断のいずれでも）permit を必ず解放するため、
- * フラグの戻し忘れやエラー経路での取りこぼしによるデッドロックが構造的に起きない。
- */
-const syncMutex = Effect.runSync(Semaphore.make(1));
-
-/**
- * syncMutex の permit を持っていることを示す値。runWithLogSyncLock だけが作れるので、
- * これを要求する関数は permit を持たない呼び出し元から呼べない。
- * permit は再入できないため、permit を持ったまま syncLogs を呼ぶと待ち続けてしまう。
- * その場合は syncLogsHoldingLock を使う。
- */
-class LogSyncLockToken {
-  /** private メンバーを持たせて構造的に同じ形の値と区別する（実行時には存在しない） */
-  declare private readonly brand: never;
-}
-export type LogSyncLock = LogSyncLockToken;
-
-type SyncLogsError =
-  | VRChatLogFileError
-  | VRChatLogError
-  | LogInfoError
-  | LogInfoServiceError;
+export type SyncLogsError = VRChatLogFileError | LatestRecordsReadFailed;
 
 /**
  * ログの同期処理を統一的に実行するサービス
  *
  * このサービスは以下の処理を順番に実行します：
- * 1. appendLoglines: VRChatのログファイルから新しいログ行を抽出し、アプリ内のログストアに保存
- * 2. loadLogInfo: 保存されたログをデータベースに読み込む
+ * 1. appendRawLogs: VRChatのログファイルから新しいログ行を抽出し、アプリ内のログストアに保存
+ * 2. registerLogs: 保存したログの出来事を DB に登録
+ * 3. registerPhotos: 写真を DB に登録
  *
- * 並行呼び出しは syncMutex により直列化され、同時実行による順序崩れを防ぐ。
+ * 並行呼び出しは `withLogSyncLock` により直列化され、同時実行による順序崩れを防ぐ。
  * 単独の同期として進捗ストリームの実行（`sync`）を permit の内側で開始・終了する。
  *
  * @param mode 同期モード (FULL: 全件処理, INCREMENTAL: 差分処理)
@@ -107,106 +48,103 @@ type SyncLogsError =
 export function syncLogs(
   mode: LogSyncMode,
 ): Effect.Effect<LogSyncResults, SyncLogsError> {
-  return syncMutex.withPermits(1)(withOwnSyncRun(mode));
+  return withLogSyncLock((lock) => withOwnSyncRun(lock, mode));
 }
 
 /**
  * permit を既に持っている呼び出し元（起動時の初期化）からログ同期を行う。
- * 進捗は呼び出し元の実行へ送る。実行は呼び出し元が持っているので、開始も終了もしない。
  *
- * @param _lock runWithLogSyncLock から受け取った値。permit を持っていることの証明にだけ使う
- * @param progress 進捗の送り先（起動時の初期化の実行のハンドル）
+ * @param progress 進捗を送る、呼び出し元の実行。ここでは開始も終了もしない
  */
 export function syncLogsHoldingLock(
-  _lock: LogSyncLock,
+  lock: LogSyncLock,
   mode: LogSyncMode,
   progress: InitProgressRun,
 ): Effect.Effect<LogSyncResults, SyncLogsError> {
-  return runSync(mode, progress);
+  return runSync(lock, mode, progress);
 }
 
-/**
- * syncMutex の permit を取ってから task を実行し、完了（成功・失敗とも）で permit を返す。
- * 起動時の初期化が、進捗ストリームの実行の開始から終了までを単独の同期と重ならないようにするために使う。
- * task の reject はそのまま呼び出し元へ伝える。
- */
-export const runWithLogSyncLock = async <T>(
-  task: (lock: LogSyncLock) => Promise<T>,
-): Promise<T> => {
-  const exit = await Effect.runPromiseExit(
-    syncMutex.withPermits(1)(
-      Effect.promise(() => task(new LogSyncLockToken())),
-    ),
-  );
-  return Exit.match(exit, {
-    onSuccess: (value) => value,
-    onFailure: (cause) => {
-      throw Cause.squash(cause);
-    },
-  });
-};
+/** VRChat のログのフォルダかファイルが無いための失敗か */
+export const isRawLogMissing = (error: unknown): boolean =>
+  match(error)
+    .with(
+      { code: P.union('LOG_FILES_NOT_FOUND', 'LOG_FILE_DIR_NOT_FOUND') },
+      () => true,
+    )
+    .otherwise(() => false);
 
 /**
- * appendLoglines → loadLogInfo を順に実行する本体。permit の取得は呼び出し側が行う。
+ * 今ある VRChat のログをすべて読み、logStore と DB に無い分を足す。
+ * 差分同期は DB の最新の日時より前の行を読まないので、取り込みの前と、取り込みを元に戻すときに使う。
  */
+export const reloadRawLogsHoldingLock = (
+  lock: LogSyncLock,
+): Effect.Effect<void, VRChatLogFileError> =>
+  Effect.gen(function* () {
+    const { logInfos } = parseLogLines(yield* appendRawLogs(lock, 'all'));
+    yield* (
+      getDBQueue()
+        .transaction(
+          (tx) => insertLogInfos(lock, tx, logInfos),
+          'logSync.reload',
+        )
+        // DBQueueError は Error ではない値なので、defect にする前に Error に変換する
+        .pipe(Effect.catch((error) => Effect.die(toError(error))))
+    );
+  });
+
+/** 1 回の同期。ログの保存 → ログの登録 → 写真の登録を、この順に行う */
 const runSync = (
+  lock: LogSyncLock,
   mode: LogSyncMode,
   progress: InitProgressRun,
 ): Effect.Effect<LogSyncResults, SyncLogsError> =>
   Effect.gen(function* () {
-    const isFullSync = mode === LOG_SYNC_MODE.FULL;
-
     logger.info(`Starting log sync with mode: ${mode}`);
 
-    // Step 1: VRChatログファイルから新しいログ行を抽出・保存
-    // ファイル単位の進捗は appendLoglinesToFileFromLogFilePathList 内で送られる
+    // Step 1: VRChat のログの新しい行を保存
     progress.stage('log_append', 0);
-    const appendResult: AppendLoglinesResult = yield* Effect.tryPromise({
-      try: () => appendLoglinesToFileFromLogFilePathList(isFullSync, progress),
-      catch: (error) => {
-        logger.error({
-          message: 'Failed to append log lines',
-          details: {
-            error: error instanceof Error ? error.message : String(error),
-          },
-        });
-        if (error instanceof VRChatLogFileError) {
-          return error;
-        }
-        return new VRChatLogFileError({
-          code: 'UNKNOWN',
-          message: error instanceof Error ? error.message : String(error),
-        });
-      },
-    });
+    const rawLogLines = yield* appendRawLogs(
+      lock,
+      mode === LOG_SYNC_MODE.FULL ? 'all' : 'sinceLatestWorldJoin',
+      progress,
+    );
     progress.stage('log_append', 100);
 
-    // Step 2: 保存されたログをデータベースに読み込む
-    // INCREMENTAL モードでは step1 で処理済みのログ行を直接渡し、
-    // logStore ファイルの再読み込みをスキップする
-    // log_load 以降（写真インデックスまで）の進捗は loadLogInfoIndexFromVRChatLog 内で送られる
-    const loadResult = yield* loadLogInfoIndexFromVRChatLog({
-      excludeOldLogLoad: !isFullSync,
-      preLoadedLogLines: isFullSync
-        ? undefined
-        : appendResult.processedLogLines,
+    // Step 2: 保存したログの出来事を DB に登録
+    const registeredLogs = yield* registerLogs(
+      lock,
+      match(mode)
+        .with(LOG_SYNC_MODE.FULL, () => ({ kind: 'allStored' }) as const)
+        .with(
+          LOG_SYNC_MODE.INCREMENTAL,
+          () => ({ kind: 'sinceLatestRecord', rawLogLines }) as const,
+        )
+        .exhaustive(),
       progress,
-    });
+    );
+
+    // Step 3: 写真を DB に登録
+    const createdVRChatPhotoPathModelList = yield* registerPhotos(
+      lock,
+      mode,
+      progress,
+    );
 
     logger.info(`Log sync completed successfully with mode: ${mode}`);
 
-    // Fire-and-forget: ワールド参加画像の自動生成（syncLogs の結果をブロックしない）
+    // 同期の結果を待たせないよう、終わりを待たない
     triggerWorldJoinImageGeneration();
 
-    return loadResult;
+    return { ...registeredLogs, createdVRChatPhotoPathModelList };
   });
 
 /**
  * 単独のログ同期（手動更新・バックグラウンド同期など）を、自分の進捗ストリームの実行で行う。
- * syncMutex の permit の内側で呼ぶので、他の実行と重ならない。
  * 種類は `sync` なので、起動画面はこの実行を表示せず、統計の集計も行われない。
  */
 const withOwnSyncRun = (
+  lock: LogSyncLock,
   mode: LogSyncMode,
 ): Effect.Effect<LogSyncResults, SyncLogsError> =>
   Effect.suspend(() => {
@@ -214,7 +152,7 @@ const withOwnSyncRun = (
       syncMode: toInitSyncMode(mode),
       isFirstLaunch: false,
     });
-    return runSync(mode, run).pipe(
+    return runSync(lock, mode, run).pipe(
       Effect.onExit((exit) =>
         Effect.sync(() => {
           run.end(exit._tag === 'Success' ? 'completed' : 'error');
@@ -226,9 +164,7 @@ const withOwnSyncRun = (
 /**
  * 設定が有効な場合、未生成の World Join 画像を生成する
  *
- * 背景: syncLogs 完了後に非同期で実行される。
- * syncLogs の結果には影響しないため fire-and-forget で呼び出す。
- * エラーはログに記録するのみ（Sentry 経由で検知可能）。
+ * 画像はログにも DB にも書かないので、排他を放した後も続いてよい。失敗しても、記録に残すだけにする。
  */
 function triggerWorldJoinImageGeneration(): void {
   // effect-lint-allow-try-catch: getSettingStore() が初期化前に呼ばれた場合のエラーハンドリング

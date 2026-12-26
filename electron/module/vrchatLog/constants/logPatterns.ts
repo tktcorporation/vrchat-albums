@@ -1,8 +1,4 @@
-/**
- * VRChatログパターンの一元管理
- * フィルタとパーサーで共通利用される定数を定義
- */
-
+/** ログ同期が保存する VRChat のログの行を見分ける文字列。足すと、その行も保存するようになる */
 export const LOG_PATTERNS = {
   // アプリ起動
   APP_START: 'VRC Analytics Initialized' as const,
@@ -24,25 +20,18 @@ export const LOG_PATTERNS = {
 } as const;
 
 /**
- * フィルタで使用されるパターンのリスト
+ * ログ同期が保存する行に含まれる文字列。ここに無い行は保存されず、VRChat が元のログを消した後は取り戻せない。
+ * 片方にだけ足して保存し忘れないよう、`LOG_PATTERNS` のすべてを入れる。
  *
- * パフォーマンスのため具体的なパターンのみ指定し、パーサーに不要な行を渡さない。
- * [Behaviour] タグの広範囲フィルタは使わないこと。
+ * 具体的な文字列だけにして、パーサーに不要な行を渡さない。`[Behaviour]` のような広い文字列は足さない。
  */
-export const FILTER_PATTERNS = [
-  LOG_PATTERNS.APP_START,
-  LOG_PATTERNS.WORLD_JOIN,
-  LOG_PATTERNS.PLAYER_JOIN,
-  LOG_PATTERNS.PLAYER_LEAVE,
-  LOG_PATTERNS.APP_EXIT,
-] as const;
+export const FILTER_PATTERNS = Object.values(LOG_PATTERNS);
 
 /**
  * 未知のログパターン検知用の広域フィルタ
  *
- * パーサーが処理するパターンより広い範囲を対象にすることで、
- * VRChat のログ形式が変更・追加された場合に早期検出できる。
- * パース処理には使わないこと（パフォーマンス劣化を避けるため）。
+ * `LOG_PATTERNS` より広い範囲を見て、VRChat のログの形が変わったか増えたことに早く気付くためのもの。
+ * 同期で保存する行を選ぶのには使わない。使わない行まで貯まり、保存したログが大きくなるため。
  */
 export const DETECTION_BROAD_PATTERNS = ['[Behaviour]'] as const;
 

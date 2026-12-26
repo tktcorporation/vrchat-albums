@@ -5,6 +5,7 @@ import { trpcClient, trpcReact } from '@/trpc';
 
 import { terms } from '../constants/terms/ja';
 import { useToast } from '../hooks/use-toast';
+import { useUnreadableLogsNotice } from '../hooks/useUnreadableLogsNotice';
 import { useI18n } from '../i18n/store';
 import { initRendererSentry } from '../lib/rendererSentry';
 import { type ParsedErrorInfo, parseErrorFromTRPC } from '../types/errors';
@@ -21,7 +22,10 @@ import {
 const MIN_LOADING_DISPLAY_MS = 800;
 
 type InitResult =
-  | { readonly ok: true }
+  | {
+      readonly ok: true;
+      readonly unreadableLogs: readonly string[];
+    }
   | { readonly ok: false; readonly error: ParsedErrorInfo };
 
 const waitUntil = (deadline: number): Promise<void> =>
@@ -38,13 +42,13 @@ const initialize = async (
 ): Promise<InitResult> => {
   const deadline = Date.now() + MIN_LOADING_DISPLAY_MS;
   return trpcClient.settings.initializeAppData.mutate().then(
-    async (): Promise<InitResult> => {
+    async ({ unreadableLogs }): Promise<InitResult> => {
       await waitUntil(deadline);
       // キャッシュを捨てられなくてもギャラリーは開ける。古い表示は次の再取得で直る
       await invalidatePhotoGalleryQueries(utils).catch((error: unknown) => {
         console.warn('Failed to invalidate query cache:', error);
       });
-      return { ok: true };
+      return { ok: true, unreadableLogs };
     },
     (error: unknown): InitResult => ({
       ok: false,
@@ -68,6 +72,10 @@ export const useEntryFlow = () => {
   const utilsRef = useRef(trpcReact.useUtils());
   const { toast } = useToast();
   const { t } = useI18n();
+  // 初期化の effect を言語の変化で始め直さないよう、ref 越しに渡す
+  const notifyUnreadableLogs = useUnreadableLogsNotice();
+  const notifyRef = useRef(notifyUnreadableLogs);
+  notifyRef.current = notifyUnreadableLogs;
 
   const isCheckingTerms = state.phase === 'checkingTerms';
   useEffect(() => {
@@ -110,6 +118,9 @@ export const useEntryFlow = () => {
           ? { type: 'initSucceeded', attempt: initAttempt }
           : { type: 'initFailed', attempt: initAttempt, error: result.error },
       );
+      if (result.ok) {
+        notifyRef.current(result.unreadableLogs);
+      }
     });
     return () => {
       active = false;
@@ -122,14 +133,11 @@ export const useEntryFlow = () => {
       return;
     }
     initRendererSentry();
-    // 確認に失敗しても使い続けられる。次回起動時に確認し直す
-    // 確認で見つかった新バージョンをヘッダーへ出すため、確認後にアップデート状態を取り直す
-    void trpcClient.updater.checkForUpdates
-      .mutate()
-      .then(() => utilsRef.current.updater.getUpdateStatus.invalidate())
-      .catch((error: unknown) => {
-        console.warn('Failed to check for updates:', error);
-      });
+    // 確認に失敗しても使い続けられる。次回起動時に確認し直す。
+    // 見つかった版とダウンロードの進み具合は、更新の状態の購読で操作バーと設定に届く
+    void trpcClient.updater.checkForUpdates.mutate().catch((error: unknown) => {
+      console.warn('Failed to check for updates:', error);
+    });
   }, [consented]);
 
   const acceptTerms = useCallback(() => {

@@ -4,6 +4,7 @@ import { cn } from '@/components/lib/utils';
 import { Button } from '@/components/ui/button';
 
 import { useI18n } from '../i18n/store';
+import { isMac } from '../lib/platform';
 
 /** 操作バーのアイコンだけのボタン。名前は読み上げとツールチップで伝える。 */
 export const ToolbarButton = ({
@@ -43,9 +44,12 @@ export const maximizeOnDoubleClick = ({
   }
 };
 
-/** 枠の無いウィンドウの、最小化・最大化・閉じるボタン */
+/** 枠の無いウィンドウの、最小化・最大化・閉じるボタン。macOS では OS が左上に描く信号ボタンを使う */
 export const WindowButtons = ({ className }: { className?: string }) => {
   const { t } = useI18n();
+  if (isMac) {
+    return null;
+  }
   return (
     <div className={cn('flex items-center gap-0.5', className)}>
       <ToolbarButton

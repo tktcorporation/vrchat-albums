@@ -1,5 +1,109 @@
 # Changelog
 
+## 0.38.0
+
+### Minor Changes
+
+- [#966](https://github.com/tktcorporation/vrchat-albums/pull/966) [`1f26471`](https://github.com/tktcorporation/vrchat-albums/commit/1f264716fca0e99ec6c511f6e91ff8fcc68e8c7f) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 写真をつかんで、ブラウザのアップロード欄や Discord、フォルダへそのまま落とせるようにしました。渡るのは元の写真ファイルで、複数選んでからつかむと、選んだ分をまとめて渡せます。拡大して見ている写真は、下の写真の列からつかめます。
+
+## 0.37.0
+
+### Minor Changes
+
+- [#963](https://github.com/tktcorporation/vrchat-albums/pull/963) [`b6df61b`](https://github.com/tktcorporation/vrchat-albums/commit/b6df61b47cce53df95ad505c79f9d3b01334f6fe) Thanks [@tktcorporation](https://github.com/tktcorporation)! - Windows で、ボタンを押さなくても新しい版になるようにしました。アプリを使っている間に裏で用意し、閉じると切り替わり、次に開いたときには新しい版になっています。「再起動して更新」を押したときも、2 秒ほどで開き直します。
+
+## 0.36.2
+
+### Patch Changes
+
+- [#957](https://github.com/tktcorporation/vrchat-albums/pull/957) [`328d91a`](https://github.com/tktcorporation/vrchat-albums/commit/328d91a4ea9a4cf209509aa2069eafc80fc48fd8) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 取り込みの履歴が 1 件壊れていても、新しい取り込みができるようにしました。履歴のフォルダの名前を変えたときに、それより古い取り込みを先に戻せてしまい、記録が余分に消えることがあったのも直しました。
+
+- [#959](https://github.com/tktcorporation/vrchat-albums/pull/959) [`b7357a3`](https://github.com/tktcorporation/vrchat-albums/commit/b7357a3035f2d2176db4303862f519378a9e82d4) Thanks [@tktcorporation](https://github.com/tktcorporation)! - VRChat の新しいログを保存できなければ（ディスクの空きが無い、フォルダに書き込めないなど）、起動したときにも画面で知らせ、ログのフォルダを開くボタンを出すようにしました。これまで起動時は何も出ず、VRChat が元のログを消すと、その間の記録が戻せなくなることがありました。
+
+- [#961](https://github.com/tktcorporation/vrchat-albums/pull/961) [`66b994f`](https://github.com/tktcorporation/vrchat-albums/commit/66b994f1fadff5753b356ca7ee9fdafe587cf275) Thanks [@tktcorporation](https://github.com/tktcorporation)! - Windows で、更新のボタンが出ているときにアプリを閉じてすぐ開き直すと、開いたアプリが突然終わり、そのまま開かないことがある不具合を直しました。アプリを閉じただけでは更新が始まらなくなり、「再起動して更新」を押したときだけ新しい版に入れ替わります。
+
+- [#958](https://github.com/tktcorporation/vrchat-albums/pull/958) [`381531d`](https://github.com/tktcorporation/vrchat-albums/commit/381531d7a76427d88953729dd8333043b07fa846) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 保存したログを読み込むとき（初めて起動したときや「訪問の記録を作り直す」など）に、壊れて読めないものがあれば、どの月かと、ログのフォルダを開くボタンを出すようにしました。
+  保存したログを 1 つも読めないときも、VRChat のログの保存さえできれば、写真は読み込むようにしました。
+
+- [#956](https://github.com/tktcorporation/vrchat-albums/pull/956) [`f448fc9`](https://github.com/tktcorporation/vrchat-albums/commit/f448fc9cad1be7052056fe8c62b18bc3438c8cca) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 保存したログに壊れて読めない月があるとき、その前の月の最後の訪問が、別のワールドの名前で登録されないようにしました。保存したログをテキストエディタで保存し直して改行の書き方が変わっていても、同じ記録を二重に保存しないようにしました。
+
+## 0.36.1
+
+### Patch Changes
+
+- [#950](https://github.com/tktcorporation/vrchat-albums/pull/950) [`7299cd8`](https://github.com/tktcorporation/vrchat-albums/commit/7299cd87146a55c59a8a082c18689b5b1fd4a8f4) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 更新のために「再起動して更新」を押したとき、アプリが急に消えて落ちたように見えることがなくなりました。閉じるまでの間は更新中の画面が出て、Windows ではそのままインストーラの窓につながります。使っていないファイルを配布物から外したので、ダウンロードも、入れ替えにかかる時間も短くなりました。
+
+- [#952](https://github.com/tktcorporation/vrchat-albums/pull/952) [`fe53b2e`](https://github.com/tktcorporation/vrchat-albums/commit/fe53b2e266de18a4c4c3751cae5171029f328076) Thanks [@tktcorporation](https://github.com/tktcorporation)! - ダークモードの写真一覧を暗くしました。Windows では、ウィンドウの後ろが黒いときに白っぽく見えなくなります。
+
+- [#946](https://github.com/tktcorporation/vrchat-albums/pull/946) [`ec87071`](https://github.com/tktcorporation/vrchat-albums/commit/ec870710d1a75920fa31c3b23ed403402ef0db8a) Thanks [@tktcorporation](https://github.com/tktcorporation)! - VRChat のログが多いときに、新しい訪問の記録が保存されなかったり、過去のログの取り込みに失敗したりすることがある問題を直しました。
+
+- [#949](https://github.com/tktcorporation/vrchat-albums/pull/949) [`77d49cc`](https://github.com/tktcorporation/vrchat-albums/commit/77d49ccd7402e635ed200e3e6a2f98111cf7cc1d) Thanks [@tktcorporation](https://github.com/tktcorporation)! - ウィンドウの上のバーにあるボタン（閉じる・最大化・最小化・検索・設定など）が押せない不具合を直しました。
+
+## 0.36.0
+
+### Minor Changes
+
+- [#927](https://github.com/tktcorporation/vrchat-albums/pull/927) [`f93ce22`](https://github.com/tktcorporation/vrchat-albums/commit/f93ce226ebab4aa2e8b1ca9e8c5346bb1c701d1b) Thanks [@tktcorporation](https://github.com/tktcorporation)! - Windows 11 と macOS で、一覧のウィンドウを使っている間、後ろの壁紙がすりガラスのようにぼけて透けるようになりました。角も、ほかのアプリと同じように丸くなります。
+  
+  ウィンドウの輪郭が、黒い背景の上でも分かるようになりました。
+  
+  Windows では、一覧のウィンドウを画面の端へ寄せて並べたり、Windows キーと矢印キーで動かしたりできます。
+  
+  最大化して閉じると、次も最大化して開きます。
+
+### Patch Changes
+
+- [#927](https://github.com/tktcorporation/vrchat-albums/pull/927) [`f93ce22`](https://github.com/tktcorporation/vrchat-albums/commit/f93ce226ebab4aa2e8b1ca9e8c5346bb1c701d1b) Thanks [@tktcorporation](https://github.com/tktcorporation)! - macOS で、左上の閉じる・最小化・拡大のボタンが月の見出しに重ならないようにしました。右上の同じボタンは macOS では出しません。写真のウィンドウも同じ形にしました。
+
+## 0.35.0
+
+### Minor Changes
+
+- [#933](https://github.com/tktcorporation/vrchat-albums/pull/933) [`930dc18`](https://github.com/tktcorporation/vrchat-albums/commit/930dc183fba3624a20ee661ecafb82a5af6cc413) Thanks [@tktcorporation](https://github.com/tktcorporation)! - アプリの更新が、いまどこまで進んでいるか分かるようになりました。ダウンロード中は上の操作バーと設定に進み具合が出て、終わるとそのまま「再起動して更新」のボタンに変わります。ダウンロードや確認に失敗したときも画面に出て、やり直せます。
+
+### Patch Changes
+
+- [#934](https://github.com/tktcorporation/vrchat-albums/pull/934) [`888c549`](https://github.com/tktcorporation/vrchat-albums/commit/888c5495f823c3a5ecbdbfe07939fd36240b0262) Thanks [@tktcorporation](https://github.com/tktcorporation)! - VRChatのログから書き写した記録が、量の多い月やアプリが途中で終わった後に失われることがある問題を直しました。
+
+- [#937](https://github.com/tktcorporation/vrchat-albums/pull/937) [`4a37575`](https://github.com/tktcorporation/vrchat-albums/commit/4a375756d0306af4c613e334d39ecd035771eea8) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 書き出しに、保存しているログの行がすべて入るようになりました。別の PC に取り込むと、同じ記録が戻ります。期間を選んだときに、最初の秒の記録が抜けることもなくなりました。
+  
+  選んだものの中に、読めないものやログの無いものがあるのに、取り込みが成功と表示されることもなくなりました。
+  
+  参加に失敗したワールドの記録に、次に入ったワールドの名前を付けないようにしました。
+  
+  名前が変わる前のアプリからログを引き継ぐのに失敗したとき、次の起動でもう一度案内するようにしました。
+
+- [#936](https://github.com/tktcorporation/vrchat-albums/pull/936) [`66e9d4d`](https://github.com/tktcorporation/vrchat-albums/commit/66e9d4d03460a8a5606a09e40071a488012fdb09) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 取り込みを「元に戻す」と、その取り込みで増えた分だけが消えるようになりました。取り込みの後に貯まった記録は残り、途中でアプリが落ちても記録を失いません。続けて取り込んだときは、新しい方から順に戻せます。前の版での取り込みは、この版では元に戻せません。
+  
+  今より古い記録を取り込んでも画面に出ない問題も直しました。
+
+- [#935](https://github.com/tktcorporation/vrchat-albums/pull/935) [`d9d9afe`](https://github.com/tktcorporation/vrchat-albums/commit/d9d9afe613627e8771345f32b920d1dc9e141a32) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 同じ秒に何人も入ってきたときに、一部の人が記録に出ないことがある問題を直しました。記録を作り直すたびに退出の記録が重複して増える問題も直しました。すでに抜けている人は、設定の「訪問の記録を作り直す」で記録に入ります（VRChatのログがアプリに残っている分）。
+
+- [#939](https://github.com/tktcorporation/vrchat-albums/pull/939) [`7db42e0`](https://github.com/tktcorporation/vrchat-albums/commit/7db42e0d2ab627bb255e8be075fc83afe4d8c753) Thanks [@tktcorporation](https://github.com/tktcorporation)! - VRChat のログやそのフォルダが見つからずに同期が失敗したとき、何を確かめればよいかを表示するようにしました。
+
+- [#942](https://github.com/tktcorporation/vrchat-albums/pull/942) [`d5734b5`](https://github.com/tktcorporation/vrchat-albums/commit/d5734b57b876948e343bf00607700f1e18f81f97) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 別の PC の新しい記録を取り込んだ後に、もう一度取り込んで「元に戻す」と、この PC の VRChat のログにある記録まで消えることがある問題を直しました。
+
+## 0.34.0
+
+### Minor Changes
+
+- [#923](https://github.com/tktcorporation/vrchat-albums/pull/923) [`28b4e03`](https://github.com/tktcorporation/vrchat-albums/commit/28b4e039bdcf1d323c3fb25656238c2aa5cb236d) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 一覧の右端の日付バーを見やすくしました。年・月・日の目盛りが重ならず、写真の上でも文字が読め、指している日付に年も出ます。画面全体の角丸を小さくそろえ、選択した写真や設定の切り替えの見た目も整えました。
+
+- [#928](https://github.com/tktcorporation/vrchat-albums/pull/928) [`d6ff25b`](https://github.com/tktcorporation/vrchat-albums/commit/d6ff25bea1ae53df7fc96b98ec76149652790908) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 一覧の写真の上に、ワールドの絵と名前の見出しを出しました。写真にカーソルを載せると、左の一覧でそのワールドの行が光ります。
+
+- [#924](https://github.com/tktcorporation/vrchat-albums/pull/924) [`6d5c74a`](https://github.com/tktcorporation/vrchat-albums/commit/6d5c74a435dc760b9ea9d64c960e04bcee5338ab) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 写真の右クリックに「ワールド情報」を足しました。押すと左の一覧でその写真のワールドが選ばれ、時刻やいた人などの情報が開きます。
+  
+  一覧の見せ方は「左右に分ける」に統一し、設定から並べ方の選択をなくしました。
+
+### Patch Changes
+
+- [#930](https://github.com/tktcorporation/vrchat-albums/pull/930) [`c902ed8`](https://github.com/tktcorporation/vrchat-albums/commit/c902ed85d2f3bc9746cb2c0b4453dd0f5ae2e396) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 写真一覧を速くスクロールした後に、パソコンが長い間重くなる問題を直しました。通り過ぎた写真のサムネイルは作らず、見えている写真を先に作ります。
+
+- [#931](https://github.com/tktcorporation/vrchat-albums/pull/931) [`039f3c5`](https://github.com/tktcorporation/vrchat-albums/commit/039f3c5ad9253aa82ed08c04bbd0c973ffda7601) Thanks [@tktcorporation](https://github.com/tktcorporation)! - しばらくぶりに起動したときに、写真一覧のサムネイルを作り直して重くなる問題を直しました。保存したサムネイルを、7 日を過ぎても使い続けます。
+  外付けドライブを外している間に、その写真が一覧から消えることがある問題も直しました。
+
+- [#932](https://github.com/tktcorporation/vrchat-albums/pull/932) [`05ad758`](https://github.com/tktcorporation/vrchat-albums/commit/05ad7584ca0f5169229ff0c351173d36f424c73f) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 写真一覧のサムネイルを作る処理を軽くしました。初めて見る写真が続くときの、パソコンの負荷が下がります。
+
 ## 0.33.0
 
 ### Minor Changes

@@ -37,7 +37,7 @@ const XMP_READ_CHUNK_SIZE = 500;
  * 複数の写真からメタデータを抽出してDBに保存する
  *
  * 差分処理: 既にメタデータ抽出済みの写真はスキップする。
- * 写真インデックス作成時（loadLogInfoIndexFromVRChatLog）から呼び出される。
+ * 写真の登録（`logSync/registerPhotos.ts`）から呼び出される。
  *
  * XMP の読み取りは readXmpTagsBatch に XMP_READ_CHUNK_SIZE 件ずつまとめて渡す。
  * Rust 側が 1 回の呼び出しの中で全コア並列（Rayon）に処理し、ファイルはヘッダー部分だけを読むため、

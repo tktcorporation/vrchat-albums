@@ -111,13 +111,23 @@ export const vrchatPlayerJoinLogs = sqliteTable(
 );
 
 /** VRChat のログから読んだプレイヤーの退出 */
-export const vrchatPlayerLeaveLogs = sqliteTable('VRChatPlayerLeaveLogModels', {
-  id: uuidPrimaryKey(),
-  leaveDateTime: utcDateTime('leaveDateTime').notNull(),
-  playerName: text('playerName').notNull(),
-  playerId: text('playerId'),
-  ...timestamps,
-});
+export const vrchatPlayerLeaveLogs = sqliteTable(
+  'VRChatPlayerLeaveLogModels',
+  {
+    id: uuidPrimaryKey(),
+    leaveDateTime: utcDateTime('leaveDateTime').notNull(),
+    playerName: text('playerName').notNull(),
+    playerId: text('playerId'),
+    ...timestamps,
+  },
+  (table) => [
+    // 同じログを読み直しても 1 行にする。日時を先に置き、同期のたびに最新の退出を探すのにも使う
+    uniqueIndex('leaveDateTime-playerName').on(
+      table.leaveDateTime,
+      table.playerName,
+    ),
+  ],
+);
 
 /**
  * 写真ファイルの場所・撮影日時・大きさ。
@@ -193,7 +203,8 @@ export type TableRebuildSource = 'logStore' | 'photoFolder' | 'none';
  * テーブルを足したときは、ここに書くまで型エラーになる。`none` のテーブルが 1 つでもあれば、
  * 引き継げなかった DB は作り直さずに起動を止める（`../db/client.ts` の `migrateRDBClient`）。
  *
- * @see electron/module/logInfo/service.ts - loadLogInfoIndexFromVRChatLog（ログ同期と写真インデックスの作成）
+ * @see electron/module/logSync/registerLogs.ts - ログの登録
+ * @see electron/module/logSync/registerPhotos.ts - 写真の登録
  */
 export const TABLE_REBUILD_SOURCES = {
   VRChatWorldJoinLogModels: 'logStore',

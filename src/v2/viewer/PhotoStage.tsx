@@ -12,9 +12,10 @@ import { cn } from '@/components/lib/utils';
 import { trpcReact } from '@/trpc';
 
 import { useDebounce } from '../hooks/useDebounce';
+import { usePhotoDrag } from '../hooks/usePhotoDrag';
 import { useThumbnail } from '../hooks/useThumbnailCache';
 import { useI18n } from '../i18n/store';
-import { isMac } from './platform';
+import { isMac } from '../lib/platform';
 import type { ViewerPhoto } from './session';
 import {
   type Frame,
@@ -92,7 +93,10 @@ interface PhotoStageProps {
   children: ReactNode;
 }
 
-/** 写真を 1 枚見せる面。ホイールで拡大、つかんで移動、ダブルクリックで等倍と行き来する。 */
+/**
+ * 写真を 1 枚見せる面。ホイールで拡大し、ダブルクリックで等倍と行き来する。
+ * つかむと、全体を見せている間はアプリの外へ渡し、拡大している間は見る場所を動かす。
+ */
 export const PhotoStage = ({
   photo,
   neighborPaths,
@@ -184,6 +188,7 @@ export const PhotoStage = ({
   const dragFrom = useRef<Point>({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const canPan = view.scale !== 'fit';
+  const startDrag = usePhotoDrag();
   const src = original?.data ?? null;
   const isUnavailable = isError || Boolean(original?.error);
   const image = src ?? preview;
@@ -244,7 +249,8 @@ export const PhotoStage = ({
             key={photo.id}
             src={image}
             alt={photo.name}
-            draggable={false}
+            draggable={!canPan}
+            onDragStart={(event) => startDrag(event, [photo.id])}
             onLoad={(event) => {
               const { naturalWidth, naturalHeight } = event.currentTarget;
               if (src) {

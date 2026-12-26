@@ -1,35 +1,11 @@
 import { Effect } from 'effect';
 
 import { enqueueTask } from '../../lib/dbHelper';
-import type { VRChatPlayerJoinLog } from '../vrchatLog/service';
 import {
   PlayerJoinLogDatabaseError,
-  PlayerJoinLogInvalidDateRange,
   type PlayerJoinLogServiceError,
 } from './errors';
 import * as model from './playerJoinInfoLog.model';
-
-/**
- * VRChatのプレイヤー参加ログを作成する
- * @param playerJoinLogList プレイヤー参加ログのリスト
- * @returns 新しく登録したプレイヤー参加ログのリスト（既にあった行は含まない）
- */
-export const createVRChatPlayerJoinLogModel = (
-  playerJoinLogList: VRChatPlayerJoinLog[],
-): Effect.Effect<
-  model.VRChatPlayerJoinLogModel[],
-  PlayerJoinLogServiceError
-> => {
-  return Effect.tryPromise({
-    try: () => model.createVRChatPlayerJoinLog(playerJoinLogList),
-    catch: (e) =>
-      new PlayerJoinLogDatabaseError({
-        message: `プレイヤー参加ログの作成に失敗しました: ${
-          e instanceof Error ? e.message : String(e)
-        }`,
-      }),
-  });
-};
 
 /**
  * プレイヤー参加ログのデータ型
@@ -42,84 +18,6 @@ interface PlayerJoinLogData {
   createdAt: Date;
   updatedAt: Date;
 }
-
-/**
- * 参加日時の範囲からVRChatのプレイヤー参加ログを取得する
- * @param props.startJoinDateTime 開始日時
- * @param props.endJoinDateTime 終了日時（nullの場合は開始日時から7日間）
- * @returns プレイヤー参加ログのリスト
- */
-
-export const getVRChatPlayerJoinLogListByJoinDateTime = (props: {
-  startJoinDateTime: Date;
-  endJoinDateTime: Date | null;
-}): Effect.Effect<PlayerJoinLogData[], PlayerJoinLogServiceError> => {
-  // 日付範囲の検証
-  if (
-    props.endJoinDateTime &&
-    props.startJoinDateTime > props.endJoinDateTime
-  ) {
-    return Effect.fail(
-      new PlayerJoinLogInvalidDateRange({
-        message: '開始日時は終了日時より前である必要があります',
-      }),
-    );
-  }
-
-  return Effect.gen(function* () {
-    let modelList: model.VRChatPlayerJoinLogModel[];
-
-    // 終了日時が指定されている場合はその範囲で取得、なければ無制限
-    if (props.endJoinDateTime) {
-      const endDate: Date = props.endJoinDateTime;
-      modelList = yield* enqueueTask(() =>
-        model.getVRChatPlayerJoinLogListByJoinDateTime({
-          gteJoinDateTime: props.startJoinDateTime,
-          ltJoinDateTime: endDate,
-          getUntilDays: null,
-        }),
-      ).pipe(
-        Effect.mapError(
-          (e) =>
-            new PlayerJoinLogDatabaseError({
-              message: `プレイヤー参加ログの取得に失敗しました: ${e.message}`,
-            }),
-        ),
-      ) as Effect.Effect<
-        model.VRChatPlayerJoinLogModel[],
-        PlayerJoinLogServiceError
-      >;
-    } else {
-      modelList = yield* enqueueTask(() =>
-        model.getVRChatPlayerJoinLogListByJoinDateTime({
-          gteJoinDateTime: props.startJoinDateTime,
-          ltJoinDateTime: null,
-          getUntilDays: null,
-        }),
-      ).pipe(
-        Effect.mapError(
-          (e) =>
-            new PlayerJoinLogDatabaseError({
-              message: `プレイヤー参加ログの取得に失敗しました: ${e.message}`,
-            }),
-        ),
-      ) as Effect.Effect<
-        model.VRChatPlayerJoinLogModel[],
-        PlayerJoinLogServiceError
-      >;
-    }
-
-    // 結果が空の場合は空の配列を返す（エラーではない）
-    return modelList.map((dbModel) => ({
-      id: dbModel.id,
-      playerId: dbModel.playerId,
-      playerName: dbModel.playerName,
-      joinDateTime: dbModel.joinDateTime,
-      createdAt: dbModel.createdAt,
-      updatedAt: dbModel.updatedAt,
-    }));
-  });
-};
 
 /**
  * 複数の日時範囲のプレイヤー参加ログを一度に取得する（効率的なバッチクエリ）

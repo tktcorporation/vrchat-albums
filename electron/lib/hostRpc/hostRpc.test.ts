@@ -67,9 +67,7 @@ describe('host RPC', () => {
       client.shell.showOpenDialog(['openDirectory']),
     ).resolves.toEqual({ canceled: false, filePaths: ['/a', '/b'] });
     await expect(client.updater.getStatus()).resolves.toEqual({
-      updateDownloaded: false,
-      availableVersion: null,
-      canAutoInstall: false,
+      status: 'none',
     });
     expect(openPath).toHaveBeenCalledWith('/x');
     expect(showOpenDialog).toHaveBeenCalledWith(['openDirectory']);
@@ -125,9 +123,10 @@ describe('host RPC', () => {
     const pair = createInMemoryPair();
     const openPath = vi.fn(async (_target: string) => '');
     const trashItem = vi.fn(async (_target: string) => {});
+    const holdDragFiles = vi.fn(async (_targets: readonly string[]) => '');
     serveHostRpc(
       pair.mainSide,
-      createTestHost({ shell: { openPath, trashItem } }),
+      createTestHost({ shell: { openPath, trashItem, holdDragFiles } }),
     );
     const client = createHostRpcClient(pair.backendSide);
 
@@ -137,6 +136,10 @@ describe('host RPC', () => {
     await expect(client.shell.trashItem('photo.png')).rejects.toThrow(
       'relative path',
     );
+    await expect(
+      client.shell.holdDragFiles(['/photos/a.png', 'b.png']),
+    ).rejects.toThrow('relative path');
+    expect(holdDragFiles).not.toHaveBeenCalled();
     expect(openPath).not.toHaveBeenCalled();
     expect(trashItem).not.toHaveBeenCalled();
   });
@@ -200,17 +203,20 @@ describe('host RPC', () => {
     await expect(client.shell.getOpenAtLogin()).resolves.toBe(false);
   });
 
-  it('閉じると応答待ちの要求を reject し、以後の呼び出しも reject する', async () => {
+  it('自分から閉じた後は、応答待ちの要求も新しい要求も、成功にも失敗にもしない', async () => {
     const pair = createInMemoryPair();
-    // main は応答しない
+    const reloadWindow = vi.fn(async () => {});
+    serveHostRpc(pair.mainSide, createTestHost({ shell: { reloadWindow } }));
     const client = createHostRpcClient(pair.backendSide);
+    const settled = vi.fn();
 
-    const pending = client.shell.reloadWindow();
+    client.shell.reloadWindow().then(settled, settled);
     client.dispose();
+    client.shell.reloadWindow().then(settled, settled);
+    await flush();
 
-    await expect(pending).rejects.toThrow('Host RPC connection closed');
-    await expect(client.shell.reloadWindow()).rejects.toThrow(
-      'Host RPC client is disposed',
-    );
+    // 閉じる前の要求は main に届いている。閉じた後の要求は送らない
+    expect(reloadWindow).toHaveBeenCalledTimes(1);
+    expect(settled).not.toHaveBeenCalled();
   });
 });

@@ -14,6 +14,7 @@ import { trpcReact } from '@/trpc';
 
 import { useIntersectionObserver } from '../hooks/useIntersectionObserver';
 import { usePhotoActions } from '../hooks/usePhotoActions';
+import { usePhotoDrag } from '../hooks/usePhotoDrag';
 import { useStalled } from '../hooks/useStalled';
 import { useThumbnailState } from '../hooks/useThumbnailCache';
 import { useI18n } from '../i18n/store';
@@ -37,10 +38,12 @@ interface PhotoTileProps {
   onOpenInViewer: (photo: Photo) => void;
   onToggleSelect: (photo: Photo) => void;
   onCopySelected?: () => void;
+  /** この写真をつかんだときに、アプリの外へ渡す写真の ID */
+  getDragIds: (photo: Photo) => string[];
   dimmed?: boolean;
 }
 
-/** 一覧の写真 1 枚。押すと設定で選んだ方法で開き、左上の丸で複数選択に入る。 */
+/** 一覧の写真 1 枚。押すと設定で選んだ方法で開き、左上の丸で複数選択に入る。つかむとアプリの外へ渡せる。 */
 export const PhotoTile = memo(
   ({
     photo,
@@ -54,6 +57,7 @@ export const PhotoTile = memo(
     onOpenInViewer,
     onToggleSelect,
     onCopySelected,
+    getDragIds,
     dimmed = false,
   }: PhotoTileProps) => {
     const { t } = useI18n();
@@ -66,6 +70,7 @@ export const PhotoTile = memo(
     });
     const path = isPhotoLoaded(photo) ? photo.photoPath.value : '';
     const actions = usePhotoActions(path || null);
+    const startDrag = usePhotoDrag();
     const { openMode } = usePhotoOpenMode();
     const { data: thumbnail, hasFailed } = useThumbnailState(path, isNear);
     // 読めなかった写真だけを読み直して、理由を確かめる。
@@ -104,6 +109,8 @@ export const PhotoTile = memo(
               dimmed && 'opacity-25',
             )}
             style={{ width, height }}
+            draggable={src !== null}
+            onDragStart={(event) => startDrag(event, getDragIds(photo))}
           >
             <button
               ref={photoRef}

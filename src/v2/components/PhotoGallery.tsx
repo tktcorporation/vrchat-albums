@@ -7,7 +7,7 @@ import { useDebounce } from '../hooks/useDebounce';
 import type { UseLoadingStateResult } from '../hooks/useLoadingState';
 import { useI18n } from '../i18n/store';
 import { isPhotoLoaded } from '../types/photo';
-import { useMigrationNotice } from './MigrationNotice';
+import { MigrationNotice } from './MigrationNotice';
 import GalleryContent from './PhotoGallery/GalleryContent';
 import { usePhotoGallery } from './PhotoGallery/usePhotoGallery';
 import SettingsModal, { type SettingsTab } from './settings/SettingsModal';
@@ -42,7 +42,6 @@ const PhotoGallery = memo((props: PhotoGalleryProps) => {
   const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
   const { t } = useI18n();
   const { toast } = useToast();
-  const { MigrationDialog } = useMigrationNotice();
 
   const {
     selectedPhotos,
@@ -163,7 +162,7 @@ const PhotoGallery = memo((props: PhotoGalleryProps) => {
 
   return (
     <div className="flex flex-col h-full">
-      <MigrationDialog />
+      <MigrationNotice />
       <GalleryContent
         searchPending={isLoading || searchQuery !== debouncedSearchQuery}
         isLoadingPhotos={isLoadingPhotos}

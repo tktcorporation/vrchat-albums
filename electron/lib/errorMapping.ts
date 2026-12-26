@@ -8,7 +8,7 @@
  *
  * 使い分け:
  * - 単一エラー型を変換: `toUserFacing()` / プリセット (`mapToFileOperationError` 等)
- * - 複数 tag を分岐: `mapByTag()`（ts-pattern の `match` + `_tag` 判定をラップ）
+ * - 複数の原因を分岐: ts-pattern の `match` で分け、それぞれに `toUserFacing()` を使う
  *
  * @see electron/lib/errors.ts - UserFacingError 定義
  * @see electron/lib/effectTRPC.ts - runEffect (tRPC 実行境界)
@@ -159,47 +159,3 @@ export const mapToOpenPathError = toUserFacing<{ message: string }>({
 export const mapToUnknownError = (
   userMessage: string,
 ): (<E>(e: E) => UserFacingError) => toUserFacing({ userMessage });
-
-/**
- * Tagged Error の `_tag` で分岐し、対応するユーザーメッセージに変換する。
- *
- * `logSyncController` のように複数の Tagged Error をまとめて変換する箇所で、
- * `match(e._tag).with(...).otherwise(...)` のボイラープレートを排除する。
- *
- * 対応するエラー型: `Data.TaggedError` 由来の `_tag: string` を持つもの。
- * `_tag` は optional で受け、未定義のエラー（旧来の `Error` 派生クラスや
- * `code` フィールドのみのエラー）は自動で `fallback` に流れる。
- * その種のエラーを個別分岐したい場合は `match(e).with({ code: 'X' }, ...)` のような
- * 専用ハンドラを別途用意するか、まずエラー型を `Data.TaggedError` に移行すること。
- *
- * @param patterns - `_tag` をキーとした変換関数のマップ。未列挙の tag は `fallback` が処理。
- * @param fallback - patterns に一致しなかった場合のデフォルト変換。省略時は UNKNOWN/UNKNOWN_ERROR。
- *
- * @example
- * ```typescript
- * const mapSyncError = mapByTag<MySyncError>({
- *   LogFileDirNotFound: () => UserFacingError.withStructuredInfo({...}),
- *   LogFilesNotFound: () => UserFacingError.withStructuredInfo({...}),
- * }, mapToUnknownError('ログ同期中にエラーが発生しました。'));
- * ```
- */
-export const mapByTag =
-  <E extends { _tag?: string; message: string }>(
-    patterns: Partial<
-      Record<NonNullable<E['_tag']>, (e: E) => UserFacingError>
-    >,
-    fallback: (e: E) => UserFacingError = mapToUnknownError(
-      '予期しないエラーが発生しました。',
-    ),
-  ) =>
-  (e: E): UserFacingError => {
-    // 型上は `Partial<Record<NonNullable<E['_tag']>, ...>>` だが、
-    // ランタイムでは任意の string キーで lookup したいため一度緩めて参照する
-    const handler =
-      typeof e._tag === 'string'
-        ? (patterns as Record<string, ((e: E) => UserFacingError) | undefined>)[
-            e._tag
-          ]
-        : undefined;
-    return handler ? handler(e) : fallback(e);
-  };

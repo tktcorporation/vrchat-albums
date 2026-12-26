@@ -15,6 +15,12 @@ import {
   decideNavigation,
 } from './lib/externalUrl';
 import { logger } from './lib/logger';
+import {
+  followTheme,
+  frameArguments,
+  surfaceOptions,
+  type WindowSurface,
+} from './windowSurface';
 
 /**
  * アプリの画面を読み込むウィンドウの共通部分。
@@ -133,17 +139,25 @@ const hardenWebContents = (
 /**
  * アプリの画面を読み込むウィンドウを作る。描画が済むまで表示しない。
  *
+ * @param surface 面の色と縁の色の決め方
  * @param hash 読み込む画面の種類。`src/main.tsx` が見て、一覧と写真を出し分ける
  */
 export const createAppWindow = (
   options: BrowserWindowConstructorOptions,
+  surface: WindowSurface,
   hash?: string,
 ): BrowserWindow => {
   const window = new BrowserWindow({
     frame: false,
     titleBarStyle: 'hidden',
+    // macOS の信号ボタンを、高さ 52px の操作バーの縦の中央に置く。ボタンの高さは 14px
+    trafficLightPosition: { x: 19, y: 19 },
+    // 信号ボタンの右端を、画面の CSS に env(titlebar-area-x) で渡す。全画面では 0 になる。
+    // ほかの OS では、ウィンドウの中に OS のボタンが重なって出るので付けない
+    ...(process.platform === 'darwin' && { titleBarOverlay: true }),
     fullscreenable: true,
     ...options,
+    ...surfaceOptions(surface),
     show: false,
     // いずれも Electron の既定値と同じだが、既定値の変更や設定の書き換えで
     // 気づかないうちに緩まないよう明示する。preload は sandbox 内で動くよう
@@ -154,8 +168,18 @@ export const createAppWindow = (
       contextIsolation: true,
       sandbox: true,
       webSecurity: true,
+      additionalArguments: frameArguments(surface),
     },
   });
+
+  followTheme(window, surface);
+
+  const sendFullScreen = (): void => {
+    window.webContents.send('window:fullscreen', window.isFullScreen());
+  };
+  window.on('enter-full-screen', sendFullScreen);
+  window.on('leave-full-screen', sendFullScreen);
+  window.webContents.on('dom-ready', sendFullScreen);
 
   const devServerUrl = `http://localhost:${process.env.PORT ?? 3000}`;
   const indexHtmlPath = join(__dirname, '../src/out/index.html');
@@ -197,7 +221,7 @@ export const createAppWindow = (
 
 /**
  * ユーザー操作（トレイ・Dock・二重起動・一覧で押した写真）に応えてウィンドウを前面に出す。
- * 最初の表示を済ませていないウィンドウは描画前で中身が透けて見えるため、何もしない
+ * 最初の表示を済ませていないウィンドウは描画前で中身が無いため、何もしない
  * （描画が済めば createAppWindow の ready-to-show で表示される）。
  */
 export const revealWindow = (window: BrowserWindow): void => {

@@ -13,6 +13,7 @@ const GalleryErrorFallback = ({ error }: FallbackProps) => {
   const reloadWindow = trpcReact.electronUtil.reloadWindow.useMutation();
   return (
     <CenteredMessage
+      className="bg-background"
       icon={<CircleAlert aria-hidden />}
       tone="alert"
       title={t('common.errorBoundary.title')}

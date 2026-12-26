@@ -18,6 +18,7 @@ const init = (backgroundSync = false): InitMessage => ({
 const createRuntime = () => ({
   openConnection: vi.fn<BackendRuntime['openConnection']>(),
   closeConnection: vi.fn<BackendRuntime['closeConnection']>(),
+  publishUpdateStatus: vi.fn<BackendRuntime['publishUpdateStatus']>(),
   setBackgroundSync: vi.fn<BackendRuntime['setBackgroundSync']>(),
   setWindowBounds: vi.fn<BackendRuntime['setWindowBounds']>(),
   setViewerWindow: vi.fn<BackendRuntime['setViewerWindow']>(),
@@ -68,10 +69,12 @@ describe('createBackendController', () => {
     const { controller, deps, resolveStart } = setup();
     const runtime = createRuntime();
     const { port } = fakePort();
+    const status = { status: 'downloaded', version: '1.2.3' } as const;
 
     controller.handle(init(), []);
     controller.handle({ kind: 'connect', connectionId: 'a' }, [port]);
     controller.handle({ kind: 'disconnect', connectionId: 'a' }, []);
+    controller.handle({ kind: 'updateStatus', status }, []);
     expect(runtime.openConnection).not.toHaveBeenCalled();
 
     await resolveStart(runtime);
@@ -79,6 +82,7 @@ describe('createBackendController', () => {
 
     expect(runtime.openConnection).toHaveBeenCalledWith('a', port);
     expect(runtime.closeConnection).toHaveBeenCalledWith('a');
+    expect(runtime.publishUpdateStatus).toHaveBeenCalledWith(status);
     expect(runtime.openConnection.mock.invocationCallOrder[0]).toBeLessThan(
       runtime.closeConnection.mock.invocationCallOrder[0] ?? 0,
     );

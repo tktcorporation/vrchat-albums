@@ -4,7 +4,7 @@ severity: warning
 message: |
   Effect.mapError 内で UserFacingError.withStructuredInfo を直接生成しないでください。
   electron/lib/errorMapping.ts のヘルパー (toUserFacing / mapToFileOperationError /
-  mapToOpenPathError / mapToUnknownError / mapByTag) を使うか、
+  mapToOpenPathError / mapToUnknownError) を使うか、
   モジュールローカルのトップレベルにヘルパーを抽出してください。
 note: |
   ボイラープレート（同じユーザーメッセージや cause 変換）が散在すると、

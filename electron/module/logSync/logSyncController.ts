@@ -2,43 +2,15 @@ import { Effect } from 'effect';
 import z from 'zod';
 
 import { runEffect } from '../../lib/effectTRPC';
-import {
-  mapByTag,
-  mapToUnknownError,
-  toUserFacing,
-} from '../../lib/errorMapping';
-import { ERROR_CATEGORIES, ERROR_CODES } from '../../lib/errors';
 import { consentedProcedure, router as trpcRouter } from '../../trpc';
-import { LOG_SYNC_MODE, type LogSyncMode, syncLogs } from './service';
+import { LOG_SYNC_MODE, type LogSyncMode } from './mode';
+import { syncLogs } from './service';
+import { syncErrorToUserFacing } from './syncErrorToUserFacing';
 
 const logSyncModeSchema = z.enum([
   LOG_SYNC_MODE.FULL,
   LOG_SYNC_MODE.INCREMENTAL,
 ]);
-
-/**
- * ログ同期エラーを UserFacingError に変換するヘルパー。
- *
- * VRChatLogFileError, VRChatLogError, LogInfoError, LogInfoServiceError を
- * `_tag` で分岐し、未知の tag は「ログ同期中にエラー」として扱う。
- */
-const mapSyncErrorToUserFacing = mapByTag<{ _tag?: string; message: string }>(
-  {
-    LogFileDirNotFound: toUserFacing({
-      code: ERROR_CODES.VRCHAT_DIRECTORY_SETUP_REQUIRED,
-      category: ERROR_CATEGORIES.SETUP_REQUIRED,
-      userMessage:
-        'VRChatのログディレクトリが見つかりません。VRChatがインストールされているか確認してください。',
-    }),
-    LogFilesNotFound: toUserFacing({
-      code: ERROR_CODES.FILE_NOT_FOUND,
-      category: ERROR_CATEGORIES.FILE_NOT_FOUND,
-      userMessage:
-        'VRChatのログファイルが見つかりません。VRChatを一度起動してから再度お試しください。',
-    }),
-  },
-  mapToUnknownError('ログ同期中にエラーが発生しました。'),
-);
 
 /**
  * ログ同期のためのtRPCルーター
@@ -49,6 +21,7 @@ export const logSyncRouter = () => {
      * ログの同期を実行する
      *
      * @param mode 同期モード (FULL: 全件処理, INCREMENTAL: 差分処理)
+     * @returns unreadableLogs は `RegisteredLogs` を参照。画面で知らせる
      */
     syncLogs: consentedProcedure
       .input(
@@ -57,13 +30,13 @@ export const logSyncRouter = () => {
         }),
       )
       .mutation(async ({ input }) => {
-        await runEffect(
+        const { unreadableLogs } = await runEffect(
           syncLogs(input.mode as LogSyncMode).pipe(
-            Effect.mapError(mapSyncErrorToUserFacing),
+            Effect.mapError(syncErrorToUserFacing),
           ),
         );
 
-        return true;
+        return { unreadableLogs };
       }),
   });
 };

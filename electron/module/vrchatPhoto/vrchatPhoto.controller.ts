@@ -142,6 +142,10 @@ export const vrchatPhotoRouter = () =>
           ),
         ),
       ),
+    /** アプリの外へドラッグで渡す写真を預ける。渡し始めるのは `window.Main.startPhotoDrag` */
+    holdForDrag: procedure
+      .input(z.array(z.string()).nonempty())
+      .mutation((ctx) => vrchatPhotoService.holdPhotosForDrag(ctx.input)),
     validateVRChatPhotoPath: procedure
       .input(z.string())
       .mutation(async (ctx) => {

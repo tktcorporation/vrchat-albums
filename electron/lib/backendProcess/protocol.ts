@@ -12,7 +12,7 @@
 import { z } from 'zod';
 
 import type { HostInfo } from '../host/types';
-import { ViewerWindowStateSchema } from '../settingsFile';
+import { WindowStateSchema } from '../settingsFile';
 
 const HostInfoSchema = z.object({
   paths: z.object({
@@ -26,6 +26,19 @@ const HostInfoSchema = z.object({
   isPackaged: z.boolean(),
   resourcesPath: z.string(),
 }) satisfies z.ZodType<HostInfo>;
+
+/** `HostUpdateStatus`（`../host/types`）の形。main が送る値の型をこの形で確かめるので、状態を足すと送る側で型エラーになる */
+const HostUpdateStatusSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('none') }),
+  z.object({ status: z.literal('available'), version: z.string() }),
+  z.object({
+    status: z.literal('downloading'),
+    version: z.string(),
+    percent: z.number(),
+  }),
+  z.object({ status: z.literal('downloaded'), version: z.string() }),
+  z.object({ status: z.literal('failed'), version: z.string() }),
+]);
 
 /** main から処理本体へ送るメッセージ */
 export const MainToBackendSchema = z.discriminatedUnion('kind', [
@@ -53,6 +66,14 @@ export const MainToBackendSchema = z.discriminatedUnion('kind', [
   }),
   z.object({
     /**
+     * アプリの更新の状態が変わった。画面へ送る。
+     * 処理本体が止まっている間に失われても、画面は接続し直したときに今の状態を問い合わせる
+     */
+    kind: z.literal('updateStatus'),
+    status: HostUpdateStatusSchema,
+  }),
+  z.object({
+    /**
      * 常駐に入った（true）・ウィンドウを開いて抜けた（false）。常駐中だけ定期的なログの同期を動かす。
      * 処理本体が止まっている間は送らず、次の起動の `init` の `backgroundSync` で伝える
      */
@@ -62,17 +83,12 @@ export const MainToBackendSchema = z.discriminatedUnion('kind', [
   z.object({
     /** 閉じたウィンドウの位置と大きさを、次の起動のために設定へ保存する */
     kind: z.literal('setWindowBounds'),
-    bounds: z.object({
-      x: z.number(),
-      y: z.number(),
-      width: z.number(),
-      height: z.number(),
-    }),
+    bounds: WindowStateSchema,
   }),
   z.object({
     /** 写真のウィンドウの位置と大きさを、次に開くときのために設定へ保存する */
     kind: z.literal('setViewerWindow'),
-    state: ViewerWindowStateSchema,
+    state: WindowStateSchema,
   }),
   z.object({
     /** アプリの終了。実行中の DB の処理を待ち、DB を閉じてからプロセスを終える */

@@ -8,6 +8,14 @@ const en: Translations = {
     loading: 'Loading...',
     refresh: 'Refresh',
     syncFailed: 'Could not read the logs',
+    unreadableLogs: {
+      title: 'Some logs could not be read',
+      more: '{count} more',
+    },
+    logsNotStored: {
+      title: 'Logs could not be saved',
+      description: 'Check the disk space or folder permissions',
+    },
     search: {
       open: 'Open search',
       clear: 'Clear search',
@@ -168,11 +176,10 @@ const en: Translations = {
       failed: 'Import failed',
       history: 'Import history',
       historyLoadFailed:
-        'Could not load the import history. Check the access permissions of the backup folder.',
+        'Could not load the import history. Check the access permissions of the history folder.',
       rollback: 'Undo',
       rolledBack: 'Undone',
       rollbackDone: 'Restored the state before the import',
-      rollbackDoneDetail: 'Restart the app to see the change',
       rollbackFailed: 'Could not undo the import',
     },
     info: {
@@ -180,13 +187,14 @@ const en: Translations = {
       update: {
         checkForUpdates: 'Check for updates',
         checking: 'Checking...',
-        available: 'Version {version} is available',
         upToDate: 'Up to date',
-        downloaded: 'New version has been downloaded',
-        installAndRestart: 'Install and restart',
+        downloading: 'Downloading version {version}',
+        restartToUpdate: 'Restart to update',
+        installing: 'Updating, then reopening',
         checkFailed: 'Failed to check for updates',
+        downloadFailed: 'Download failed',
+        retry: 'Try again',
         openDownloadPage: 'Open download page',
-        installUpdate: 'Install update',
         availableOpenDownloadPage:
           'Version {version} is available. Open the download page',
       },
