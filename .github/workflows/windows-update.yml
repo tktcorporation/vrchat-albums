@@ -3,8 +3,6 @@ name: Windows Update
 # インストールした本物のアプリで、更新の前後の動きを確かめる（playwright/windows-update.spec.ts）。
 # 2 つの版のインストーラを作るので、更新とインストーラに関わる変更のときだけ走らせる。
 on:
-  push:
-    branches: [claude/project-thread-jdlkxv]
   pull_request:
     paths:
       - '.github/workflows/windows-update.yml'
@@ -62,8 +60,3 @@ jobs:
 
       - name: Update the installed app
         run: pnpm exec playwright test windows-update --reporter=list
-
-      - name: tmp race
-        if: success() || failure()
-        timeout-minutes: 12
-        run: pnpm exec playwright test tmp-race --reporter=list
