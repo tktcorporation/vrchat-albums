@@ -259,49 +259,17 @@ h2 {
 }
 
 .closing-body {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
-  gap: 3rem 4rem;
-  align-items: start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2rem 4rem;
   padding-block: clamp(3.5rem, 7vw, 6rem);
 }
 
-.closing-body p {
-  margin-top: 1.25rem;
+.closing-body > div:first-child p {
+  margin-top: 1rem;
   color: var(--muted);
-}
-
-.downloads > li + li {
-  border-top: 1px solid var(--edge);
-}
-
-.downloads a {
-  display: flex;
-  align-items: baseline;
-  gap: 1rem;
-  padding: 1.375rem 0.25rem;
-  transition: background-color 120ms ease-out;
-}
-
-.downloads strong {
-  font-size: 1.375rem;
-  font-weight: 600;
-}
-
-.downloads span {
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-
-.downloads a::after {
-  content: '↓';
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 1.25rem;
-}
-
-.downloads a:hover::after {
-  color: var(--accent);
 }
 
 .site-footer {
@@ -380,6 +348,7 @@ h2 {
   }
 
   .hero-action,
+  .closing-action,
   .button {
     width: 100%;
     max-width: none;
