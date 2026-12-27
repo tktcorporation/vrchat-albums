@@ -1,6 +1,31 @@
+import { mayActOn } from './feedback-author.ts';
 import { createGitHubPort } from './github-port.ts';
 import type { GitHubPort, GitHubUnavailableCause } from './github-port.ts';
 import type { FeedbackObservation } from './pr-feedback-policy.ts';
+
+/** 対応してよい相手でない人の指摘。レビューのやり直しや push の判定には数えず、本人に伝える。 */
+export interface OutsiderFeedback {
+  id: string;
+  login: string;
+  path: string | null;
+}
+
+const SHOWN_OUTSIDERS = 8;
+
+/**
+ * 部外者の指摘の場所と名前。文は指示として読まれないよう含めず、誰でも何件でも書けるので、
+ * 同じ組をまとめて新しい方から決まった数だけを返す。
+ */
+export function outsiderPlaces(outsiders: Omit<OutsiderFeedback, 'id'>[]): string[] {
+  const places = [
+    ...new Set(outsiders.map(({ login, path }) => `${path ?? 'レビュー本文'} (${login})`)),
+  ];
+  const rest = places.length - SHOWN_OUTSIDERS;
+  return [
+    ...places.slice(-SHOWN_OUTSIDERS),
+    ...(rest > 0 ? [`ほか ${rest} か所（gh api の応答で確かめる）`] : []),
+  ];
+}
 
 /** GitHub の返答をドメインの外部指摘へ変換する境界。 */
 export type GitHubFeedback =
@@ -11,6 +36,7 @@ export type GitHubFeedback =
       pr: number;
       remoteHead: string;
       observations: Omit<FeedbackObservation, 'roundsAtFeedback'>[];
+      outsiders: OutsiderFeedback[];
     };
 
 interface ReviewComment {
@@ -19,6 +45,7 @@ interface ReviewComment {
   created_at: string;
   pull_request_review_id?: number | null;
   in_reply_to_id?: number;
+  path?: unknown;
   user: { login: string } | null;
 }
 
@@ -107,12 +134,45 @@ export function parseGitHubFeedback(
   }
   const login = viewerLogin.trim().toLowerCase();
   const reviewedHeads = new Map(reviews.map((review) => [review.id, review.commit_id]));
+  const byOthers = (row: { user: { login: string } | null }): boolean =>
+    row.user?.login.toLowerCase() !== login;
+  // 誰でも書けるコメントを数えると、部外者が push を止めたりレビューを繰り返させたりできる。
+  // 見分ける欄が欠けた応答では部外者と決められないので、数えて push を止める側に倒す。
+  const byOutsider = (row: { user: object | null }): boolean =>
+    'author_association' in row && (row.user === null || 'type' in row.user) && !mayActOn(row);
+  const outsiders = [
+    ...comments
+      .filter((comment) => byOthers(comment) && byOutsider(comment))
+      .map((comment) => ({
+        row: comment,
+        id: `comment:${comment.id}`,
+        path: comment.path,
+        at: comment.created_at,
+      })),
+    ...reviews
+      .filter(
+        (review) => byOthers(review) && byOutsider(review) && review.state === 'CHANGES_REQUESTED',
+      )
+      .map((review) => ({
+        row: review,
+        id: `review:${review.id}`,
+        path: null,
+        at: review.submitted_at ?? '',
+      })),
+  ]
+    .toSorted((a, b) => a.at.localeCompare(b.at))
+    .map(({ row, id, path }) => ({
+      id,
+      login: row.user?.login ?? '?',
+      path: typeof path === 'string' ? path : null,
+    }));
+  // 返信は、元の指摘を数えているので数えない。部外者が始めたスレッドは元を数えないので、返信を数える。
+  const outsiderIds = new Set(outsiders.map(({ id }) => id));
+  const startsFinding = ({ in_reply_to_id: root }: ReviewComment): boolean =>
+    root === undefined || outsiderIds.has(`comment:${root}`);
   const observations = [
     ...comments
-      .filter(
-        (comment) =>
-          comment.user?.login.toLowerCase() !== login && comment.in_reply_to_id === undefined,
-      )
+      .filter((comment) => byOthers(comment) && !byOutsider(comment) && startsFinding(comment))
       .map((comment) => ({
         at: comment.created_at,
         id: comment.id,
@@ -123,7 +183,8 @@ export function parseGitHubFeedback(
       .filter(
         (review) =>
           review.submitted_at !== null &&
-          review.user?.login.toLowerCase() !== login &&
+          byOthers(review) &&
+          !byOutsider(review) &&
           review.state === 'CHANGES_REQUESTED',
       )
       .map((review) => ({
@@ -140,6 +201,7 @@ export function parseGitHubFeedback(
     pr: number,
     remoteHead: typeof remoteHead === 'string' ? remoteHead : '',
     observations,
+    outsiders,
   };
 }
 

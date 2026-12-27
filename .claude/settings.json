@@ -11,14 +11,12 @@
   "permissions": {
     "deny": [
       "Read(./secrets/**)",
-      "Write(./secrets/**)",
       "Edit(./secrets/**)",
       "Read(./*/**/.env)",
       "Read(./*/**/.env.*)",
-      "Write(./*/**/.env)",
-      "Write(./*/**/.env.*)",
       "Edit(./*/**/.env)",
-      "Edit(./*/**/.env.*)"
+      "Edit(./*/**/.env.*)",
+      "Edit(**/*.enc.*)"
     ],
     "allow": ["Bash(find:*)", "Bash(rg:*)", "Bash(grep:*)", "Bash(ls:*)"]
   },

@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   collectClaudeSessions,
+  isClaudeArgv,
+  isClaudeScriptCommand,
   isClaudeProcess,
   isClaudeSessionActive,
   isProcessAlive,
@@ -74,6 +76,77 @@ describe('isProcessAlive', () => {
   });
   test('ありえない pid は死んでいる', () => {
     expect(isProcessAlive(2 ** 22 - 1)).toBe(false);
+  });
+});
+
+describe('isClaudeArgv', () => {
+  test('Claude CLI（引数付き・runtime 経由・空白を含むパス・ネイティブ版）を扱う', () => {
+    expect(isClaudeArgv(['claude'])).toBe(true);
+    expect(isClaudeArgv(['claude', '--resume', 'abc'])).toBe(true);
+    expect(isClaudeArgv(['/usr/local/bin/claude', '--model', 'sonnet'])).toBe(true);
+    expect(isClaudeArgv(['node', '/usr/local/bin/claude', '--resume', 'x'])).toBe(true);
+    expect(isClaudeArgv(['/opt/homebrew/bin/node', '/opt/claude-code', '--print'])).toBe(true);
+    expect(
+      isClaudeArgv(['/home/u/.local/share/pnpm/global/5/.pnpm/@anthropic-ai+claude-code@2.1.200/node_modules/@anthropic-ai/claude-code/bin/claude.exe']),
+    ).toBe(true);
+    expect(
+      isClaudeArgv([
+        '/opt/node22/bin/node',
+        '/home/u/.local/share/pnpm/global/5/.pnpm/@anthropic-ai+claude-code@2.1.100/node_modules/@anthropic-ai/claude-code/cli.js',
+        '--resume',
+      ]),
+    ).toBe(true);
+    expect(isClaudeArgv(['node', '/opt/other/cli.js'])).toBe(false);
+    expect(isClaudeArgv(['/opt/other/bin/claude.exe'])).toBe(false);
+    expect(isClaudeArgv(['/Users/a/Library/Application Support/Claude/claude-code/2.1.0/claude', '-p'])).toBe(
+      true,
+    );
+    expect(isClaudeArgv(['/home/a/.local/share/claude/versions/2.1.168'])).toBe(true);
+  });
+
+  test('引数に claude があるだけのプロセスやデスクトップアプリは扱わない', () => {
+    expect(isClaudeArgv(['vim', 'claude'])).toBe(false);
+    expect(isClaudeArgv(['grep', '-r', 'claude', '.'])).toBe(false);
+    expect(isClaudeArgv(['/opt/claudex', 'run'])).toBe(false);
+    expect(isClaudeArgv(['/Applications/Claude.app/Contents/MacOS/Claude'])).toBe(false);
+    expect(
+      isClaudeArgv([
+        '/Applications/Claude.app/Contents/Frameworks/Claude Helper (Renderer).app/Contents/MacOS/Claude Helper (Renderer)',
+        '--type=renderer',
+      ]),
+    ).toBe(false);
+    expect(isClaudeArgv(['node', 'server.js', 'claude'])).toBe(false);
+    expect(isClaudeArgv(['/usr/lib/versions/2.1.0'])).toBe(false);
+    expect(isClaudeArgv([])).toBe(false);
+  });
+});
+
+describe('isClaudeScriptCommand', () => {
+  const files = (...paths: string[]) => (path: string) => paths.includes(path);
+
+  test('runtime 経由の Claude CLI を ps の 1 行から見分ける', () => {
+    expect(isClaudeScriptCommand('node /usr/local/bin/claude --resume x', files('/usr/local/bin/claude'))).toBe(
+      true,
+    );
+    expect(isClaudeScriptCommand('claude --resume x', files())).toBe(true);
+    const spaced = '/Users/a/Application Support/bin/claude';
+    expect(isClaudeScriptCommand(`node ${spaced} -p`, files(spaced))).toBe(true);
+  });
+
+  test('引数に claude があるだけ・実在しない・曖昧なら扱わない', () => {
+    expect(
+      isClaudeScriptCommand('/usr/local/bin/node /srv/app.js --data-dir /var/lib/claude', files('/srv/app.js')),
+    ).toBe(false);
+    expect(isClaudeScriptCommand('bun --cwd /Users/me/src/claude run dev', files())).toBe(false);
+    expect(isClaudeScriptCommand('node /usr/local/bin/claude', files())).toBe(false);
+    expect(isClaudeScriptCommand('node server.js claude', files('server.js'))).toBe(false);
+    expect(isClaudeScriptCommand('node', files())).toBe(false);
+    const runtime = '/Users/a/Library/Application Support/node/bin/node';
+    expect(
+      isClaudeScriptCommand(`${runtime} /usr/local/bin/claude --resume x`, files('/usr/local/bin/claude'), runtime),
+    ).toBe(true);
+    expect(isClaudeScriptCommand('node /opt/Claude', files('/opt/Claude'))).toBe(false);
+    expect(isClaudeScriptCommand('node /a /a/b/claude', files('/a', '/a/b/claude'))).toBe(false);
   });
 });
 

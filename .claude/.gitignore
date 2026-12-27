@@ -4,6 +4,8 @@ plans/
 .session/
 plans/
 pr-review/
+worktrees/
 hooks/package.json
 hooks/bun.lock
+hooks/node_modules/
 

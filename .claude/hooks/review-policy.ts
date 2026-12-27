@@ -4,11 +4,10 @@
  */
 
 /**
- * ラウンドのレビュアー。codex は `codex review`、fallback は codex が使えない環境で codex の
- * 代わりに最後のラウンドを担った別のレビュアー（code-reviewer 系のサブエージェント等）、other は
- * それ以外の通常のラウンド。fallback を codex と記録させないために分けて持つ。
+ * ラウンドのレビュアー。codex は `codex review`、other はサブエージェントなど、それ以外のレビュアー。
+ * どちらが担っても収束の条件は同じで、区別は記録を読み返すためだけに持つ。
  */
-export type Reviewer = 'codex' | 'fallback' | 'other';
+export type Reviewer = 'codex' | 'other';
 
 export interface Round {
   /** レビュアーが挙げた指摘件数。accepted なラウンドでも実際の件数を残す（虚偽記録にしない）。 */
@@ -24,20 +23,19 @@ export interface Round {
 }
 
 /** ラウンドの記録に付けられるフラグ。記録形式と CLI の引数は、どちらもこの配列から導く。 */
-export const ROUND_FLAGS = ['codex', 'fallback', 'accepted'] as const;
+export const ROUND_FLAGS = ['codex', 'accepted'] as const;
 export type RoundFlag = (typeof ROUND_FLAGS)[number];
 export const isRoundFlag = (value: string): value is RoundFlag =>
   ROUND_FLAGS.some((flag) => flag === value);
 export const roundFromFlags = (count: number, sha: string, flags: readonly RoundFlag[]): Round => ({
   count,
   sha,
-  reviewer: flags.includes('codex') ? 'codex' : flags.includes('fallback') ? 'fallback' : 'other',
+  reviewer: flags.includes('codex') ? 'codex' : 'other',
   accepted: flags.includes('accepted'),
 });
 /** 各フラグが立つ条件。フラグを足すと、ここに対応を書かない限り型エラーになる。 */
 const FLAG_IS_SET: Record<RoundFlag, (round: Round) => boolean> = {
   codex: (round) => round.reviewer === 'codex',
-  fallback: (round) => round.reviewer === 'fallback',
   accepted: (round) => round.accepted,
 };
 const flagsOf = (round: Round): RoundFlag[] =>
@@ -46,31 +44,9 @@ const flagsOf = (round: Round): RoundFlag[] =>
 /** クラウド用の証拠（review-evidence.ts）に残すレビュアー名。どれも自己申告で、認証ではない。 */
 const REVIEWER_LABELS: Record<Reviewer, string> = {
   codex: 'self-declared codex',
-  fallback: 'self-declared fallback reviewer (codex unavailable)',
   other: 'self-declared review',
 };
 export const reviewerLabel = (reviewer: Reviewer): string => REVIEWER_LABELS[reviewer];
-
-/**
- * ラウンドの記録に渡されたフラグの矛盾。codex と fallback は同時に立たない。fallback は codex が
- * 使えない環境に限る: codex が使えるのに別のレビュアーで最後のラウンドを閉じさせない。
- * codex が使えるかは記録する側（record-pr-review.ts）が調べて渡す。
- *
- * 逆向き（codex が使えないと判定した環境での codex の記録）は拒否しない。codex は PATH の外
- * （npx 等）からも実行でき、記録する側の判定は「fallback に逃げられるか」を決めるためのものだから。
- */
-export function roundFlagError(
-  flags: readonly RoundFlag[],
-  codexAvailable: boolean,
-): string | null {
-  if (flags.includes('codex') && flags.includes('fallback')) {
-    return 'codex と fallback は同時に渡せません。実際にレビューしたほうだけを渡してください。';
-  }
-  if (flags.includes('fallback') && codexAvailable) {
-    return 'この環境では codex が使えます。最後のラウンドは codex review で行い、codex を渡して記録してください。';
-  }
-  return null;
-}
 
 /**
  * 振り返りの決定。continue は方針を変えずに続ける、replan は方針を変える、asked は
@@ -99,12 +75,16 @@ export const roundsOf = (entries: Entry[]): Round[] =>
   entries.flatMap((entry) => (entry.kind === 'round' ? [entry.round] : []));
 
 // ---- 記録形式 -------------------------------------------------------------
-// 1 行 1 件。ラウンドは "<件数> <sha> [codex|fallback] [accepted]"、
+// 1 行 1 件。ラウンドは "<件数> <sha> [codex] [accepted]"、
 // 振り返りは "checkpoint <decision> <sha> <診断メモ>"（メモは省略されることがある）。
 
 // SHA-1(40桁)・SHA-256(64桁)のどちらでも読めるようにする。
 const SHA = '[0-9a-f]{40}|[0-9a-f]{64}';
-const ROUND_LINE = new RegExp(`^(\\d+)\\s+(${SHA})((?:\\s+(?:${ROUND_FLAGS.join('|')}))*)$`);
+/** 判定に使わないフラグ。書かれた記録のラウンドを数え落とさないよう、読むときだけ受け付けて捨てる。 */
+const IGNORED_FLAGS = ['fallback', 'before-feedback'];
+const ROUND_LINE = new RegExp(
+  `^(\\d+)\\s+(${SHA})((?:\\s+(?:${[...ROUND_FLAGS, ...IGNORED_FLAGS].join('|')}))*)$`,
+);
 const CHECKPOINT_LINE = new RegExp(
   `^checkpoint\\s+(${CHECKPOINT_DECISIONS.join('|')})\\s+(${SHA})(?:\\s+(.+))?$`,
 );
@@ -154,13 +134,8 @@ export const formatEntries = (entries: Entry[]): string =>
 // ---- 収束 -----------------------------------------------------------------
 
 /**
- * 収束の判定: 2 ラウンド以上あり、最後のラウンドが codex review（codex が使えない環境では
- * fallback のレビュー）で現在の HEAD をレビューしたものであり、かつ「指摘 0 件」または
- * 「ユーザーが残る指摘を受け入れた(accepted)」（`.claude/rules/pr-self-review.md` の必須条件）。
- *
- * 「いずれかのラウンドが codex」ではなく「最後のラウンドが codex」を要求する: 前者だと
- * 古いコミットに対する codex の指摘ありラウンドの後、別コミットへ進んだ状態を通常の
- * ラウンドだけで収束させられてしまい、最後のレビュアーが最終形を見ないまま通ってしまう。
+ * 収束には 2 ラウンド以上と、現在の HEAD に対する最後のラウンドの指摘 0 件が必要。
+ * PR 作成前も外部レビューへの対応も同じ条件で、レビュアーの種類は問わない。
  *
  * accepted を認めるのは、途中収束（直しても指摘の根本原因が変わらない）をユーザーが受け入れた
  * 場合に、実際には指摘が残っているのに 0 件と偽って記録させないため。
@@ -169,7 +144,6 @@ export const MIN_ROUNDS = 2;
 export type Convergence =
   | { kind: 'converged' }
   | { kind: 'too_few'; missing: number }
-  | { kind: 'not_final_reviewer' }
   | { kind: 'findings_left' }
   | { kind: 'stale_sha' };
 export function judgeConvergence(rounds: Round[], currentSha: string): Convergence {
@@ -177,7 +151,6 @@ export function judgeConvergence(rounds: Round[], currentSha: string): Convergen
   if (last === undefined || rounds.length < MIN_ROUNDS) {
     return { kind: 'too_few', missing: MIN_ROUNDS - rounds.length };
   }
-  if (last.reviewer === 'other') return { kind: 'not_final_reviewer' };
   if (last.count !== 0 && !last.accepted) return { kind: 'findings_left' };
   if (last.sha !== currentSha) return { kind: 'stale_sha' };
   return { kind: 'converged' };
@@ -196,12 +169,10 @@ export function convergenceReason(
   switch (convergence.kind) {
     case 'too_few':
       return `ラウンドが ${MIN_ROUNDS} 回に達していません（あと ${convergence.missing} ラウンド）`;
-    case 'not_final_reviewer':
-      return '最後のラウンドが codex review（codex が使えない環境では fallback のレビュー）ではありません';
     case 'findings_left':
       return '最後のラウンドに指摘が残っています（ユーザーが受け入れた場合は accepted を付けて記録する）';
     case 'stale_sha':
-      return '収束後に別のコミットが乗っています。現在の HEAD で codex review（codex が使えない環境では fallback のレビュー）が必要です';
+      return '収束後に別のコミットが乗っています。現在の HEAD で最終レビューが必要です';
     default:
       return assertNever(convergence);
   }
@@ -270,9 +241,7 @@ function afterLastConvergence(entries: Entry[]): number {
 }
 
 /**
- * 振り返りの窓とラウンドの総数は、直近の収束より後の記録だけで数える。収束で PR 作成前の
- * レビューは区切りがつき、PR 作成後の外部指摘への対応は新しいレビューとして始まる。収束前の
- * ラウンドまで数えると、PR 作成後の最初の修正ラウンドから振り返りや長期化の判定に掛かる。
+ * 振り返りの窓とラウンドの総数は、直近の収束より後の記録だけで数える。
  * 記録ファイルは書き換えないので、外部指摘の履歴が保存した位置（pr-feedback-policy.ts）はずれない。
  */
 export function checkpointState(allEntries: Entry[]): CheckpointState {
@@ -344,7 +313,8 @@ export interface DeliberationRef {
   digest: string;
 }
 
-export const deliberationTag = (ref: DeliberationRef): string => `[見直し ${ref.outcome} ${ref.digest}]`;
+export const deliberationTag = (ref: DeliberationRef): string =>
+  `[見直し ${ref.outcome} ${ref.digest}]`;
 
 /** 記録の指紋が、前の振り返り・相談のメモに残っているか。結論に関係なく、同じ記録は 1 回しか使えない。 */
 export const usesDeliberation = (note: string, ref: DeliberationRef): boolean =>
@@ -393,7 +363,9 @@ export function judgeCheckpoint(
       };
     }
     if (
-      history.some((entry) => entry.kind === 'checkpoint' && usesDeliberation(entry.note, deliberation))
+      history.some(
+        (entry) => entry.kind === 'checkpoint' && usesDeliberation(entry.note, deliberation),
+      )
     ) {
       return { kind: 'reject', rejection: { kind: 'reused_deliberation' } };
     }

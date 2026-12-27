@@ -19,11 +19,13 @@ export async function runProjectPostHooks(directory: string): Promise<void> {
   const text = await Bun.stdin.text();
   const root = await projectDirectory();
   const notes: string[] = [];
+  // `.claude/` 配下を辿るため dot: true が必要（Bun 1.2 系の Glob は既定で dotdir をスキップする）
   for await (const path of new Glob(`.claude/hooks/project/${directory}/*.{ts,sh}`).scan({
     cwd: root,
+    dot: true,
   })) {
-    // フックのそばに置くテストは実行しない
-    if (/\.test\.ts$/u.test(path)) continue;
+    // フックのそばに置くテストと、dot: true で拾ってしまう隠しファイル（macOS の ._* など）は実行しない
+    if (/\.test\.ts$/u.test(path) || /(^|\/)\.[^/]*$/u.test(path)) continue;
     const child = Bun.spawn([path.endsWith('.sh') ? 'bash' : 'bun', join(root, path)], {
       cwd: root,
       env: process.env,
