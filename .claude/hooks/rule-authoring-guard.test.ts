@@ -68,7 +68,12 @@ test('ファイルに既にある宣言と同じ文面を足しても宣言と�
 test('replace_all は置き換える数だけ増えた量に数える', async () => {
   const before = Array.from({ length: 10 }, (_, index) => `- 項目X ${index}`).join('\n');
   const output = await run(
-    { file_path: 'CLAUDE.md', old_string: '項目X', new_string: '項目X は必ず先にテストを書いてから実装する', replace_all: true },
+    {
+      file_path: 'CLAUDE.md',
+      old_string: '項目X',
+      new_string: '項目X は必ず先にテストを書いてから実装する',
+      replace_all: true,
+    },
     { 'CLAUDE.md': before },
   );
   expect(output?.permissionDecision).toBe('deny');
@@ -110,7 +115,11 @@ test('節の移動や折り返しの変更は増えないので止めない', as
 test('paths: を外すと本文の全体を常時読み込みへの追記として止める', async () => {
   const scoped = `---\npaths:\n  - 'src/**'\n---\n# r\n${LONG}\n`;
   const output = await run(
-    { file_path: '.claude/rules/r.md', old_string: "---\npaths:\n  - 'src/**'\n---\n", new_string: '' },
+    {
+      file_path: '.claude/rules/r.md',
+      old_string: "---\npaths:\n  - 'src/**'\n---\n",
+      new_string: '',
+    },
     { '.claude/rules/r.md': scoped },
   );
   expect(output?.permissionDecision).toBe('deny');

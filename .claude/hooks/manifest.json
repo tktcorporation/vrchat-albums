@@ -1,5 +1,5 @@
 {
-  "description": "SSOT for shared agent hooks. Edit this file, then run `pnpm agent-adapters:generate`. Do not hand-edit .claude/settings.json hooks, .cursor/hooks.json, or .codex/hooks.json.",
+  "description": "SSOT for shared agent hooks. Edit this file, then run `bun scripts/generate-agent-adapters.ts`. Do not hand-edit .claude/settings.json hooks, .cursor/hooks.json, or .codex/hooks.json.",
   "hooks": [
     {
       "id": "prompt-router",

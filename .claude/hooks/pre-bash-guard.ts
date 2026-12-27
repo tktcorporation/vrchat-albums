@@ -26,6 +26,7 @@ import {
   gitTarget,
   parseCommands,
   wordValue,
+  worktreeAddDestination,
   type ShellWord,
   type SimpleCommand,
 } from './command-parse.ts';
@@ -326,7 +327,8 @@ for (const entry of commands) {
   if (!entry.direct || entry.name !== 'git') continue;
   const target = gitTarget(entry);
   if (wordValue(target.subcommand) !== 'worktree' || wordValue(target.args[0]) !== 'add') continue;
-  const path = wordValue(target.args[1]);
+  // -b <branch> などの値付きオプションを読み飛ばして作成先を読む。読めない書き方は main と同じく止める
+  const path = worktreeAddDestination(target.args.slice(1))?.replace(/^\.\//u, '');
   if (path === undefined || !path.startsWith('.claude/worktrees/'))
     block('worktreeは.claude/worktrees/配下に作成してください。');
 }
@@ -407,9 +409,10 @@ async function run(path: string, cwd?: string, capture = false): Promise<void> {
     notes.push(`WARNING: ${path} の出力を読めません: ${out.slice(0, 200)}`);
     return;
   }
-  const context = isRecord(parsed) && isRecord(parsed.hookSpecificOutput)
-    ? parsed.hookSpecificOutput.additionalContext
-    : undefined;
+  const context =
+    isRecord(parsed) && isRecord(parsed.hookSpecificOutput)
+      ? parsed.hookSpecificOutput.additionalContext
+      : undefined;
   if (typeof context === 'string' && context) notes.push(context);
 }
 // gh pr create は、対象（実行ディレクトリ・-R のリポジトリ・--head のブランチ）が実行前に確定する形だけを受け付け、
@@ -469,9 +472,14 @@ for (const entry of commands) {
       'NOTICE: git push の作業ツリーを特定できません。LLM が送信先 PR のレビュー指摘を確認してください。',
     );
 }
-for await (const path of new Glob('.claude/hooks/project/*.{ts,sh}').scan({ cwd: root })) {
-  // フックのそばに置くテストは実行しない（bun で直接走らせると失敗し、ここで止めてしまう）
-  if (/\.test\.ts$/u.test(path)) continue;
+// `.claude/` 配下を辿るため dot: true が必要（Bun 1.2 系の Glob は既定で dotdir をスキップする）
+for await (const path of new Glob('.claude/hooks/project/*.{ts,sh}').scan({
+  cwd: root,
+  dot: true,
+})) {
+  // フックのそばに置くテスト（bun で直接走らせると失敗し、ここで止めてしまう）と、
+  // dot: true で拾ってしまう隠しファイル（macOS の ._* など）は実行しない
+  if (/\.test\.ts$/u.test(path) || /(^|\/)\.[^/]*$/u.test(path)) continue;
   await run(path);
 }
 // 同じ作業ツリーへの push が並ぶと同じ警告が繰り返されるため、重複を除いて 1 個にまとめる。

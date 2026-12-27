@@ -129,14 +129,18 @@ module.exports = async function cloudPrFeedback(tools, options) {
       created_at: comment?.created_at,
       pull_request_review_id: comment?.pull_request_review_id,
       in_reply_to_id: comment?.in_reply_to_id,
-      user: comment?.user === null ? null : { login: comment?.user?.login },
+      path: comment?.path,
+      author_association: comment?.author_association,
+      user:
+        comment?.user === null ? null : { login: comment?.user?.login, type: comment?.user?.type },
     })),
     reviews: reviews.map((review) => ({
       id: review?.id,
       commit_id: review?.commit_id,
       submitted_at: review?.submitted_at,
       state: review?.state,
-      user: review?.user === null ? null : { login: review?.user?.login },
+      author_association: review?.author_association,
+      user: review?.user === null ? null : { login: review?.user?.login, type: review?.user?.type },
     })),
     ...(mode === 'consult' ? { consultationNote, deliberation } : {}),
   };
@@ -219,7 +223,12 @@ module.exports = async function cloudPrFeedback(tools, options) {
   if (cleanupErrors.length > 0) {
     const detail = cleanupErrors.map((error) => error.message).join('; ');
     if (gateError !== undefined) {
-      const primary = gateError instanceof Error ? gateError.message : String(gateError);
+      const primary =
+        gateError instanceof Error
+          ? gateError.message
+          : typeof gateError === 'string'
+            ? gateError
+            : Object.prototype.toString.call(gateError);
       throw new AggregateError(
         [gateError, ...cleanupErrors],
         `${primary}; private connector evidence cleanup also failed: ${detail}`,

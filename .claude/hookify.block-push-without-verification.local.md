@@ -8,4 +8,4 @@ action: warn
 
 **プッシュをブロックしました。**
 
-`.claude/rules/pre-push-verification.md` を読み、記載された手順を **すべて** 完了してからプッシュしてください。
+`.claude/rules/ci-workflow.md` を読み、「プッシュ前の必須手順」を **すべて** 完了してからプッシュしてください。

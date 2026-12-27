@@ -26,7 +26,6 @@ age = "latest"
 rust = "latest"
 "npm:@napi-rs/cli" = "latest"
 
-
 [settings]
 experimental = true
 # .nvmrcファイルを自動的に読み込む設定

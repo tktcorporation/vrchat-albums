@@ -15,7 +15,7 @@ import {
 
 /** スキルに載せている記録の例。ドキュメントの例が検査に通らなくなったら、ここで気づく。 */
 const examplePath = join(import.meta.dir, '../skills/rethink-before-asking/example.json');
-const example = (await Bun.file(examplePath).json()) as Deliberation;
+const example: Deliberation = await Bun.file(examplePath).json();
 /** 例の URL は説明用ドメインなので、実在しうるドメインに差し替えた記録を基準にする。 */
 const valid: Deliberation = {
   ...example,
@@ -179,7 +179,9 @@ describe('renderMessage', () => {
     record.outcome = 'ask';
     record.options[0].costsMoney = true;
     const message = renderMessage(record);
-    expect(message.split('\n')[0]).toBe('どの方針で進めるか決めてください。おすすめは「段に分けた正規化」です。');
+    expect(message.split('\n')[0]).toBe(
+      'どの方針で進めるか決めてください。おすすめは「段に分けた正規化」です。',
+    );
     expect(message).toContain('お金がかかる');
   });
 });
@@ -226,7 +228,11 @@ describe('takeDeliberationArg', () => {
       deliberation: { outcome: 'proceed', digest: deliberationDigest(valid) },
       rest: ['診断', 'メモ'],
     });
-    expect(await takeDeliberationArg(['メモ'])).toEqual({ ok: true, deliberation: null, rest: ['メモ'] });
+    expect(await takeDeliberationArg(['メモ'])).toEqual({
+      ok: true,
+      deliberation: null,
+      rest: ['メモ'],
+    });
     expect(await takeDeliberationArg(['--deliberation'])).toMatchObject({ ok: false });
     expect(
       await takeDeliberationArg(['--deliberation', path, '--deliberation', path]),

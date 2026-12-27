@@ -11,22 +11,22 @@
  *   - `.codex/hooks.json`
  *   - `.cursor/rules/` 配下の `*.mdc`
  *
- * 使い方:
- *   pnpm agent-adapters:generate
- *   pnpm agent-adapters:check
+ * 使い方（package.json に script を持つリポジトリでは `pnpm agent-adapters:generate` / `:check`）:
+ *   bun scripts/generate-agent-adapters.ts
+ *   bun scripts/generate-agent-adapters.ts --check
+ *
+ * JSON は中身で比べ、整形の違いは差分にしない。そのため formatter を持たないリポジトリでも動く。
  */
 import { spawnSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -75,29 +75,43 @@ function writeText(path: string, content: string): void {
   writeFileSync(path, content.endsWith('\n') ? content : `${content}\n`);
 }
 
-/** oxfmt が JSON を崩すので、比較・書き込み前に同じ整形を通す */
-function formatJsonContent(pathForMessage: string, content: string): string {
-  const dir = mkdtempSync(join(tmpdir(), 'agent-adapters-fmt-'));
-  const tempPath = join(dir, 'content.json');
+const jsonText = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
+
+/** 整形に使えるもの。無ければ `JSON.stringify` の形のまま書く。 */
+function localFormatter(): string[] | null {
+  for (const [name, ...args] of [['vp', 'fmt'], ['oxfmt']]) {
+    const path = join(repoRoot, 'node_modules/.bin', name);
+    if (existsSync(path)) return [path, ...args];
+  }
+  return null;
+}
+
+/** 書き出した JSON をリポジトリの formatter に通す。整形できなくても中身は正しいので、警告だけ出して続ける。 */
+function formatWritten(path: string): void {
+  const formatter = localFormatter();
+  if (!formatter) return;
+  const [command, ...args] = formatter;
+  const result = spawnSync(command, [...args, path], { cwd: repoRoot, encoding: 'utf8' });
+  if (result.status !== 0)
+    console.warn(`could not format ${path}: ${result.stderr || result.stdout || 'unknown error'}`);
+}
+
+/** 既存の生成物が next と同じ中身か。競合マーカーなどで読めない生成物は「違う」とみなし、作り直しで直せるようにする。 */
+function hasSameJson(abs: string, next: unknown): boolean {
+  if (!existsSync(abs)) return false;
   try {
-    writeFileSync(tempPath, content.endsWith('\n') ? content : `${content}\n`);
-    const result = spawnSync('pnpm', ['exec', 'vp', 'fmt', tempPath], {
-      cwd: repoRoot,
-      encoding: 'utf8',
-    });
-    if (result.status !== 0) {
-      throw new Error(
-        `vp fmt failed for ${pathForMessage}: ${result.stderr || result.stdout || 'unknown error'}`,
-      );
-    }
-    return readFileSync(tempPath, 'utf8');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
+    return jsonText(JSON.parse(readFileSync(abs, 'utf8'))) === jsonText(next);
+  } catch {
+    return false;
   }
 }
 
-function stableStringify(value: unknown): string {
-  return formatJsonContent('json', `${JSON.stringify(value, null, 2)}\n`);
+/** JSON の生成物を中身で比べ、違うときだけ書く（`--check` では報告だけする）。 */
+function ensureOrCheckJson(path: string, next: unknown): boolean {
+  if (hasSameJson(resolve(repoRoot, path), next)) return false;
+  const outdated = ensureOrCheck(path, jsonText(next));
+  if (!checkMode) formatWritten(path);
+  return outdated;
 }
 
 function listFiles(dir: string, suffix: string): string[] {
@@ -331,12 +345,10 @@ function main(): void {
   const settingsPath = join(repoRoot, '.claude/settings.json');
   const settings = readSettings(settingsPath);
   settings.hooks = buildClaudeHooks(manifest.hooks);
-  dirty = ensureOrCheck('.claude/settings.json', stableStringify(settings)) || dirty;
+  dirty = ensureOrCheckJson('.claude/settings.json', settings) || dirty;
 
-  dirty =
-    ensureOrCheck('.cursor/hooks.json', stableStringify(buildCursorHooks(manifest.hooks))) || dirty;
-  dirty =
-    ensureOrCheck('.codex/hooks.json', stableStringify(buildCodexHooks(manifest.hooks))) || dirty;
+  dirty = ensureOrCheckJson('.cursor/hooks.json', buildCursorHooks(manifest.hooks)) || dirty;
+  dirty = ensureOrCheckJson('.codex/hooks.json', buildCodexHooks(manifest.hooks)) || dirty;
 
   const ruleFiles = listFiles(join(repoRoot, '.claude/rules'), '.md');
   const generatedRules = ruleFiles.map(buildCursorRuleMdc);
@@ -362,7 +374,9 @@ function main(): void {
   }
 
   if (checkMode && dirty) {
-    console.error('Agent adapter artifacts are out of date. Run `pnpm agent-adapters:generate`.');
+    console.error(
+      'Agent adapter artifacts are out of date. Run `bun scripts/generate-agent-adapters.ts`.',
+    );
     process.exit(1);
   }
   if (checkMode) console.log('agent adapter artifacts are up to date');

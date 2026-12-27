@@ -100,7 +100,9 @@ export async function ensureBashParserDeps(hooksDir: string): Promise<void> {
   // 起動し直した子でも依存が見つからないなら、インストールが成功を返しても依存が入らない環境なので、
   // 起動し直しを繰り返さずに失敗させる。
   if (process.env[RESPAWNED] === '1')
-    throw new Error('.claude/hooks の @ast-grep をインストールしましたが、読み込める状態になりません');
+    throw new Error(
+      '.claude/hooks の @ast-grep をインストールしましたが、読み込める状態になりません',
+    );
   const rerun = Bun.spawnSync([process.execPath, ...process.argv.slice(1)], {
     stdin: 'inherit',
     stdout: 'inherit',

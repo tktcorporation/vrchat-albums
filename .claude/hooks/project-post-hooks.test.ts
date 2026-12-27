@@ -43,7 +43,10 @@ describe('runProjectPostHooks', () => {
     });
     expect(exitCode).toBe(0);
     expect(context.hookEventName).toBe('PostToolUse');
-    expect(context.additionalContext.split('\n\n').sort()).toEqual(['edited: edited.md', 'from sh']);
+    expect(context.additionalContext.split('\n\n').sort()).toEqual([
+      'edited: edited.md',
+      'from sh',
+    ]);
   });
 
   test('フックのそばに置いたテストは実行しない', async () => {

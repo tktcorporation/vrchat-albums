@@ -597,6 +597,29 @@ export function gitTarget(command: SimpleCommand): GitTarget {
   };
 }
 
+/**
+ * `git worktree add` の引数（`add` より後ろ）から作成先（最初の位置引数）を読む。
+ * 値を取るのは `-b`・`-B` と `--reason`（とその前置き）だけで、ほかのオプションは値を取らない
+ * （git-worktree(1)）。動的な語などで読めないときは undefined を返す。
+ */
+export function worktreeAddDestination(args: readonly ShellWord[]): string | undefined {
+  for (let index = 0; index < args.length; index++) {
+    const value = wordValue(args[index]);
+    if (value === undefined) return undefined;
+    if (value === '--' || value === '--end-of-options') return wordValue(args[index + 1]);
+    // 短いオプションのまとまりでは最初の b/B が残りを値として取るので、それがまとまりの最後のときだけ
+    // 次の語が値になる（-fb t は値 t、-bweb は値 web）。--reason は git が受け付ける前置きの --r 以上
+    const shortValue = /^-[^-]/u.test(value) ? value.slice(1).search(/[bB]/u) : -1;
+    if (shortValue === value.length - 2 || (value.length >= 3 && '--reason'.startsWith(value))) {
+      index++;
+      continue;
+    }
+    if (value.startsWith('-')) continue;
+    return value;
+  }
+  return undefined;
+}
+
 function dynamicWord(reason: string): ShellWord {
   return { kind: 'dynamic', source: '', reason };
 }
