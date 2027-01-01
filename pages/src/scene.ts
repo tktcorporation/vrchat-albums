@@ -179,12 +179,16 @@ const show = (shot: Shot) => {
 let step = 0;
 let timers: ReturnType<typeof setTimeout>[] = [];
 let autoTidy: ReturnType<typeof setTimeout> | undefined;
+let tidiedAt = 0;
 
 const isMessy = () => root.classList.contains('messy');
 const setMessy = (messy: boolean) => {
   clearTimeout(autoTidy);
   root.classList.toggle('messy', messy);
   button.textContent = messy ? '整理する' : 'もう一回';
+  if (!messy) {
+    tidiedAt = performance.now();
+  }
 };
 
 const scenes = [
@@ -266,7 +270,12 @@ setStep(0);
 follow();
 button.hidden = false;
 button.addEventListener('click', () => {
-  setMessy(!isMessy());
+  // キーボードでは、ひとりでに片づき始めた瞬間の「整理する」が「もう一回」に当たる。
+  // 片づいている途中は受け付けず、散らかった状態へ戻さない
+  const isTidying = !isMessy() && performance.now() - tidiedAt < MOVE_MS;
+  if (!isTidying) {
+    setMessy(!isMessy());
+  }
 });
 // 押せることに気づかなくても、片づく所まで見えるようにする。
 // 動きを減らす設定では、CSS 側で動かさずに切り替える
