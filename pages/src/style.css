@@ -357,6 +357,11 @@ h2 {
   box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 40%);
 }
 
+/* 暗い窓の上では、濃い色の枠が見えない */
+.scene:not(.messy) .tidy:focus-visible {
+  outline-color: #fff;
+}
+
 .live {
   height: 340svh;
 }
@@ -524,8 +529,12 @@ h2 {
 @media (min-width: 32rem) and (max-height: 37.5rem) {
   .live .stage {
     --fit: calc((100svh - var(--bar) - 2.5rem) * var(--ratio));
-    --width: min(50vw, var(--fit));
-    /* 散らかった写真が窓の左右へはみ出す分を空ける */
+    /* 散らかった写真が窓の左右へはみ出す分と、入手のボタンが 1 行で入る列を空ける */
+    --width: min(
+      50vw,
+      var(--fit),
+      (100vw - 2 * var(--gutter) - 16.5rem) / 1.15
+    );
     --room: calc(var(--width) * 1.15);
     --column: min(30rem, 100vw - 2 * var(--gutter) - var(--room));
     --side: calc((100vw - var(--column) - var(--room)) / 2);
@@ -552,7 +561,9 @@ h2 {
   }
 
   .live .scene {
-    --window-top: calc(var(--bar) + 0.5rem);
+    --window-top: calc(
+      (100svh + var(--bar) - var(--width) / var(--ratio) - 1.5rem) / 2
+    );
     inset-inline: auto var(--side);
   }
 }
