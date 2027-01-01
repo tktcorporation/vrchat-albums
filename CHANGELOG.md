@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.39.0
+
+### Minor Changes
+
+- [#968](https://github.com/tktcorporation/vrchat-albums/pull/968) [`cc6f524`](https://github.com/tktcorporation/vrchat-albums/commit/cc6f5244c533de4e3692a330a6bc8c17d376c6e0) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 訪問したワールドのページとインスタンスのページを、どちらも開いてコピーできるようにしました。ワールドを押すと開くカードと、写真のウィンドウの情報で、ワールド名を押すとワールド、公開範囲（Invite+ など）を押すとインスタンスのページが開き、隣のボタンで URL をコピーします。
+
+### Patch Changes
+
+- [#972](https://github.com/tktcorporation/vrchat-albums/pull/972) [`47cd480`](https://github.com/tktcorporation/vrchat-albums/commit/47cd480e7931fbd482541f1593d9ed5b0c73b71f) Thanks [@tktcorporation](https://github.com/tktcorporation)! - 依存ライブラリをまとめて更新しました。アプリの自動更新で使う js-yaml は、脆弱性を修正した 4.3.3 になります。
+
 ## 0.38.0
 
 ### Minor Changes
