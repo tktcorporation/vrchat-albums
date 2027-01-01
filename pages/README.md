@@ -17,5 +17,5 @@ pnpm capture:landing # 画面写真を今のアプリから撮り直す
 
 1. 公開してよい写真を選ぶ。ほかの人の名札やチャット、版権物が写ったものは使わない
 2. 元の PNG をリポジトリの外に置き、`pnpm import:landing-photos <元の写真のフォルダ> <書き出し先>` で作り直す。元の PNG には撮影者とワールドの ID が入っているので、コミットしない
-3. `playwright/landing/photos/` に置き、[album.ts](../playwright/landing/album.ts) のワールドと訪問を直す
+3. `playwright/landing/photos/` に置き、[album.ts](../playwright/landing/album.ts) のワールドと訪問を直す。共有用の絵に使う 4 枚（`landing.spec.ts` の `makeShareImage`）と、`index.html` の画面写真の `alt` も合わせる
 4. `pnpm capture:landing` で撮り直す
