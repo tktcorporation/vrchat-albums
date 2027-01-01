@@ -1,3 +1,5 @@
+import './scene';
+
 const RELEASE_API =
   'https://api.github.com/repos/tktcorporation/vrchat-albums/releases/latest';
 
@@ -22,6 +24,7 @@ const isMobile = () => {
 
 const downloads = document.querySelectorAll('[data-download]');
 const notes = document.querySelectorAll('[data-download-note]');
+const detail = document.querySelector('[data-download-detail]')!;
 const toast = document.querySelector('[data-toast]')!;
 
 let hideToast: ReturnType<typeof setTimeout>;
@@ -50,12 +53,6 @@ const sendToComputer = () => {
   );
 };
 
-const setNote = (text: string) => {
-  for (const note of notes) {
-    note.textContent = text;
-  }
-};
-
 const applyRelease = ({ tag_name: version, assets }: Release) => {
   const installer = assets.find(({ name }) => name.endsWith('.exe'));
   if (!installer) {
@@ -64,9 +61,7 @@ const applyRelease = ({ tag_name: version, assets }: Release) => {
   for (const download of downloads) {
     download.setAttribute('href', installer.browser_download_url);
   }
-  setNote(
-    `無料 ・ Windows 10・11 ・ ${version} ・ ${Math.round(installer.size / 1e6)} MB`,
-  );
+  detail.textContent = `Windows 10 / 11 ・ ${version} ・ ${Math.round(installer.size / 1e6)} MB`;
 };
 
 if (isMobile()) {
@@ -74,11 +69,13 @@ if (isMobile()) {
     const send = document.createElement('button');
     send.type = 'button';
     send.className = download.className;
-    send.textContent = 'このページをパソコンに送る';
+    send.textContent = 'パソコンに送る';
     send.addEventListener('click', sendToComputer);
     download.replaceWith(send);
   }
-  setNote('Windowsで使える無料のアプリです');
+  for (const note of notes) {
+    note.textContent = 'Windowsで使う無料のアプリです';
+  }
 } else {
   // 取れないときは、HTML に書いたリリースのページへのリンクのまま使える
   fetch(RELEASE_API)

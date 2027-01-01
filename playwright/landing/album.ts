@@ -6,7 +6,8 @@ import { Transformer } from '@napi-rs/image';
 
 /**
  * LP の画面写真に写す、見本のアルバム。
- * ワールド・人の名前・写真はすべて架空で、写真は art/ のスクリプトで描いた。
+ * 写真は作者が VRChat で撮ったもので、ワールドの名前も実在する。
+ * 訪れた日時、一緒にいた人、ID は架空。
  */
 const PHOTO_DIR = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -14,14 +15,12 @@ const PHOTO_DIR = path.join(
 );
 
 const WORLDS = {
-  station: '夕凪駅 ⁄ Yunagi Station',
-  library: '海辺の図書館',
-  rooftop: 'Midnight Rooftop',
-  hill: 'ほしふる丘',
-  aqua: 'Whale Tunnel',
-  cafe: 'くもの上カフェ',
-  snow: '雪あかりの村',
-  shrine: '桜千本鳥居',
+  hanami: 'Hanami Days 花見の日',
+  lostWorlds: 'Project Lost Worlds',
+  newGeneration: 'New Generation ⁄ 新世代',
+  nelBlu: 'Nel Blu',
+  echoes: '時の残響－Echoes of Time',
+  cathedral: 'Night Baroque Cathedral',
 } as const;
 
 type WorldKey = keyof typeof WORLDS;
@@ -57,124 +56,91 @@ interface SampleVisit {
   access: keyof typeof INSTANCE;
   /** PEOPLE の先頭から何人目まで、または何人目から何人目までいたか */
   people: [from: number, to: number];
-  /** 入ってからの分と、photos/ の中の番号 */
-  photos: [minutes: number, shot: number][];
+  photos: SampleShot[];
 }
+
+/**
+ * 入ってからの分と、photos/ の中の名前。切り抜きがあれば、同じ場所で撮った別の 1 枚にする。
+ * 切り抜きは、左上の位置と幅を元の幅と高さに対する割合で書く（縦横比は元と同じ）。
+ */
+type SampleShot = [
+  minutes: number,
+  name: string,
+  crop?: [x: number, y: number, size: number],
+];
 
 const VISITS: SampleVisit[] = [
   {
-    world: 'snow',
-    at: '2026-12-05T21:20:11',
-    access: 'friends',
-    people: [0, 5],
-    photos: [
-      [4, 1],
-      [11, 2],
-      [23, 3],
-    ],
-  },
-  {
-    world: 'rooftop',
-    at: '2026-12-05T22:15:40',
-    access: 'group',
-    people: [2, 11],
-    photos: [],
-  },
-  {
-    world: 'shrine',
-    at: '2026-12-05T23:02:05',
-    access: 'friendsPlus',
-    people: [0, 6],
-    photos: [
-      [3, 1],
-      [9, 2],
-      [16, 3],
-    ],
-  },
-  {
-    world: 'aqua',
-    at: '2026-12-12T21:08:33',
-    access: 'friendsPlus',
-    people: [1, 8],
-    photos: [
-      [5, 1],
-      [8, 4],
-      [14, 3],
-      [21, 2],
-    ],
-  },
-  {
-    world: 'library',
-    at: '2026-12-12T21:58:02',
+    world: 'hanami',
+    at: '2026-12-12T22:15:40',
     access: 'public',
     people: [3, 7],
     photos: [],
   },
   {
-    world: 'cafe',
-    at: '2026-12-12T22:31:47',
-    access: 'friends',
-    people: [0, 6],
+    world: 'cathedral',
+    at: '2026-12-12T22:38:26',
+    access: 'invite',
+    people: [0, 4],
     photos: [
-      [6, 3],
-      [10, 4],
-      [15, 1],
-      [28, 2],
+      [9, 'cathedral'],
+      [11, 'cathedral', [0.45, 0, 0.5]],
     ],
   },
   {
-    world: 'station',
+    world: 'hanami',
     at: '2026-12-19T21:12:18',
     access: 'friendsPlus',
     people: [0, 6],
     photos: [
-      [7, 2],
-      [12, 1],
-      [15, 3],
-      [26, 4],
+      [4, 'hanami', [0.0, 0.46, 0.44]],
+      [7, 'hanami'],
+      [9, 'hanami', [0.4, 0.44, 0.44]],
+      [12, 'hanami', [0.6, 0.4, 0.4]],
     ],
   },
   {
-    world: 'library',
-    at: '2026-12-19T22:04:51',
+    world: 'lostWorlds',
+    at: '2026-12-19T21:41:09',
     access: 'friends',
     people: [3, 7],
     photos: [
-      [3, 3],
-      [9, 1],
-      [14, 4],
-      [20, 2],
+      [5, 'lostWorlds', [0.55, 0.38, 0.45]],
+      [8, 'lostWorlds'],
+      [10, 'lostWorlds', [0, 0.52, 0.42]],
+      [12, 'lostWorlds', [0.32, 0.12, 0.44]],
     ],
   },
   {
-    world: 'snow',
-    at: '2026-12-19T22:47:09',
-    access: 'public',
-    people: [2, 10],
-    photos: [],
-  },
-  {
-    world: 'rooftop',
-    at: '2026-12-19T23:10:26',
+    world: 'nelBlu',
+    at: '2026-12-19T22:04:51',
     access: 'group',
     people: [0, 12],
     photos: [
-      [5, 4],
-      [12, 1],
-      [18, 2],
-      [31, 3],
+      [6, 'nelBlu', [0.52, 0.48, 0.48]],
+      [13, 'nelBlu'],
     ],
   },
   {
-    world: 'hill',
-    at: '2026-12-20T00:24:37',
-    access: 'invite',
-    people: [2, 6],
+    world: 'echoes',
+    at: '2026-12-19T22:36:27',
+    access: 'public',
+    people: [2, 10],
     photos: [
-      [6, 1],
-      [15, 3],
-      [22, 2],
-      [34, 4],
+      [5, 'echoes', [0.22, 0.3, 0.5]],
+      [9, 'echoes'],
+    ],
+  },
+  {
+    world: 'newGeneration',
+    at: '2026-12-19T23:10:44',
+    access: 'friends',
+    people: [0, 5],
+    photos: [
+      [5, 'newGeneration'],
+      [8, 'newGeneration', [0.3, 0.3, 0.5]],
+      [19, 'newGeneration-night'],
+      [21, 'newGeneration-night', [0.4, 0.25, 0.45]],
     ],
   },
 ];
@@ -196,15 +162,12 @@ const wallClock = (at: string, addSeconds: number) => {
 const worldIdOf = (world: WorldKey) =>
   `wrld_00000000-0000-4000-8000-${pad(Object.keys(WORLDS).indexOf(world) + 1, 12)}`;
 
-/** 人の写っていない 0 番の写真を、ワールドの絵に使う。 */
-export const worldImages = Object.keys(WORLDS).map((world) => ({
-  world,
-  file: path.join(PHOTO_DIR, `${world}-0.jpg`),
-}));
+/** photos/ の中の写真の場所。ワールドの絵には、ワールドと同じ名前の写真を使う。 */
+export const photoPath = (name: string) => path.join(PHOTO_DIR, `${name}.jpg`);
 
 /** 画面に出すときに外へ取りに行かないよう、絵は URL の中に入れて渡す。 */
 const imageUrlOf = (world: WorldKey) =>
-  `data:image/jpeg;base64,${fs.readFileSync(path.join(PHOTO_DIR, `${world}-0.jpg`)).toString('base64')}`;
+  `data:image/jpeg;base64,${fs.readFileSync(photoPath(world)).toString('base64')}`;
 
 /** VRChat API が返す形の、見本のワールドの情報。ID から引く。 */
 const worldApiResponses = () =>
@@ -269,6 +232,8 @@ export interface Album {
   photos: string;
   /** worldApi.cjs が返す、ワールドの情報のファイル */
   worlds: string;
+  /** 写真のファイル名と、同じ写真を小さくした LP 用の絵の名前 */
+  prints: Map<string, string>;
 }
 
 /** 見本のログと写真を、VRChat が書き出す形で `root` に置く。 */
@@ -277,30 +242,33 @@ export const writeAlbum = async (root: string): Promise<Album> => {
   const photos = path.join(root, 'photos');
   fs.mkdirSync(logs, { recursive: true });
   fs.writeFileSync(
-    path.join(logs, 'output_log_2026-12-05_21-00-00.txt'),
+    path.join(logs, 'output_log_2026-12-12_21-00-00.txt'),
     `${VISITS.flatMap(logLinesOf).join('\n')}\n`,
   );
+  const prints = new Map<string, string>();
   await Promise.all(
-    VISITS.flatMap(({ world, at, photos: shots }) =>
-      shots.map(async ([minutes, shot]) => {
+    VISITS.flatMap(({ at, photos: shots }) =>
+      shots.map(async ([minutes, name, crop], index) => {
         const { day, time } = wallClock(at, minutes * 60);
         const dir = path.join(photos, day.slice(0, 2).join('-'));
         fs.mkdirSync(dir, { recursive: true });
-        const photo = new Transformer(
-          fs.readFileSync(path.join(PHOTO_DIR, `${world}-${shot}.jpg`)),
-        );
-        const { width, height } = await photo.metadata();
-        fs.writeFileSync(
-          path.join(
-            dir,
-            `VRChat_${day.join('-')}_${time.join('-')}.000_${width}x${height}.png`,
-          ),
-          await photo.png(),
-        );
+        const photo = new Transformer(fs.readFileSync(photoPath(name)));
+        let { width, height } = await photo.metadata();
+        if (crop) {
+          const [x, y, size] = crop;
+          const left = Math.round(x * width);
+          const top = Math.round(y * height);
+          width = Math.round(size * width);
+          height = Math.round(size * height);
+          photo.crop(left, top, width, height);
+        }
+        const file = `VRChat_${day.join('-')}_${time.join('-')}.${pad((minutes * 137 + index * 311 + 48) % 1000, 3)}_2560x1440.png`;
+        fs.writeFileSync(path.join(dir, file), await photo.png());
+        prints.set(file, `${name}-${index}`);
       }),
     ),
   );
   const worlds = path.join(root, 'worlds.json');
   fs.writeFileSync(worlds, JSON.stringify(worldApiResponses()));
-  return { logs, photos, worlds };
+  return { logs, photos, worlds, prints };
 };

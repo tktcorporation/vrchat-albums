@@ -12,7 +12,7 @@ import {
   test,
 } from '@playwright/test';
 
-import { type Album, worldImages, writeAlbum } from './landing/album';
+import { type Album, writeAlbum } from './landing/album';
 
 /**
  * LP に載せる画面写真を、見本のアルバムを開いた実際のアプリから撮る。
@@ -25,57 +25,67 @@ const outputDir = () =>
   process.env.LANDING_SAVE
     ? path.join(HERE, '../pages/public/screenshots')
     : test.info().outputPath('landing');
-const WINDOW = { width: 1280, height: 800 };
-/** 一覧の一部だけを大きく見せる画像の大きさ */
-const CLOSE_UP = { width: 900, height: 520 };
+/** 写真の場所を LP のスクリプトが読む。画面写真と一緒に変わるので、撮るたびに書き直す */
+const scenePath = () =>
+  process.env.LANDING_SAVE
+    ? path.join(HERE, '../pages/src/scene.json')
+    : test.info().outputPath('scene.json');
 const WEBP_QUALITY = 82;
-/** LP の帯に並べるワールド */
-const BAND_WORLDS = ['cafe', 'snow', 'shrine', 'aqua', 'library', 'hill'];
+/** 高さは上限。写真が途中で切れない高さまで縮めて撮る */
+const WINDOWS = {
+  wide: { width: 1280, height: 900 },
+  /** スマホに載せる、幅の狭い窓 */
+  narrow: { width: 800, height: 960 },
+};
+type WindowName = keyof typeof WINDOWS;
+const BOTTOM_GAP = 2;
+const PRINT_WIDTH = 480;
 
-const shoot = async (
-  page: Page,
-  name: string,
-  clip?: { x: number; y: number },
-) => {
-  const png = await page.screenshot({ clip: clip && { ...clip, ...CLOSE_UP } });
+const shoot = async (page: Page, name: string) => {
   fs.writeFileSync(
     path.join(outputDir(), `${name}.webp`),
-    await new Transformer(png).webp(WEBP_QUALITY),
+    await new Transformer(await page.screenshot()).webp(WEBP_QUALITY),
   );
 };
 
-/** LP の帯に使うワールドの絵と、リンクを貼ったときに出る画像を作る。 */
-const makeWorldImages = async (page: Page) => {
-  await Promise.all(
-    worldImages
-      .filter(({ world }) => BAND_WORLDS.includes(world))
-      .map(async ({ world, file }) => {
-        const image = new Transformer(fs.readFileSync(file)).resize(960);
-        fs.writeFileSync(
-          path.join(outputDir(), 'worlds', `${world}.webp`),
-          await image.webp(WEBP_QUALITY),
-        );
-      }),
+/** 画面に見えている写真の、絵の名前とファイル名、窓に対する位置と大きさ。 */
+const tilesOf = async (page: Page, { prints }: Album) => {
+  const tiles = await page.getByTestId('photo-tile').evaluateAll((elements) =>
+    elements.map((element) => {
+      const { x, y, width: w, height: h } = element.getBoundingClientRect();
+      const file = element.querySelector('button')?.ariaLabel ?? '';
+      return { file, x, y, w, h, isVisible: y < innerHeight };
+    }),
   );
-  const panels = worldImages
-    .slice(0, 5)
-    .map(
-      ({ file }) =>
-        `<i style="background-image:url(data:image/jpeg;base64,${fs.readFileSync(file).toString('base64')})"></i>`,
-    );
+  return tiles
+    .filter(({ isVisible }) => isVisible)
+    .map(({ file, x, y, w, h }) => ({ print: prints.get(file), x, y, w, h }));
+};
+
+/** LP の案内がリンクで貼られたときに出る絵。LP の 1 画面目と同じ、片づく途中の窓を描く。 */
+const makeShareImage = async (page: Page) => {
+  const read = (name: string) =>
+    `data:image/webp;base64,${fs.readFileSync(path.join(outputDir(), `${name}.webp`)).toString('base64')}`;
+  const prints: [string, number, number, number][] = [
+    ['lostWorlds-0', 640, 60, 8],
+    ['nelBlu-0', 930, 90, -7],
+    ['hanami-0', 560, 420, -9],
+    ['newGeneration-0', 960, 400, 7],
+  ];
   await page.setViewportSize({ width: 1200, height: 630 });
   await page.setContent(`
     <style>
-      body { margin: 0; height: 630px; background: #0c0c0f; color: #f1f1f3; font-family: Inter, 'Noto Sans CJK JP', sans-serif; }
-      div { display: flex; height: 400px; }
-      i { flex: 1; background: center / cover; }
-      i + i { margin-left: -52px; clip-path: polygon(56px 0, 100% 0, 100% 100%, 0 100%); }
-      h1 { margin: 48px 64px 0; font-size: 72px; line-height: 1; letter-spacing: -0.02em; }
-      p { margin: 24px 64px 0; font-size: 32px; line-height: 1; color: #a7a7ad; }
+      body { margin: 0; height: 630px; overflow: hidden; position: relative; background: #ff9d4d; color: #2a1203; font-family: Inter, 'Noto Sans CJK JP', sans-serif; }
+      h1 { position: absolute; left: 56px; top: 130px; margin: 0; font-size: 60px; line-height: 1.35; font-weight: 800; }
+      p { position: absolute; left: 56px; top: 480px; margin: 0; font-size: 28px; font-weight: 600; }
+      img { position: absolute; }
+      .window { left: 620px; top: 130px; width: 760px; border-radius: 10px; box-shadow: 0 20px 50px rgb(74 30 0 / 45%); }
+      .print { width: 230px; border: 6px solid #fff; box-shadow: 0 10px 24px rgb(74 30 0 / 45%); }
     </style>
-    <div>${panels.join('')}</div>
-    <h1>VRChat Albums</h1>
-    <p>VRChatの写真をワールドごとに見返せます</p>`);
+    <h1>VRChatの写真を<br>ワールドごとに<br>整理してくれる<br>アプリ</h1>
+    <p>VRChat Albums</p>
+    <img class="window" src="${read('wide/library')}">
+    ${prints.map(([name, x, y, turn]) => `<img class="print" style="left:${x}px;top:${y}px;rotate:${turn}deg" src="${read(`prints/${name}`)}">`).join('')}`);
   await page.waitForTimeout(500);
   await page.screenshot({
     path: path.join(outputDir(), 'og.jpg'),
@@ -83,6 +93,23 @@ const makeWorldImages = async (page: Page) => {
     scale: 'css',
   });
 };
+
+/** LP で散らかして見せる、1 枚ずつの写真を書き出す。 */
+const makePrints = (album: Album, names: Set<string | undefined>) =>
+  Promise.all(
+    [...album.prints]
+      .filter(([, name]) => names.has(name))
+      .map(async ([file, name]) => {
+        const [, year, month] = /_(\d+)-(\d+)-/.exec(file) ?? [];
+        const photo = fs.readFileSync(
+          path.join(album.photos, `${year}-${month}`, file),
+        );
+        fs.writeFileSync(
+          path.join(outputDir(), 'prints', `${name}.webp`),
+          await new Transformer(photo).resize(PRINT_WIDTH).webp(WEBP_QUALITY),
+        );
+      }),
+  );
 
 /** 絵と写真がすべて出そろい、出てくる動きも終わるまで待つ。 */
 const settled = async (page: Page) => {
@@ -110,8 +137,11 @@ const applyLandingFont = (page: Page) =>
   });
 
 const fillPath = async (page: Page, label: string, value: string) => {
-  await page.getByLabel(`input-${label}`).fill(value);
-  await page.getByLabel(`送信-${label}`).click();
+  // 前の設定の保存が終わると入力欄が読み直され、入れた文字が消えることがある
+  await expect(async () => {
+    await page.getByLabel(`input-${label}`).fill(value);
+    await page.getByLabel(`送信-${label}`).click({ timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
 };
 
 /** 写真に載った指の位置で出る選択の印を消す。窓の大きさを変えると印が戻るので、変えたあとに呼ぶ。 */
@@ -129,7 +159,10 @@ const moveAway = async (page: Page) => {
 };
 
 const capture = async (app: ElectronApplication, album: Album) => {
-  const resize = async (target: Page, size: typeof WINDOW) => {
+  const resize = async (
+    target: Page,
+    size: { width: number; height: number },
+  ) => {
     const window = await app.browserWindow(target);
     await window.evaluate((browserWindow, { width, height }) => {
       browserWindow.setContentSize(width, height);
@@ -142,7 +175,7 @@ const capture = async (app: ElectronApplication, album: Album) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await applyLandingFont(page);
   await page.getByText('同意する').click();
-  await resize(page, WINDOW);
+  await resize(page, WINDOWS.wide);
   await fillPath(page, 'VRChatログファイルディレクトリ', album.logs);
   await fillPath(page, '写真ディレクトリ', album.photos);
   await page.getByText('設定を確認して続ける').click();
@@ -155,49 +188,80 @@ const capture = async (app: ElectronApplication, album: Album) => {
   ).toHaveCount(0, { timeout: 20_000 });
   // 絵を読めなかったワールドは色の面になり、img が無くなる
   await expect(page.locator('.world-image img').first()).toBeVisible();
-  await settled(page);
-  await moveAway(page);
-  await shoot(page, 'library');
 
-  // ワールドを押すと、いた人が出る
-  await page.getByTestId('visit-trigger').first().click();
-  await settled(page);
-  await shoot(page, 'visit', { x: 0, y: 52 });
-  await page.keyboard.press('Escape');
+  /** 窓を広げてから、下の端が写真の切れ目に来る高さへ縮める */
+  const fit = async (size: { width: number; height: number }) => {
+    await resize(page, size);
+    await settled(page);
+    const bottoms = await page
+      .getByTestId('photo-tile')
+      .evaluateAll((tiles) =>
+        tiles.map((tile) => tile.getBoundingClientRect().bottom),
+      );
+    const height =
+      Math.max(...bottoms.filter((y) => y + BOTTOM_GAP <= size.height)) +
+      BOTTOM_GAP;
+    await resize(page, { width: size.width, height: Math.ceil(height) });
+    await settled(page);
+    await moveAway(page);
+  };
 
-  // ワールドと人の名前で探す
-  await page.getByLabel('検索を開く').click();
-  await page.getByRole('combobox').fill('m');
-  await expect(page.getByRole('option').first()).toBeVisible();
-  await settled(page);
-  await shoot(page, 'search', { x: 190, y: 52 });
-  await page.keyboard.press('Escape');
+  /** 同じ大きさの窓で、LP の場面を順に撮る。絵を重ねて切り替えるので、窓の大きさは変えない */
+  const shootScenes = async (name: WindowName) => {
+    await fit(WINDOWS[name]);
+    await shoot(page, `${name}/library`);
+    const size = await page.evaluate(() => ({
+      width: innerWidth,
+      height: innerHeight,
+    }));
+    const library = await tilesOf(page, album);
 
-  // 写真は別のウィンドウで開く
-  const [viewer] = await Promise.all([
-    app.waitForEvent('window'),
-    page.getByTestId('photo-tile').first().click(),
-  ]);
-  await viewer.emulateMedia({ colorScheme: 'dark' });
-  await applyLandingFont(viewer);
-  await expect(viewer.getByTestId('photo-viewer')).toBeVisible();
-  await resize(viewer, WINDOW);
-  await settled(viewer);
-  await shoot(viewer, 'viewer');
+    // ワールドを押すと、いた人が出る
+    await page.getByTestId('visit-trigger').first().click();
+    await settled(page);
+    await shoot(page, `${name}/people`);
+    const people = await page.locator(':popover-open').boundingBox();
+    await page.keyboard.press('Escape');
 
-  // スマホに載せる、幅の狭い窓
-  await viewer.close();
-  await resize(page, { width: 800, height: 800 });
-  await settled(page);
-  await moveAway(page);
-  await shoot(page, 'library-narrow');
+    // 一緒にいた人の名前で探す
+    await page.getByLabel('検索を開く').click();
+    await page.getByRole('combobox').fill('momo');
+    await expect(page.getByRole('option').first()).toBeVisible();
+    await settled(page);
+    await shoot(page, `${name}/typing`);
+    const typing = await page.getByRole('search').boundingBox();
+    await page.getByRole('option').first().click();
+    await settled(page);
+    await moveAway(page);
+    await shoot(page, `${name}/found`);
+    const found = await tilesOf(page, album);
+    await page.getByLabel('検索を解除').click();
+    await settled(page);
+    return { ...size, library, people, typing, found };
+  };
 
-  await makeWorldImages(page);
+  const wide = await shootScenes('wide');
+  const narrow = await shootScenes('narrow');
+  await makePrints(
+    album,
+    new Set(
+      [wide, narrow]
+        .flatMap(({ library, found }) => [...library, ...found])
+        .map(({ print }) => print),
+    ),
+  );
+  fs.writeFileSync(
+    scenePath(),
+    `${JSON.stringify({ wide, narrow }, null, 2)}\n`,
+  );
+  await makeShareImage(page);
 };
 
 test('LP の画面写真', async () => {
   test.setTimeout(120_000);
-  fs.mkdirSync(path.join(outputDir(), 'worlds'), { recursive: true });
+  for (const name of ['wide', 'narrow', 'prints']) {
+    fs.mkdirSync(path.join(outputDir(), name), { recursive: true });
+  }
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'landing-'));
   try {
     const album = await writeAlbum(root);
