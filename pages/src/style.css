@@ -1,0 +1,581 @@
+/* 地の色はアプリのアイコンのオレンジ。画面写真の外側は明るく、暗いアプリの窓を際立たせる。 */
+:root {
+  --page: #ff9d4d;
+  --paper: #fff;
+  --text: #2a1203;
+  --gutter: clamp(1.25rem, 5vw, 4rem);
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+body {
+  background: var(--page);
+  color: var(--text);
+  font-family:
+    'Zen Maru Gothic', 'Hiragino Maru Gothic ProN', 'Yu Gothic UI', sans-serif;
+  font-weight: 500;
+  font-feature-settings: 'palt';
+  line-height: 1.8;
+  overflow-x: clip;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+ul {
+  list-style: none;
+  padding: 0;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+  border-radius: 0.25rem;
+}
+
+:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 4px;
+}
+
+::selection {
+  background: var(--text);
+  color: #fff;
+}
+
+/* 対応したブラウザでは、言葉の途中や 1、2 文字だけの行で折り返さない */
+p {
+  word-break: auto-phrase;
+  text-wrap: pretty;
+}
+
+h1,
+h2 {
+  font-weight: 900;
+  line-height: 1.35;
+  /* 折り返しは HTML の wbr の所だけにする */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-size: clamp(min(2.25rem, 8.3vw), 3.6vw, 3.75rem);
+}
+
+h2 {
+  font-size: clamp(min(2rem, 7.7vw), 3.3vw, 3.25rem);
+}
+
+.wrap {
+  max-width: 88rem;
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+/* 1 つの窓を画面に留め、送ると中の場面が進む */
+.stage {
+  --bar: 4rem;
+  /* 画面写真の縦横比。vite.config.ts が scene.json から渡す */
+  --ratio: calc(var(--wide));
+  overflow: clip;
+  padding-bottom: 3rem;
+}
+
+.site-header {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  height: var(--bar);
+  padding-inline: clamp(1.25rem, 3vw, 2.5rem);
+  font-size: 0.9375rem;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin-right: auto;
+  font-weight: 700;
+}
+
+.brand img {
+  border-radius: 0.5rem;
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.github,
+.site-footer a {
+  padding-block: 0.375rem;
+}
+
+.github:hover,
+.site-footer a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+}
+
+.button,
+.tidy {
+  border: 0;
+  border-radius: 999px;
+  background: var(--text);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.button {
+  display: inline-block;
+  padding: 1.125rem 1.875rem;
+}
+
+.button:hover,
+.tidy:hover {
+  background: #4a2410;
+}
+
+.brand,
+.button-small {
+  white-space: nowrap;
+}
+
+.button-small {
+  padding: 0.75rem 1.125rem;
+  font-size: 0.875rem;
+}
+
+.fine {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.captions {
+  position: relative;
+  /* 散らかった写真が入手のボタンに重ならないよう、文を手前に置く */
+  z-index: 1;
+  padding-inline: var(--gutter);
+  text-align: center;
+}
+
+.caption {
+  padding-block: 0.75rem;
+}
+
+.caption p:not(.fine) {
+  margin-top: 0.5rem;
+  font-size: 1.0625rem;
+}
+
+.caption .action {
+  justify-content: center;
+  margin-top: 1.25rem;
+}
+
+.scene {
+  --left: 0;
+  --top: 0;
+  --scale: 1;
+  position: relative;
+  container-type: inline-size;
+  width: min(70rem, 100% - 2 * var(--gutter));
+  margin: 1.5rem auto 0;
+}
+
+.frame,
+.prints {
+  aspect-ratio: var(--ratio);
+  border-radius: clamp(0.5rem, 0.9vw, 0.75rem);
+}
+
+.frame {
+  overflow: hidden;
+  background: #111;
+  box-shadow: 0 1.5rem 3rem -1rem rgb(74 30 0 / 45%);
+}
+
+.camera {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+  transform: scale(var(--scale))
+    translate(calc(var(--left) * 1cqw), calc(var(--top) * 1cqw));
+  transition: transform 0.9s cubic-bezier(0.5, 0, 0.1, 1);
+}
+
+.frame > .camera {
+  position: relative;
+}
+
+.camera picture img,
+.shot {
+  width: 100%;
+}
+
+.shot {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+
+[data-shot='people'] .shot-people,
+[data-shot='typing'] .shot-typing,
+[data-shot='found'] .shot-found {
+  opacity: 1;
+}
+
+.prints {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* 散らかった写真は窓の外まで出る。探した後だけ、窓の下で切れる写真がある */
+[data-shot='found'] .prints {
+  overflow: hidden;
+}
+
+.slot,
+.print {
+  position: absolute;
+  left: calc(var(--x) * 1cqw);
+  top: calc(var(--y) * 1cqw);
+  width: calc(var(--w) * 1cqw);
+  height: calc(var(--h) * 1cqw);
+}
+
+/* 写真が入る前の空の場所。写真が動いている間だけ、画面写真に写った写真を隠す */
+.slot {
+  background: #1b1b1d;
+  opacity: 0;
+}
+
+.slot-library {
+  outline: 0.12cqw dashed #808088;
+  outline-offset: -0.35cqw;
+  transition: opacity 0.2s 0.9s;
+}
+
+.messy .slot-library,
+.moving .slot-found {
+  opacity: 1;
+}
+
+.messy .slot-library {
+  transition: none;
+}
+
+.print {
+  overflow: hidden;
+  border-radius: 0.2cqw;
+  transition:
+    transform 0.9s cubic-bezier(0.35, 1.1, 0.45, 1) var(--delay, 0s),
+    box-shadow 0.5s var(--delay, 0s);
+}
+
+.print img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.print.out {
+  opacity: 0;
+}
+
+.messy .print {
+  transform: translate(calc(var(--dx) * 1cqw), calc(var(--dy) * 1cqw))
+    rotate(var(--turn)) scale(0.82);
+  box-shadow:
+    0 0 0 0.55cqw #fff,
+    0 0.9cqw 1.6cqw 0.4cqw rgb(74 30 0 / 40%);
+}
+
+/* 探すと、いなかった時の写真が抜け、残りが詰まる */
+[data-shot='people'] .prints,
+[data-shot='typing'] .prints {
+  opacity: 0;
+}
+
+[data-shot='found'] .print {
+  transition:
+    left 0.8s cubic-bezier(0.5, 0, 0.1, 1) 0.35s,
+    top 0.8s cubic-bezier(0.5, 0, 0.1, 1) 0.35s,
+    width 0.8s cubic-bezier(0.5, 0, 0.1, 1) 0.35s,
+    height 0.8s cubic-bezier(0.5, 0, 0.1, 1) 0.35s,
+    transform 0.4s,
+    opacity 0.4s;
+}
+
+[data-shot='found'] .print.out {
+  transform: scale(0.85);
+}
+
+.tidy {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  top: 48%;
+  translate: -50% -50%;
+  padding: 1.5rem 2.75rem;
+  font-size: 1.375rem;
+  box-shadow:
+    0 0 0 6px #fff,
+    0 1rem 2rem rgb(0 0 0 / 40%);
+  white-space: nowrap;
+}
+
+/* 片づいた後は、窓の中身の邪魔をしない隅へ退く */
+.scene:not(.messy) .tidy {
+  top: auto;
+  left: 1.125rem;
+  bottom: max(1.125rem, var(--below, 0px) + 1.125rem);
+  translate: none;
+  padding: 0.75rem 1.25rem;
+  font-size: 0.9375rem;
+  background: #fff;
+  color: var(--text);
+  box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 40%);
+}
+
+/* 暗い窓の上では、濃い色の枠が見えない */
+.scene:not(.messy) .tidy:focus-visible {
+  outline-color: #fff;
+}
+
+.live {
+  height: 340svh;
+}
+
+.live .stage {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  padding-bottom: 0;
+  /* 2 場面目からは窓の全体が収まる大きさ。1 場面目は文が高い分だけ、下が画面の外へ出る */
+  --fit: calc((100svh - var(--bar) - 11rem) * var(--ratio));
+  --width: min(70rem, 100vw - 2 * var(--gutter), max(36rem, var(--fit)));
+}
+
+.live .caption {
+  position: absolute;
+  inset-inline: var(--gutter);
+  opacity: 0;
+  translate: 0 0.75rem;
+  transition:
+    opacity 0.25s,
+    translate 0.4s;
+}
+
+.live .caption.on {
+  opacity: 1;
+  translate: 0;
+  transition-delay: 0.15s;
+}
+
+/* 見えていない文は、重なった下のボタンを塞がないようにする */
+.live .caption:not(.on) {
+  pointer-events: none;
+}
+
+.live .scene {
+  position: absolute;
+  inset-inline: 0;
+  --head: calc(var(--bar) + var(--caption) + 1.25rem);
+  /* 縦に長い画面では、余った高さの一部を窓の上に回す */
+  --window-top: calc(
+    var(--head) +
+      max(0px, 100svh - var(--head) - var(--width) / var(--ratio) - 2rem) / 3
+  );
+  /* 窓の下の、画面の外へ出た分 */
+  --below: calc(var(--window-top) + var(--width) / var(--ratio) - 100svh);
+  top: var(--window-top);
+  width: var(--width);
+  margin: 0 auto;
+  transition: top 0.7s cubic-bezier(0.5, 0, 0.1, 1);
+}
+
+.live[data-step='0'] .button-small,
+.story:not(.live) .button-small {
+  display: none;
+}
+
+.live:not([data-step='0']) .tidy {
+  opacity: 0;
+}
+
+.closing {
+  background: var(--paper);
+  padding-block: clamp(3.5rem, 6vw, 5.5rem);
+}
+
+.closing > .wrap {
+  display: grid;
+  grid-template-columns: auto minmax(0, 28rem);
+  align-items: end;
+  justify-content: space-between;
+  gap: 2.5rem 4rem;
+}
+
+.closing .action {
+  margin-top: 1.75rem;
+}
+
+.closing li {
+  padding-block: 0.875rem;
+  border-top: 1px solid rgb(42 18 3 / 18%);
+  word-break: auto-phrase;
+}
+
+.site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem 3rem;
+  padding-block: 1.5rem 2rem;
+  font-size: 0.8125rem;
+}
+
+.site-footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+
+.toast {
+  position: fixed;
+  z-index: 2;
+  inset: auto 1rem 1.5rem;
+  width: fit-content;
+  margin-inline: auto;
+  padding: 0.75rem 1.25rem;
+  border-radius: 0.5rem;
+  background: var(--text);
+  color: #fff;
+  font-size: 0.875rem;
+}
+
+/* 隠すと文字が入っても読み上げられないので、空のときは大きさだけを無くす */
+.toast:empty {
+  padding: 0;
+}
+
+@media (max-width: 860px) {
+  .closing > .wrap {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 700px) {
+  .stage {
+    --bar: 3.75rem;
+    --ratio: calc(var(--narrow));
+  }
+
+  .scene {
+    width: calc(100% - 1.5rem);
+  }
+
+  .live .stage {
+    --fit: calc((100svh - var(--bar) - 9.5rem) * var(--ratio));
+    --width: min(100vw - 1.5rem, max(17rem, var(--fit)));
+  }
+
+  .print {
+    border-radius: 0.4cqw;
+  }
+
+  .messy .print {
+    box-shadow:
+      0 0 0 0.9cqw #fff,
+      0 1.4cqw 2.4cqw 0.6cqw rgb(74 30 0 / 40%);
+  }
+
+  .tidy {
+    padding: 1.25rem 2.25rem;
+    font-size: 1.25rem;
+  }
+
+  .scene:not(.messy) .tidy {
+    left: auto;
+    right: 0.75rem;
+  }
+
+  .github {
+    display: none;
+  }
+}
+
+/* 横向きのスマホのように低い画面では、窓の全体が入るよう、文と窓を左右に置く */
+@media (min-width: 32rem) and (max-height: 37.5rem) {
+  .live .stage {
+    --fit: calc((100svh - var(--bar) - 2.5rem) * var(--ratio));
+    /* 散らかった写真が窓の左右へはみ出す分と、入手のボタンが 1 行で入る列を空ける */
+    --width: min(
+      50vw,
+      var(--fit),
+      (100vw - 2 * var(--gutter) - 16.5rem) / 1.15
+    );
+    --room: calc(var(--width) * 1.15);
+    --column: min(30rem, 100vw - 2 * var(--gutter) - var(--room));
+    --side: calc((100vw - var(--column) - var(--room)) / 2);
+  }
+
+  .live .captions {
+    position: static;
+    text-align: start;
+  }
+
+  .live .caption {
+    z-index: 1;
+    inset: var(--bar) auto 0 var(--side);
+    width: var(--column);
+    align-content: center;
+  }
+
+  .live .caption :is(h1, h2) {
+    font-size: min(2.5rem, var(--column) / 10.5);
+  }
+
+  .live .caption .action {
+    justify-content: start;
+  }
+
+  .live .scene {
+    --window-top: calc(
+      (100svh + var(--bar) - var(--width) / var(--ratio) - 1.5rem) / 2
+    );
+    inset-inline: auto var(--side);
+  }
+}
+
+@media (max-width: 22.5rem) {
+  .button-small {
+    padding-inline: 0.75rem;
+    font-size: 0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
