@@ -94,8 +94,9 @@ export interface Translations {
   visit: {
     playerCount: string;
     copyPlayers: string;
-    world: string;
     instance: string;
+    openWorld: string;
+    openInstance: string;
     copyWorldUrl: string;
     copyInstanceUrl: string;
   };

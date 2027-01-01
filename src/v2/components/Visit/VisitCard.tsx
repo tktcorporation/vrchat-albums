@@ -1,19 +1,13 @@
-import { format } from 'date-fns';
-import { Copy, Share2 } from 'lucide-react';
+import { Share2 } from 'lucide-react';
 import { type ReactNode, useId, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { trpcReact } from '@/trpc';
 
-import { useToast } from '../../hooks/use-toast';
 import { useI18n } from '../../i18n/store';
-import {
-  getInstanceType,
-  getInstanceTypeLabel,
-} from '../../utils/instanceTypeUtils';
 import type { Visit } from '../PhotoGallery/dayGroups';
+import { CopyButton } from './CopyButton';
 import type { useVisit } from './useVisit';
-import { VisitLinks } from './VisitLinks';
+import { VisitHeading } from './VisitHeading';
 import { useShareVisit } from './VisitShareDialog';
 import { WorldImage } from './WorldImage';
 
@@ -127,12 +121,7 @@ const VisitCardBody = ({
   onShare: () => void;
 }) => {
   const { t } = useI18n();
-  const { toast } = useToast();
-  const copyText = trpcReact.electronUtil.copyTextToClipboard.useMutation({
-    onSuccess: () => toast({ title: t('locationHeader.copied') }),
-  });
-  const { name, players, urls } = details;
-  const type = getInstanceType(visit.worldInfo?.worldInstanceId ?? null);
+  const { name, players, playerCount } = details;
 
   return (
     <>
@@ -142,24 +131,15 @@ const VisitCardBody = ({
         className="aspect-video w-full"
       />
       <div className="px-4 pt-3.5 pb-4">
-        <h3 className="text-base leading-snug font-semibold">{name}</h3>
-        <p className="mt-0.5 flex items-center gap-2 text-sm text-muted-foreground tabular-nums">
-          <time dateTime={visit.joinDateTime.toISOString()}>
-            {format(visit.joinDateTime, 'H:mm')}
-          </time>
-          {type && <span>{getInstanceTypeLabel(type)}</span>}
-          {players && players.length > 0 && (
-            <span>
-              {t('visit.playerCount').replace(
-                '{count}',
-                String(players.length),
-              )}
-            </span>
-          )}
-        </p>
-        {urls && <VisitLinks urls={urls} className="mt-2 -mr-2 -ml-3" />}
+        <VisitHeading
+          as="h3"
+          name={name}
+          worldInfo={visit.worldInfo}
+          joinedAt={visit.joinDateTime}
+          playerCount={playerCount}
+        />
         {players && players.length > 0 && (
-          <div className="mt-2.5 -mr-2 flex items-start gap-1">
+          <div className="mt-3 -mr-1 flex items-start gap-1">
             <ul className="flex max-h-32 min-w-0 flex-1 flex-wrap gap-x-3 gap-y-1 overflow-y-auto text-sm">
               {players.map((player) => (
                 <li key={player.id} className="max-w-full truncate">
@@ -167,21 +147,13 @@ const VisitCardBody = ({
                 </li>
               ))}
             </ul>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="-my-1.5 text-muted-foreground"
-              aria-label={t('visit.copyPlayers')}
-              title={t('visit.copyPlayers')}
-              onClick={() =>
-                copyText.mutate(players.map((p) => p.playerName).join('\n'))
-              }
-            >
-              <Copy aria-hidden className="size-4" />
-            </Button>
+            <CopyButton
+              text={players.map((p) => p.playerName).join('\n')}
+              label={t('visit.copyPlayers')}
+            />
           </div>
         )}
-        {urls && (
+        {visit.worldInfo && (
           <Button
             variant="secondary"
             size="sm"

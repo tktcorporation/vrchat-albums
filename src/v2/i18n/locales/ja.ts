@@ -69,8 +69,9 @@ const ja: Translations = {
   visit: {
     playerCount: '{count}人',
     copyPlayers: 'いた人の名前をコピー',
-    world: 'ワールド',
     instance: 'インスタンス',
+    openWorld: 'ワールドのページを開く',
+    openInstance: 'インスタンスのページを開く',
     copyWorldUrl: 'ワールドのURLをコピー',
     copyInstanceUrl: 'インスタンスのURLをコピー',
   },

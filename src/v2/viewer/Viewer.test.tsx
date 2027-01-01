@@ -60,7 +60,6 @@ vi.mock('../components/Visit/useVisit', () => ({
     name: 'World',
     players: [{ id: '1', playerName: 'Alice' }],
     playerCount: 1,
-    urls: { world: 'https://example.com/world', instance: null },
   }),
 }));
 vi.mock('../components/Visit/WorldImage', () => ({ WorldImage: () => null }));
@@ -383,10 +382,23 @@ describe('写真のウィンドウ', () => {
   });
 
   it.each([
-    ['ワールド', '開けません'],
+    ['World', '開けません'],
     ['ワールドのURLをコピー', '写せません'],
   ])('情報の「%s」に失敗したら、このウィンドウで知らせる', (name, message) => {
-    open();
+    open({
+      ...session,
+      visits: [
+        {
+          key: 'a',
+          worldInfo: {
+            worldId: 'wrld_1',
+            worldName: 'World',
+            worldInstanceId: '',
+          },
+          joinDateTime: takenAt,
+        },
+      ],
+    });
     press('i', { code: 'KeyI' });
     fireEvent.click(screen.getByRole('button', { name }));
     expect(screen.getByText(message)).toBeTruthy();

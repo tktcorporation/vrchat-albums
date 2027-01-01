@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 
 import { useI18n } from '../../i18n/store';
-import { visitUrls } from '../../utils/vrchatUrls';
 import type { Visit } from '../PhotoGallery/dayGroups';
 import { useDetailsReady } from './detailsReady';
 import { useSessionPlayers } from './hooks/useSessionPlayers';
@@ -41,6 +40,5 @@ export const useVisit = ({
     world,
     players,
     playerCount: players?.length ?? null,
-    urls: worldInfo ? visitUrls(worldInfo) : null,
   };
 };
