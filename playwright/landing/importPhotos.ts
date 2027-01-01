@@ -69,7 +69,9 @@ for (const [index, file] of originals.entries()) {
 
   const left = findEmbeddedMetadata(photo);
   if (left.length > 0) {
-    consola.error(`${file}: 付帯情報が残りました（${left.join('、')}）`);
+    consola.error(
+      `${withoutIds(file)}: 付帯情報が残りました（${left.join('、')}）`,
+    );
     process.exit(1);
   }
   const name = `${String(index + 1).padStart(2, '0')}.jpg`;

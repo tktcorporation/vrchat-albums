@@ -86,6 +86,7 @@ h2 {
 /* 1 つの窓を画面に留め、送ると中の場面が進む */
 .stage {
   --bar: 4rem;
+  --ratio: calc(1280 / 872);
   overflow: clip;
   padding-bottom: 3rem;
 }
@@ -190,7 +191,6 @@ h2 {
 }
 
 .scene {
-  --ratio: calc(1280 / 872);
   --left: 0;
   --top: 0;
   --scale: 1;
@@ -366,6 +366,9 @@ h2 {
   top: 0;
   height: 100svh;
   padding-bottom: 0;
+  /* 2 場面目からは窓の全体が収まる大きさ。1 場面目は文が高い分だけ、下が画面の外へ出る */
+  --fit: calc((100svh - var(--bar) - 11rem) * var(--ratio));
+  --width: min(70rem, 100vw - 2 * var(--gutter), max(36rem, var(--fit)));
 }
 
 .live .caption {
@@ -384,12 +387,14 @@ h2 {
   transition-delay: 0.15s;
 }
 
-/* 2 場面目からは窓の全体が収まる大きさ。1 場面目は文が高い分だけ、下が画面の外へ出る */
+/* 見えていない文は、重なった下のボタンを塞がないようにする */
+.live .caption:not(.on) {
+  pointer-events: none;
+}
+
 .live .scene {
-  --fit: calc((100svh - var(--bar) - 11rem) * var(--ratio));
   position: absolute;
   inset-inline: 0;
-  --width: min(70rem, 100vw - 2 * var(--gutter), max(44rem, var(--fit)));
   --head: calc(var(--bar) + var(--caption) + 1.25rem);
   /* 縦に長い画面では、余った高さの一部を窓の上に回す */
   --window-top: calc(
@@ -478,14 +483,14 @@ h2 {
 @media (max-width: 700px) {
   .stage {
     --bar: 3.75rem;
+    --ratio: calc(800 / 917);
   }
 
   .scene {
-    --ratio: calc(800 / 917);
     width: calc(100% - 1.5rem);
   }
 
-  .live .scene {
+  .live .stage {
     --fit: calc((100svh - var(--bar) - 9.5rem) * var(--ratio));
     --width: min(100vw - 1.5rem, max(17rem, var(--fit)));
   }
@@ -512,6 +517,43 @@ h2 {
 
   .github {
     display: none;
+  }
+}
+
+/* 横向きのスマホのように低い画面では、窓の全体が入るよう、文と窓を左右に置く */
+@media (min-width: 32rem) and (max-height: 37.5rem) {
+  .live .stage {
+    --fit: calc((100svh - var(--bar) - 2.5rem) * var(--ratio));
+    --width: min(50vw, var(--fit));
+    /* 散らかった写真が窓の左右へはみ出す分を空ける */
+    --room: calc(var(--width) * 1.15);
+    --column: min(30rem, 100vw - 2 * var(--gutter) - var(--room));
+    --side: calc((100vw - var(--column) - var(--room)) / 2);
+  }
+
+  .live .captions {
+    position: static;
+    text-align: start;
+  }
+
+  .live .caption {
+    z-index: 1;
+    inset: var(--bar) auto 0 var(--side);
+    width: var(--column);
+    align-content: center;
+  }
+
+  .live .caption :is(h1, h2) {
+    font-size: min(2.5rem, var(--column) / 10.5);
+  }
+
+  .live .caption .action {
+    justify-content: start;
+  }
+
+  .live .scene {
+    --window-top: calc(var(--bar) + 0.5rem);
+    inset-inline: auto var(--side);
   }
 }
 

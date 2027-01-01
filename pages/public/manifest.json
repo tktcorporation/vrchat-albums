@@ -1,10 +1,10 @@
 {
   "name": "VRChat Albums",
   "short_name": "VRChat Albums",
-  "description": "VRChatの写真をワールドごとに見返せるアプリ",
+  "description": "VRChatの写真をワールドごとに整理してくれるアプリ",
   "start_url": "./",
   "display": "browser",
-  "theme_color": "#0c0c0f",
-  "background_color": "#0c0c0f",
+  "theme_color": "#ff9d4d",
+  "background_color": "#ff9d4d",
   "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }]
 }

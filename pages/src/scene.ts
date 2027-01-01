@@ -268,6 +268,7 @@ if (isMessy()) {
 addEventListener('scroll', follow, { passive: true });
 addEventListener('resize', () => {
   setVars(story, { caption: `${captions[step].offsetHeight}px` });
+  follow();
 });
 isNarrow.addEventListener('change', () => {
   lay();
