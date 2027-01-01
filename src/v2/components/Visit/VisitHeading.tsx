@@ -33,7 +33,7 @@ const PageLink = ({
     <button
       type="button"
       title={label}
-      className="min-w-0 text-left break-words underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+      className="max-w-full min-w-0 text-left break-words underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
       onClick={() => openUrl.mutate(url)}
     >
       {children}
