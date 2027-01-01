@@ -1,18 +1,14 @@
 import { format } from 'date-fns';
-import { ArrowUpRight, Calendar, Folder, Image, Maximize } from 'lucide-react';
+import { Calendar, Folder, Image, Maximize } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { cn } from '@/components/lib/utils';
-import { Button } from '@/components/ui/button';
 import { trpcReact } from '@/trpc';
 
 import { useVisit } from '../components/Visit/useVisit';
+import { VisitHeading } from '../components/Visit/VisitHeading';
 import { WorldImage } from '../components/Visit/WorldImage';
 import { useI18n } from '../i18n/store';
-import {
-  getInstanceType,
-  getInstanceTypeLabel,
-} from '../utils/instanceTypeUtils';
 import type { ViewerPhoto, ViewerVisit } from './session';
 import type { Size } from './zoom';
 
@@ -32,12 +28,20 @@ const Row = ({ icon, children }: { icon: ReactNode; children: ReactNode }) => (
   </li>
 );
 
+/** ボタンを押しても入力の対象を移さない。Space がスライドショーではなく、押したボタンに取られるため。文字の選択は妨げない。 */
+const keepFocusOnPress = (event: React.MouseEvent<HTMLElement>) => {
+  if (event.target instanceof Element && event.target.closest('button')) {
+    event.preventDefault();
+  }
+};
+
 /** 写真を撮ったワールドと、ファイルの情報 */
 export const InfoPanel = ({
   photo,
   size,
   visit,
   onShowInFolder,
+  onError,
   className,
 }: {
   photo: ViewerPhoto;
@@ -45,14 +49,13 @@ export const InfoPanel = ({
   size: Size;
   visit: ViewerVisit;
   onShowInFolder: () => void;
+  onError: (error: unknown) => void;
   className?: string;
 }) => {
   const { t } = useI18n();
-  const { name, players, worldUrl } = useVisit(visit);
-  const openUrl = trpcReact.electronUtil.openUrlInDefaultBrowser.useMutation();
+  const { name, players, playerCount } = useVisit(visit);
   const { data: fileSize } =
     trpcReact.vrchatPhoto.getVRChatPhotoFileSize.useQuery(photo.path);
-  const type = getInstanceType(visit.worldInfo?.worldInstanceId ?? null);
 
   return (
     <aside
@@ -68,34 +71,15 @@ export const InfoPanel = ({
           size="large"
           className="aspect-video w-full rounded-media"
         />
-        <div className="mt-3 flex items-start gap-2">
-          <h2 className="min-w-0 flex-1 text-base leading-snug font-semibold break-words">
-            {name}
-          </h2>
-          {worldUrl && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="VRChat"
-              title="VRChat"
-              className="-mt-1 -mr-1 text-muted-foreground"
-              onClick={() => openUrl.mutate(worldUrl)}
-            >
-              <ArrowUpRight aria-hidden className="size-4" />
-            </Button>
-          )}
+        <div className="mt-3" onMouseDown={keepFocusOnPress}>
+          <VisitHeading
+            as="h2"
+            name={name}
+            worldInfo={visit.worldInfo}
+            playerCount={playerCount}
+            onError={onError}
+          />
         </div>
-        <p className="mt-0.5 flex gap-2 text-muted-foreground tabular-nums">
-          {type && <span>{getInstanceTypeLabel(type)}</span>}
-          {players && players.length > 0 && (
-            <span>
-              {t('visit.playerCount').replace(
-                '{count}',
-                String(players.length),
-              )}
-            </span>
-          )}
-        </p>
         {players && players.length > 0 && (
           <ul className="mt-3 flex flex-wrap gap-x-3 gap-y-1">
             {players.map((player) => (

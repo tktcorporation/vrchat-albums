@@ -1,19 +1,13 @@
-import { format } from 'date-fns';
-import { ArrowUpRight, Copy, Share2 } from 'lucide-react';
+import { Share2 } from 'lucide-react';
 import { type ReactNode, useId, useRef, useState } from 'react';
 
-import { cn } from '@/components/lib/utils';
 import { Button } from '@/components/ui/button';
-import { trpcReact } from '@/trpc';
 
-import { useToast } from '../../hooks/use-toast';
 import { useI18n } from '../../i18n/store';
-import {
-  getInstanceType,
-  getInstanceTypeLabel,
-} from '../../utils/instanceTypeUtils';
 import type { Visit } from '../PhotoGallery/dayGroups';
+import { CopyButton } from './CopyButton';
 import type { useVisit } from './useVisit';
+import { VisitHeading } from './VisitHeading';
 import { useShareVisit } from './VisitShareDialog';
 import { WorldImage } from './WorldImage';
 
@@ -127,13 +121,7 @@ const VisitCardBody = ({
   onShare: () => void;
 }) => {
   const { t } = useI18n();
-  const { toast } = useToast();
-  const openUrl = trpcReact.electronUtil.openUrlInDefaultBrowser.useMutation();
-  const copyText = trpcReact.electronUtil.copyTextToClipboard.useMutation({
-    onSuccess: () => toast({ title: t('locationHeader.copied') }),
-  });
-  const { name, players, worldUrl } = details;
-  const type = getInstanceType(visit.worldInfo?.worldInstanceId ?? null);
+  const { name, players, playerCount } = details;
 
   return (
     <>
@@ -143,65 +131,38 @@ const VisitCardBody = ({
         className="aspect-video w-full"
       />
       <div className="px-4 pt-3.5 pb-4">
-        <h3 className="text-base leading-snug font-semibold">{name}</h3>
-        <p className="mt-0.5 flex items-center gap-2 text-sm text-muted-foreground tabular-nums">
-          <time dateTime={visit.joinDateTime.toISOString()}>
-            {format(visit.joinDateTime, 'H:mm')}
-          </time>
-          {type && <span>{getInstanceTypeLabel(type)}</span>}
-          {players && players.length > 0 && (
-            <span>
-              {t('visit.playerCount').replace(
-                '{count}',
-                String(players.length),
-              )}
-            </span>
-          )}
-        </p>
+        <VisitHeading
+          as="h3"
+          name={name}
+          worldInfo={visit.worldInfo}
+          joinedAt={visit.joinDateTime}
+          playerCount={playerCount}
+        />
         {players && players.length > 0 && (
-          <ul className="-mr-2 mt-3 flex max-h-32 flex-wrap gap-x-3 gap-y-1 overflow-y-auto pr-2 text-sm">
-            {players.map((player) => (
-              <li key={player.id} className="max-w-full truncate">
-                {player.playerName}
-              </li>
-            ))}
-          </ul>
-        )}
-        {worldUrl && (
-          <div className="mt-4 flex items-center gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              className="flex-1"
-              onClick={() => openUrl.mutate(worldUrl)}
-            >
-              VRChat
-              <ArrowUpRight aria-hidden className="size-4" />
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              className="flex-1"
-              onClick={onShare}
-            >
-              {t('locationHeader.share')}
-              <Share2 aria-hidden className="size-4" />
-            </Button>
-            <Button
-              variant="secondary"
-              size="icon-sm"
-              className={cn(!players?.length && 'hidden')}
-              aria-label={t('visit.copyPlayers')}
-              title={t('visit.copyPlayers')}
-              onClick={() =>
-                copyText.mutate(
-                  (players ?? []).map((p) => p.playerName).join('\n'),
-                )
-              }
-            >
-              <Copy aria-hidden className="size-4" />
-            </Button>
+          <div className="mt-3 -mr-1 flex items-start gap-1">
+            <ul className="flex max-h-32 min-w-0 flex-1 flex-wrap gap-x-3 gap-y-1 overflow-y-auto text-sm">
+              {players.map((player) => (
+                <li key={player.id} className="max-w-full truncate">
+                  {player.playerName}
+                </li>
+              ))}
+            </ul>
+            <CopyButton
+              text={players.map((p) => p.playerName).join('\n')}
+              label={t('visit.copyPlayers')}
+            />
           </div>
+        )}
+        {visit.worldInfo && (
+          <Button
+            variant="secondary"
+            size="sm"
+            className="mt-4 w-full"
+            onClick={onShare}
+          >
+            {t('locationHeader.share')}
+            <Share2 aria-hidden className="size-4" />
+          </Button>
         )}
       </div>
     </>

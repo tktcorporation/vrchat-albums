@@ -43,7 +43,6 @@ export const electronUtilRouter = () =>
     }),
     copyTextToClipboard: procedure.input(z.string()).mutation(async (ctx) => {
       await getHost().shell.writeClipboardText(ctx.input);
-      eventEmitter.emit('toast', 'copied');
     }),
     /**
      * 単一の画像ファイルパスをクリップボードにコピーする

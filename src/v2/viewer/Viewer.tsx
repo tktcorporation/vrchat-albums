@@ -50,7 +50,7 @@ import { usePhotoActions } from '../hooks/usePhotoActions';
 import { useI18n } from '../i18n/store';
 import { isMac, shortcutLabel } from '../lib/platform';
 import { useViewerPanels } from '../stores/viewerPanels';
-import { parseErrorFromTRPC } from '../types/errors';
+import { extractStructuredError } from '../types/errorSchemas';
 import { Filmstrip } from './Filmstrip';
 import { InfoPanel } from './InfoPanel';
 import { PhotoStage } from './PhotoStage';
@@ -158,12 +158,15 @@ export const Viewer = ({
 
   useEffect(() => rememberPhoto(startId, photo.id), [startId, photo.id]);
 
-  const actions = usePhotoActions(photo.path, (error) =>
+  const showError = (error: unknown) =>
     toast({
       variant: 'destructive',
-      description: parseErrorFromTRPC(error).userMessage,
-    }),
-  );
+      // 画面向けの文が無い失敗では、error.message に処理本体のスタックトレースが入っている。
+      description:
+        extractStructuredError(error)?.userMessage ??
+        t('common.errorBoundary.title'),
+    });
+  const actions = usePhotoActions(photo.path, showError);
   const trash = trpcReact.vrchatPhoto.trashVRChatPhoto.useMutation({
     onError: (_error, { id }) => {
       toast({ variant: 'destructive', description: t('viewer.trashFailed') });
@@ -486,6 +489,7 @@ export const Viewer = ({
             size={frame?.photo ?? photo}
             visit={visit}
             onShowInFolder={actions.showInFolder}
+            onError={showError}
             // 全画面では上下の操作が重なるので、その分だけ内側に置く。
             className={cn(isFullScreen && 'pt-17 pb-30')}
           />

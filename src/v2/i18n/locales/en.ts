@@ -68,6 +68,11 @@ const en: Translations = {
   visit: {
     playerCount: '{count} people',
     copyPlayers: 'Copy player names',
+    instance: 'Instance',
+    openWorld: 'Open world page',
+    openInstance: 'Open instance page',
+    copyWorldUrl: 'Copy world URL',
+    copyInstanceUrl: 'Copy instance URL',
   },
   viewer: {
     rotate: 'Rotate',

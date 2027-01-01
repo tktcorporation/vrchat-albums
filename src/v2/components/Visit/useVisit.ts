@@ -40,10 +40,5 @@ export const useVisit = ({
     world,
     players,
     playerCount: players?.length ?? null,
-    worldUrl: worldInfo
-      ? worldInfo.worldInstanceId
-        ? `https://vrchat.com/home/launch?worldId=${worldInfo.worldId}&instanceId=${worldInfo.worldInstanceId}`
-        : `https://vrchat.com/home/world/${worldInfo.worldId}/info`
-      : null,
   };
 };
