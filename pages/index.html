@@ -2,25 +2,159 @@
 <html lang="ja">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>VRChat Albums - VRChatの写真を自動整理</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>
+      VRChat Albums - VRChatの写真をワールドごとに整理してくれるアプリ
+    </title>
     <meta
       name="description"
-      content="VRChatで撮影した写真を自動的にワールド別・日付別に整理するデスクトップアプリケーション"
+      content="VRChatで撮った写真を、ワールドごとに整理してくれるWindowsのアプリです。フレンドの名前でも探せます。無料で使えます。"
+    />
+    <link
+      rel="canonical"
+      href="https://tktcorporation.github.io/vrchat-albums/"
+    />
+    <meta property="og:type" content="website" />
+    <meta
+      property="og:url"
+      content="https://tktcorporation.github.io/vrchat-albums/"
     />
     <meta property="og:title" content="VRChat Albums" />
     <meta
       property="og:description"
-      content="VRChatで撮影した写真を自動的にワールド別・日付別に整理するデスクトップアプリケーション"
+      content="VRChatで撮った写真を、ワールドごとに整理してくれるWindowsのアプリです。無料で使えます。"
     />
-    <meta property="og:image" content="./Screenshot.jpg" />
-    <meta property="og:type" content="website" />
-    <link rel="manifest" href="/manifest.json" />
-    <meta name="theme-color" content="#5865F2" />
+    <meta
+      property="og:image"
+      content="https://tktcorporation.github.io/vrchat-albums/screenshots/og.jpg"
+    />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#ff9d4d" />
+    <meta name="color-scheme" content="light" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap"
+    />
+    <link rel="stylesheet" href="./src/style.css" />
+    <script type="module" src="./src/main.ts"></script>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <main>
+      <section class="story" data-story>
+        <div class="stage">
+          <header class="site-header">
+            <a class="brand" href="./">
+              <img src="./icon.svg" alt="" width="32" height="32" />
+              VRChat Albums
+            </a>
+            <a
+              class="github"
+              href="https://github.com/tktcorporation/vrchat-albums"
+              >GitHub</a
+            >
+            <a
+              class="button button-small"
+              data-download
+              href="https://github.com/tktcorporation/vrchat-albums/releases/latest"
+              >ダウンロード</a
+            >
+          </header>
+
+          <div class="captions">
+            <div class="caption" data-caption>
+              <h1>
+                VRChatの写真を、<wbr />ワールドごとに<wbr />整理してくれるアプリ
+              </h1>
+              <div class="action">
+                <a
+                  class="button"
+                  data-download
+                  href="https://github.com/tktcorporation/vrchat-albums/releases/latest"
+                  >Windows版をダウンロード</a
+                >
+                <p class="fine" data-download-note>
+                  無料。元の写真フォルダはそのままです。
+                </p>
+              </div>
+            </div>
+            <div class="caption" data-caption>
+              <h2>このとき、<wbr />誰いたっけ？</h2>
+              <p>ワールドを押すと、同じインスタンスにいた人の名前が出ます。</p>
+            </div>
+            <div class="caption" data-caption>
+              <h2>
+                フレンドの名前でも、<wbr />ワールドの名前でも<wbr />探せます
+              </h2>
+            </div>
+          </div>
+
+          <div class="scene" data-scene>
+            <div class="frame">
+              <div class="camera" data-camera>
+                <picture>
+                  <source
+                    media="(max-width: 700px)"
+                    srcset="./screenshots/narrow/library.webp"
+                  />
+                  <img
+                    src="./screenshots/wide/library.webp"
+                    alt="VRChat Albumsの画面。12月19日に行ったワールドごとに、写真がまとまって並ぶ"
+                    fetchpriority="high"
+                  />
+                </picture>
+              </div>
+            </div>
+            <div class="prints">
+              <div class="camera" data-camera data-prints></div>
+            </div>
+            <button class="tidy" type="button" data-tidy hidden>
+              整理する
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="closing" id="download">
+        <div class="wrap">
+          <div>
+            <h2>無料で使えます</h2>
+            <div class="action">
+              <a
+                class="button"
+                data-download
+                href="https://github.com/tktcorporation/vrchat-albums/releases/latest"
+                >Windows版をダウンロード</a
+              >
+              <p class="fine" data-download-detail>Windows 10 / 11</p>
+            </div>
+          </div>
+          <ul>
+            <li>写真のファイルは動かしません。名前も変えません。</li>
+            <li>写真をネットに上げることはありません。</li>
+          </ul>
+        </div>
+      </section>
+    </main>
+
+    <footer class="wrap site-footer">
+      <nav aria-label="関連ページ">
+        <a href="https://github.com/tktcorporation/vrchat-albums"
+          >ソースコード</a
+        >
+        <a href="https://github.com/tktcorporation/vrchat-albums/releases"
+          >更新履歴</a
+        >
+        <a href="https://github.com/tktcorporation/vrchat-albums/issues"
+          >不具合の報告</a
+        >
+      </nav>
+      <p>個人で作っているアプリです。VRChat Inc. とは関係ありません。</p>
+    </footer>
+    <p class="toast" role="status" data-toast></p>
   </body>
 </html>

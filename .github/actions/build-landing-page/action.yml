@@ -9,7 +9,7 @@ runs:
       working-directory: ./pages
       run: |
         # Run build commands directly with npx
-        npx tsc -b && npx vite build
+        npx tsc && npx vite build
 
     - name: Verify build output
       shell: bash
