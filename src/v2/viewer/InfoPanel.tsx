@@ -28,6 +28,13 @@ const Row = ({ icon, children }: { icon: ReactNode; children: ReactNode }) => (
   </li>
 );
 
+/** ボタンを押しても入力の対象を移さない。Space がスライドショーではなく、押したボタンに取られるため。文字の選択は妨げない。 */
+const keepFocusOnPress = (event: React.MouseEvent<HTMLElement>) => {
+  if (event.target instanceof Element && event.target.closest('button')) {
+    event.preventDefault();
+  }
+};
+
 /** 写真を撮ったワールドと、ファイルの情報 */
 export const InfoPanel = ({
   photo,
@@ -64,7 +71,7 @@ export const InfoPanel = ({
           size="large"
           className="aspect-video w-full rounded-media"
         />
-        <div className="mt-3">
+        <div className="mt-3" onMouseDown={keepFocusOnPress}>
           <VisitHeading
             as="h2"
             name={name}

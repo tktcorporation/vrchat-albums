@@ -90,7 +90,11 @@ describe('訪問の見出し', () => {
 
   it('公開範囲が読めないインスタンスも、開いてコピーできる', () => {
     show('1~unknown(x)');
+    pressAll();
     expect(names()).toContain('インスタンス');
+    const url = `${instance}~unknown(x)`;
+    expect(mocks.open.mock.calls).toEqual([[world], [url]]);
+    expect(mocks.copy.mock.calls).toEqual([[world], [url]]);
   });
 
   it('インスタンスが分からない訪問では、ワールドだけを開ける', () => {

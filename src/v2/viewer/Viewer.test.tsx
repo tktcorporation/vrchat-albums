@@ -10,9 +10,9 @@ const mocks = vi.hoisted(() => ({
   openInPhotoApp: vi.fn(),
   /** いつも失敗する操作 */
   failing:
-    (message: string) =>
+    (error: unknown) =>
     ({ onError }: { onError: (error: unknown) => void }) => ({
-      mutate: () => onError(new Error(message)),
+      mutate: () => onError(error),
     }),
   setViewerFullScreen: vi.fn(),
   maximize: vi.fn(),
@@ -32,8 +32,22 @@ vi.mock('@/trpc', () => ({
         vrchatPhoto: { getVRChatPhotoOriginal: mocks.original },
       }),
     electronUtil: {
-      openUrlInDefaultBrowser: { useMutation: mocks.failing('開けません') },
-      copyTextToClipboard: { useMutation: mocks.failing('写せません') },
+      openUrlInDefaultBrowser: {
+        useMutation: mocks.failing(
+          new Error('開けません [詳細: x\nStack: at y]'),
+        ),
+      },
+      copyTextToClipboard: {
+        useMutation: mocks.failing({
+          data: {
+            structuredError: {
+              code: 'UNKNOWN',
+              category: 'UNKNOWN_ERROR',
+              userMessage: '写せません',
+            },
+          },
+        }),
+      },
     },
     vrchatPhoto: {
       getVRChatPhotoFileSize: { useQuery: () => ({ data: 2_621_440 }) },
@@ -382,27 +396,34 @@ describe('写真のウィンドウ', () => {
   });
 
   it.each([
-    ['World', '開けません'],
+    ['World', '予期せぬエラーが発生しました'],
     ['ワールドのURLをコピー', '写せません'],
-  ])('情報の「%s」に失敗したら、このウィンドウで知らせる', (name, message) => {
-    open({
-      ...session,
-      visits: [
-        {
-          key: 'a',
-          worldInfo: {
-            worldId: 'wrld_1',
-            worldName: 'World',
-            worldInstanceId: '',
+  ])(
+    '情報の「%s」に失敗したら、内部の情報を出さずに、このウィンドウで知らせる',
+    (name, message) => {
+      open({
+        ...session,
+        visits: [
+          {
+            key: 'a',
+            worldInfo: {
+              worldId: 'wrld_1',
+              worldName: 'World',
+              worldInstanceId: '',
+            },
+            joinDateTime: takenAt,
           },
-          joinDateTime: takenAt,
-        },
-      ],
-    });
-    press('i', { code: 'KeyI' });
-    fireEvent.click(screen.getByRole('button', { name }));
-    expect(screen.getByText(message)).toBeTruthy();
-  });
+        ],
+      });
+      press('i', { code: 'KeyI' });
+      const button = screen.getByRole('button', { name });
+      // 押したボタンが Space を取らない
+      expect(fireEvent.mouseDown(button)).toBe(false);
+      fireEvent.click(button);
+      expect(screen.getByText(message)).toBeTruthy();
+      expect(screen.queryByText(/Stack/)).toBeNull();
+    },
+  );
 
   it('写真が読めないときは、そのことを知らせる', () => {
     mocks.original.mockReturnValue({

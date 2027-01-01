@@ -50,7 +50,7 @@ import { usePhotoActions } from '../hooks/usePhotoActions';
 import { useI18n } from '../i18n/store';
 import { isMac, shortcutLabel } from '../lib/platform';
 import { useViewerPanels } from '../stores/viewerPanels';
-import { parseErrorFromTRPC } from '../types/errors';
+import { extractStructuredError } from '../types/errorSchemas';
 import { Filmstrip } from './Filmstrip';
 import { InfoPanel } from './InfoPanel';
 import { PhotoStage } from './PhotoStage';
@@ -161,7 +161,10 @@ export const Viewer = ({
   const showError = (error: unknown) =>
     toast({
       variant: 'destructive',
-      description: parseErrorFromTRPC(error).userMessage,
+      // 画面向けの文が無い失敗では、error.message に処理本体のスタックトレースが入っている。
+      description:
+        extractStructuredError(error)?.userMessage ??
+        t('common.errorBoundary.title'),
     });
   const actions = usePhotoActions(photo.path, showError);
   const trash = trpcReact.vrchatPhoto.trashVRChatPhoto.useMutation({
