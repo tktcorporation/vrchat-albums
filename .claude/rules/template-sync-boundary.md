@@ -38,7 +38,7 @@
 
 - **hook**: 同期対象の設定からは固有ディレクトリ配下をまとめて呼び、スクリプト本体は同期対象外のディレクトリに置く。他プロジェクトではそのディレクトリが空なので何も起きない
 - **ルール**: 同期対象には原則と判断基準を書き、そのプロジェクトでの具体的な手段は固有側のルールに書いて相互に参照する
-- **マルチエージェント**: hook の正本は `.claude/hooks/manifest.json` と `.claude/hooks/*.ts`。Cursor / Codex 向けの配線と rules ラッパは `pnpm agent-adapters:generate` の生成物（手順は `.claude/guides/tools/cursor.md`）
+- **マルチエージェント**: hook の正本は `.claude/hooks/manifest.json` と `.claude/hooks/*.ts`。Cursor / Codex 向けの配線と rules ラッパは `bun scripts/generate-agent-adapters.ts` の生成物（手順は `.claude/guides/tools/cursor.md`）
 
 ## テンプレートへ返す前に確認する
 

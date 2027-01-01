@@ -21,12 +21,7 @@
 import { existsSync } from 'node:fs';
 import { originRepository } from './hook-utils.ts';
 import { prCreateTarget } from './pr-create-target.ts';
-import {
-  checkPrTarget,
-  denyJson,
-  readAttestations,
-  type Attestation,
-} from './pr-review-gate.ts';
+import { checkPrTarget, denyJson, readAttestations, type Attestation } from './pr-review-gate.ts';
 
 const PREFIX = 'PR作成をブロックしました（GitHub MCP 経由）。';
 

@@ -11,7 +11,6 @@ import {
   judgeRound,
   parseEntries,
   reviewerLabel,
-  roundFlagError,
   roundFromFlags,
 } from './review-policy.ts';
 import type { Entry, Round } from './review-policy.ts';
@@ -70,10 +69,11 @@ describe('checkpointState', () => {
     expect(checkpointState(entries)).toEqual({ status: 'clear', counts: [9, 8], totalRounds: 8 });
   });
 
-  test('最後のラウンドが 0 件か accepted なら停滞ではない', () => {
-    // codex 以外のラウンドなので収束はせず、窓は区切られない。
-    expect(checkpointState([round(3), round(1), other(0)])).toMatchObject({ reason: null });
-    expect(checkpointState([round(2), round(2), other(2, true)])).toMatchObject({ reason: null });
+  test('レビュアーの種類に関係なく、0 件か accepted のラウンドで収束したら窓を閉じる', () => {
+    const closed = { status: 'clear', counts: [], totalRounds: 0 } as const;
+    expect(checkpointState([...rounds(5, 3, 3), other(0)])).toEqual(closed);
+    expect(checkpointState([...rounds(2, 2), other(2, true)])).toEqual(closed);
+    expect(judgeRound([...rounds(5, 3, 3), other(0)], roundOf(1)).kind).toBe('record');
   });
 
   test('収束したラウンドより後のラウンドだけで、窓と総数を数え直す', () => {
@@ -131,22 +131,17 @@ describe('judgeConvergence', () => {
     expect(judgeConvergence(codexRounds(3, 0), head)).toEqual({ kind: 'stale_sha' });
   });
 
-  test('最後のラウンドが codex でも fallback でもなければ収束しない', () => {
-    const rounds = [roundOf(3), roundOf(0, { reviewer: 'other' })];
-    expect(judgeConvergence(rounds, sha)).toEqual({ kind: 'not_final_reviewer' });
-  });
-
-  test('最後のラウンドが fallback で現在の HEAD に対して 0 件なら収束する', () => {
-    const rounds = [roundOf(3, { reviewer: 'other' }), roundOf(0, { reviewer: 'fallback' })];
-    expect(judgeConvergence(rounds, sha)).toEqual({ kind: 'converged' });
-  });
-
-  test('最後の fallback のラウンドは、指摘が残っていても accepted なら収束する', () => {
-    const last = roundOf(2, { reviewer: 'fallback' });
-    expect(judgeConvergence([roundOf(3), last], sha)).toEqual({ kind: 'findings_left' });
-    expect(judgeConvergence([roundOf(3), { ...last, accepted: true }], sha)).toEqual({
+  test('codex を使わないラウンドだけでも、同じ条件で収束する', () => {
+    const bySubagent = (count: number, over: Partial<Round> = {}): Round =>
+      roundOf(count, { reviewer: 'other', ...over });
+    expect(judgeConvergence([bySubagent(3), bySubagent(0)], sha)).toEqual({ kind: 'converged' });
+    expect(judgeConvergence([bySubagent(3), bySubagent(2)], sha)).toEqual({
+      kind: 'findings_left',
+    });
+    expect(judgeConvergence([bySubagent(3), bySubagent(2, { accepted: true })], sha)).toEqual({
       kind: 'converged',
     });
+    expect(judgeConvergence([bySubagent(3), bySubagent(0)], head)).toEqual({ kind: 'stale_sha' });
   });
 
   test('指摘が残っていれば収束しない。accepted なら残っていても収束する', () => {
@@ -285,8 +280,10 @@ describe('judgeCheckpoint', () => {
       rejection: { kind: 'reused_deliberation' },
     });
     expect(
-      judgeCheckpoint(later, 'replan', note, head, { outcome: 'proceed', digest: '3333333333333333' })
-        .kind,
+      judgeCheckpoint(later, 'replan', note, head, {
+        outcome: 'proceed',
+        digest: '3333333333333333',
+      }).kind,
     ).toBe('accept');
   });
 
@@ -333,7 +330,6 @@ describe('記録形式', () => {
     const entries: Entry[] = [
       round(5),
       { kind: 'round', round: roundOf(2, { reviewer: 'other', accepted: true }) },
-      { kind: 'round', round: roundOf(0, { reviewer: 'fallback' }) },
       { kind: 'checkpoint', decision: 'replan', sha, note },
     ];
     expect(parseEntries(formatEntries(entries))).toEqual(entries);
@@ -353,7 +349,14 @@ describe('記録形式', () => {
       { kind: 'round', round: roundOf(2, { accepted: true }) },
     ]);
     expect(parseEntries(`2 ${sha} unknown\n`)).toEqual([]);
-    expect(roundFromFlags(0, sha, ['fallback'])).toEqual(roundOf(0, { reviewer: 'fallback' }));
+  });
+
+  test('判定に使わないフラグの付いた行も、サブエージェントのラウンドとして数える', () => {
+    const line = `1 ${sha} before-feedback\n0 ${sha} fallback\n`;
+    expect(parseEntries(line)).toEqual([
+      { kind: 'round', round: roundOf(1, { reviewer: 'other' }) },
+      { kind: 'round', round: roundOf(0, { reviewer: 'other' }) },
+    ]);
   });
 
   test('64 桁の SHA（SHA-256）の行も読める', () => {
@@ -369,27 +372,9 @@ describe('記録形式', () => {
   });
 });
 
-describe('roundFlagError', () => {
-  test('codex と fallback は同時に渡せない', () => {
-    expect(roundFlagError(['codex', 'fallback'], false)).toContain('同時に渡せません');
-  });
-
-  test('codex が使える環境では fallback を受け付けない', () => {
-    expect(roundFlagError(['fallback'], true)).toContain('codex が使えます');
-  });
-
-  test('codex が使えない環境の fallback と、codex のラウンドは受け付ける', () => {
-    expect(roundFlagError(['fallback', 'accepted'], false)).toBeNull();
-    expect(roundFlagError(['codex'], true)).toBeNull();
-    expect(roundFlagError(['codex'], false)).toBeNull();
-    expect(roundFlagError([], true)).toBeNull();
-  });
-});
-
 describe('reviewerLabel', () => {
-  test('証拠に残すレビュアー名は、codex・fallback・通常のラウンドで分かれる', () => {
+  test('証拠に残すレビュアー名は、codex とそれ以外で分かれる', () => {
     expect(reviewerLabel('codex')).toBe('self-declared codex');
-    expect(reviewerLabel('fallback')).toContain('fallback');
     expect(reviewerLabel('other')).toBe('self-declared review');
   });
 });

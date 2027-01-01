@@ -1,0 +1,36 @@
+name: Pull Request Metadata
+
+# 実行ごとに最低 1 分が課金されるため、PR への push（synchronize）では起動しない。
+# PR の途中で追加されたファイルにはラベルが付かないが、ラベルは表示用で判定には使わない。
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+
+jobs:
+  metadata:
+    name: Labels and issue links
+    # どちらも GitHub API を数回叩くだけなので、1 つのジョブにまとめる。`pnpm lint:actionlint` が
+    # ubuntu-slim を知らないので、知っているラベルを使う。
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    concurrency:
+      group: pull-request-metadata-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+
+    steps:
+      - name: Apply labels
+        uses: actions/labeler@v7
+
+      - name: Add issue links
+        # ラベル付けが失敗しても、課題へのリンクは付ける。
+        if: ${{ !cancelled() && github.event.action == 'opened' }}
+        uses: tkt-actions/add-issue-links@v1.9.2
+        with:
+          repo-token: '${{ secrets.GITHUB_TOKEN }}'
+          branch-prefix: '/'
+          resolve: 'false'
+          link-style: 'comment'

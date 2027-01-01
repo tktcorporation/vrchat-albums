@@ -1,6 +1,6 @@
 # ziku — `.claude` 設定のテンプレート同期
 
-`npx ziku`（OSS: [`tktcorporation/ziku`](https://github.com/tktcorporation/ziku)）は、リポジトリの `.claude/` 配下の設定（skills / hooks / rules / guides など）を**テンプレートリポジトリ `tktcorporation/.github` と双方向に同期する CLI**。
+`npx ziku`（OSS: [`tktcorporation/ziku`](https://github.com/tktcorporation/ziku)）は、リポジトリの `.claude/` 配下の設定（skills / hooks / rules / guides など）を**テンプレートリポジトリと双方向に同期する CLI**。どのリポジトリがテンプレートかは `.ziku/lock.json` の `source` が持つ。
 
 ## なぜ使うのか
 
@@ -27,8 +27,9 @@
 ## 落とし穴
 
 - **wildcard include は直下のみ**: `.claude/hooks/*.ts` や `.claude/rules/*.md`、`.cursor/rules/*.mdc` はサブディレクトリにマッチしない。プロジェクト固有ファイル（テンプレに流したくないもの）は `hooks/project/` `rules/project/` / `.cursor/rules/project/` のようにサブディレクトリへ退避して同期対象から外す。
-- **Cursor / Codex アダプタも track する**: `.claude/hooks/manifest.json`・生成スクリプト・`.cursor/` / `.codex/` のアダプタは共有設定の一部。配線の手編集はせず `pnpm agent-adapters:generate` で揃える（手順は `.claude/guides/tools/cursor.md`）。
+- **Cursor / Codex アダプタも track する**: `.claude/hooks/manifest.json`・生成スクリプト・`.cursor/` / `.codex/` のアダプタは共有設定の一部。配線の手編集はせず `bun scripts/generate-agent-adapters.ts` で揃える（手順は `.claude/guides/tools/cursor.md`）。
 - **社内固有の呼称をテンプレに流さない**: push するファイルから社内限定の略語・呼称を排除し、架空例に置き換えてから push する（初見レビュアーに通じる状態を保つ）。
+- **`push` は `--files` を必ず付ける**: 指定しないと、`.ziku/ziku.jsonc` に足したそのリポジトリだけの `include` / `exclude` までテンプレートへ送られ、他のリポジトリへ配られる。
 - `pull` の auto-merge はローカルの差分を巻き込むことがある。push 前に `status` で差分を確認する。
 
 ## 典型ワークフロー
@@ -41,7 +42,7 @@ npx ziku track .claude/skills/<skill-name>
 npx ziku pull
 
 # ローカルの変更をテンプレへ反映（PR が立つ）
-npx ziku push
+npx ziku push --yes --files=<path[,path...]> -m "<PR title>"
 ```
 
 ## 利用先の改善をテンプレートへ取り込む
@@ -77,7 +78,7 @@ npx ziku push --yes --files=<path[,path...]> -m "<PR title>"
 
 ```bash
 # テンプレ現行内容のハッシュを取得して baseHashes に記録する
-gh api repos/tktcorporation/.github/contents/<path> --jq .content | base64 -d | sha256sum
+gh api repos/<template-owner>/<template-repo>/contents/<path> --jq .content | base64 -d | sha256sum
 ```
 
 ハッシュ算法は `sha256(file content, utf-8).hex` ＝ `sha256sum <file>` と一致する。

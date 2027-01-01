@@ -1,6 +1,7 @@
 # Agent instructions
 
 `CLAUDE.md` is the shared source of truth for project guidance. Read and follow it.
+If the repository has no `CLAUDE.md`, start from `README.md` and `.claude/rules/`.
 This entry point is for Cursor, Codex, Claude Code, and other AGENTS.md-aware tools.
 
 ## Layout
@@ -17,7 +18,7 @@ When a task matches a skill description, read that skill under `.claude/skills/`
 When changing code, also apply the relevant files under `.claude/rules/`.
 For work spanning multiple steps or sessions, read `.claude/rules/agent-work-discipline.md`
 and any applicable `.claude/rules/project/` files before acting.
-To change hook wiring or Cursor rule wrappers, edit the SSOT and run `pnpm agent-adapters:generate`.
+To change hook wiring or Cursor rule wrappers, edit the SSOT and run `bun scripts/generate-agent-adapters.ts`.
 
 For cloud sessions using `functions.exec`, read `.claude/guides/tools/cloud-review.md`
 before creating a PR. Use its guarded creation wrapper; repository hook files alone

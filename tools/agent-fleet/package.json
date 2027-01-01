@@ -8,14 +8,14 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "ink": "^7.1.1",
-    "react": "^19.2.0",
+    "ink": "^8.0.0",
+    "react": "^19.3.1",
     "ts-pattern": "^5.9.0"
   },
   "devDependencies": {
     "@types/bun": "latest",
-    "@types/react": "^19",
+    "@types/react": "^19.3.0",
     "ink-testing-library": "^4.0.0",
-    "typescript": "^5"
+    "typescript": "^7.0.2"
   }
 }

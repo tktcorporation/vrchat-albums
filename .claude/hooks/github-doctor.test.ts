@@ -186,6 +186,7 @@ async function doctor(
               commit_id: repo.sha,
               submitted_at: '2026-09-23T00:00:02Z',
               state: 'CHANGES_REQUESTED',
+              author_association: 'COLLABORATOR',
               user: { login: 'reviewer' },
             },
           ]

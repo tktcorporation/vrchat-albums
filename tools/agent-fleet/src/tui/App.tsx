@@ -9,6 +9,7 @@ import { Header } from './Header';
 import { MARGIN } from './row-lines';
 import { GroupHeader, RowLine } from './RowList';
 import { StatusBar } from './StatusBar';
+import { terminalSize } from './terminal-size';
 import { computeViewport } from './viewport';
 
 export type AppProps = {
@@ -168,8 +169,9 @@ export function App({ collector, ackPath, intervalMs, now = () => Date.now(), on
   const items = useMemo(() => buildItems(groups, showOther), [groups, showOther]);
   const selectedItemIndex = selected ? items.findIndex((it) => it.type === 'row' && it.row.key === selected.key) : -1;
 
-  const width = stdout?.columns ?? 100;
-  const terminalRows = stdout?.rows ?? 40;
+  // ink 8 の useStdout() は generic WritableStream を返すため、TTY の columns/rows は
+  // 実行時に持つ場合だけ読む（型上は消えている）。
+  const { columns: width, rows: terminalRows } = terminalSize(stdout, { columns: 100, rows: 40 });
   const { listHeight, detailHeight } = computeHeights(terminalRows);
 
   // 選択がスクロール窓の外に出たときだけ窓を動かす。offset は前回描画時点の値に依存するため
