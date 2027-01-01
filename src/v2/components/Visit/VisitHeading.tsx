@@ -13,17 +13,16 @@ import { visitUrls } from '../../utils/vrchatUrls';
 import type { Visit } from '../PhotoGallery/dayGroups';
 import { CopyButton } from './CopyButton';
 
-/** 公式ページを開く文字と、その URL をコピーするボタン */
+/** 押すと公式ページが開く文字 */
 const PageLink = ({
   url,
-  openLabel,
-  copyLabel,
+  label,
   onError,
   children,
 }: {
   url: string;
-  openLabel: string;
-  copyLabel: string;
+  /** どのページが開くか */
+  label: string;
   onError?: (error: unknown) => void;
   children: ReactNode;
 }) => {
@@ -31,21 +30,18 @@ const PageLink = ({
     onError,
   });
   return (
-    <>
-      <button
-        type="button"
-        title={openLabel}
-        className="min-w-0 text-left break-words underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-        onClick={() => openUrl.mutate(url)}
-      >
-        {children}
-        <ArrowUpRight
-          aria-hidden
-          className="ml-0.5 inline size-3.5 text-muted-foreground"
-        />
-      </button>
-      <CopyButton text={url} label={copyLabel} onError={onError} />
-    </>
+    <button
+      type="button"
+      title={label}
+      className="min-w-0 text-left break-words underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+      onClick={() => openUrl.mutate(url)}
+    >
+      {children}
+      <ArrowUpRight
+        aria-hidden
+        className="ml-0.5 inline size-3.5 text-muted-foreground"
+      />
+    </button>
   );
 };
 
@@ -77,20 +73,28 @@ export const VisitHeading = ({
 
   return (
     <>
-      <Heading className="flex items-start gap-0.5 text-base leading-snug font-semibold">
-        {urls ? (
-          <PageLink
-            url={urls.world}
-            openLabel={t('visit.openWorld')}
-            copyLabel={t('visit.copyWorldUrl')}
+      <div className="flex items-start gap-0.5">
+        <Heading className="min-w-0 text-base leading-snug font-semibold break-words">
+          {urls ? (
+            <PageLink
+              url={urls.world}
+              label={t('visit.openWorld')}
+              onError={onError}
+            >
+              {name}
+            </PageLink>
+          ) : (
+            name
+          )}
+        </Heading>
+        {urls && (
+          <CopyButton
+            text={urls.world}
+            label={t('visit.copyWorldUrl')}
             onError={onError}
-          >
-            {name}
-          </PageLink>
-        ) : (
-          name
+          />
         )}
-      </Heading>
+      </div>
       <p className="mt-0.5 flex items-center gap-2 text-sm text-muted-foreground tabular-nums">
         {joinedAt && (
           <time dateTime={joinedAt.toISOString()}>
@@ -101,12 +105,16 @@ export const VisitHeading = ({
           <span className="-mr-1 flex min-w-0 items-center gap-0.5">
             <PageLink
               url={urls.instance}
-              openLabel={t('visit.openInstance')}
-              copyLabel={t('visit.copyInstanceUrl')}
+              label={t('visit.openInstance')}
               onError={onError}
             >
               {instanceLabel}
             </PageLink>
+            <CopyButton
+              text={urls.instance}
+              label={t('visit.copyInstanceUrl')}
+              onError={onError}
+            />
           </span>
         )}
         {playerCount ? (
