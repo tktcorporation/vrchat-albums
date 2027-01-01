@@ -95,8 +95,12 @@ const makeShareImage = async (page: Page) => {
 };
 
 /** LP で散らかして見せる、1 枚ずつの写真を書き出す。 */
-const makePrints = (album: Album, names: Set<string | undefined>) =>
-  Promise.all(
+const makePrints = async (album: Album, names: Set<string | undefined>) => {
+  // public/ は丸ごと配られるので、見本から外した写真の絵を残さない
+  const output = path.join(outputDir(), 'prints');
+  fs.rmSync(output, { recursive: true, force: true });
+  fs.mkdirSync(output);
+  await Promise.all(
     [...album.prints]
       .filter(([, name]) => names.has(name))
       .map(async ([file, name]) => {
@@ -105,11 +109,12 @@ const makePrints = (album: Album, names: Set<string | undefined>) =>
           path.join(album.photos, `${year}-${month}`, file),
         );
         fs.writeFileSync(
-          path.join(outputDir(), 'prints', `${name}.webp`),
+          path.join(output, `${name}.webp`),
           await new Transformer(photo).resize(PRINT_WIDTH).webp(WEBP_QUALITY),
         );
       }),
   );
+};
 
 /** 絵と写真がすべて出そろい、出てくる動きも終わるまで待つ。 */
 const settled = async (page: Page) => {
@@ -259,7 +264,7 @@ const capture = async (app: ElectronApplication, album: Album) => {
 
 test('LP の画面写真', async () => {
   test.setTimeout(120_000);
-  for (const name of ['wide', 'narrow', 'prints']) {
+  for (const name of ['wide', 'narrow']) {
     fs.mkdirSync(path.join(outputDir(), name), { recursive: true });
   }
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'landing-'));

@@ -3,9 +3,7 @@
   --page: #ff9d4d;
   --paper: #fff;
   --text: #2a1203;
-  --muted: #6b4a36;
   --gutter: clamp(1.25rem, 5vw, 4rem);
-  --section: clamp(5rem, 9vw, 9rem);
   color-scheme: light;
 }
 
@@ -86,7 +84,8 @@ h2 {
 /* 1 つの窓を画面に留め、送ると中の場面が進む */
 .stage {
   --bar: 4rem;
-  --ratio: calc(1280 / 872);
+  /* 画面写真の縦横比。vite.config.ts が scene.json から渡す */
+  --ratio: calc(var(--wide));
   overflow: clip;
   padding-bottom: 3rem;
 }
@@ -488,7 +487,7 @@ h2 {
 @media (max-width: 700px) {
   .stage {
     --bar: 3.75rem;
-    --ratio: calc(800 / 917);
+    --ratio: calc(var(--narrow));
   }
 
   .scene {

@@ -55,6 +55,7 @@ const NARROW_MESS = [
 const query = <T extends HTMLElement>(selector: string) =>
   document.querySelector<T>(selector)!;
 const story = query('[data-story]');
+const stage = query('[data-story] > .stage');
 const root = query('[data-scene]');
 const [shots, prints] = document.querySelectorAll<HTMLElement>('[data-camera]');
 const captions = document.querySelectorAll<HTMLElement>('[data-caption]');
@@ -237,9 +238,17 @@ const setStep = (next: number) => {
   scenes[next]();
 };
 
+/**
+ * 1 場面分の高さ。innerHeight はスマホのアドレス欄の出入りで変わるので、
+ * 100svh で決まる .stage の高さを使う。
+ */
+const stepHeight = () => stage.offsetHeight;
+let unit = 0;
+let progress = 0;
+
 /** どこまで送ったかで場面を決める。少し送っただけでも、散らかったままにはしない。 */
 const follow = () => {
-  const progress = -story.getBoundingClientRect().top / innerHeight;
+  progress = -story.getBoundingClientRect().top / unit;
   if (progress > 0.1 && isMessy()) {
     setMessy(false);
   }
@@ -250,6 +259,7 @@ const follow = () => {
 };
 
 story.classList.add('live');
+unit = stepHeight();
 lay();
 setMessy(true);
 setStep(0);
@@ -268,6 +278,13 @@ if (isMessy()) {
 addEventListener('scroll', follow, { passive: true });
 addEventListener('resize', () => {
   setVars(story, { caption: `${captions[step].offsetHeight}px` });
+  // スマホを回して高さが変わっても、見ていた場面を保つ
+  if (unit !== stepHeight()) {
+    unit = stepHeight();
+    if (progress > 0 && progress < captions.length) {
+      scrollTo(0, story.offsetTop + progress * unit);
+    }
+  }
   follow();
 });
 isNarrow.addEventListener('change', () => {
