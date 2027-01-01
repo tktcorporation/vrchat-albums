@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import cloudPrFeedback from '../../.codex/cloud-pr-feedback.cjs';
@@ -48,6 +48,7 @@ const comments = [
     commit_id: head,
     pull_request_review_id: 9,
     created_at: '2026-10-12T01:00:00Z',
+    author_association: 'COLLABORATOR',
     user: { login: 'reviewer' },
   },
   { id: 8, commit_id: head, created_at: '2026-10-12T01:01:00Z', user: { login: 'me' } },
@@ -59,9 +60,26 @@ const reviews = [
     submitted_at: '2026-10-12T01:00:00Z',
     state: 'COMMENTED',
     body: 'Finding',
+    author_association: 'COLLABORATOR',
     user: { login: 'reviewer' },
   },
 ];
+
+// ラッパーが立場やアカウントの種類を落とすと、レビュー bot と部外者を見分けられなくなる。
+const botComment = {
+  id: 11,
+  commit_id: head,
+  created_at: '2026-10-12T01:02:00Z',
+  path: 'a.ts',
+  author_association: 'NONE',
+  user: { login: 'chatgpt-codex-connector[bot]', type: 'Bot' },
+};
+const strangerComment = {
+  ...botComment,
+  id: 12,
+  created_at: '2026-10-12T01:03:00Z',
+  user: { login: 'stranger', type: 'User' },
+};
 
 describe('connector feedback boundary', () => {
   test('effective HTTPS and SSH remotes must target the observed GitHub repository', () => {
@@ -110,6 +128,7 @@ describe('connector feedback boundary', () => {
       pr: 42,
       remoteHead: head,
       observations: [{ head: reviewed, commentIds: ['comment:7'] }],
+      outsiders: [],
     });
     expect(
       parseGitHubFeedback(
@@ -223,6 +242,70 @@ describe('connector feedback boundary', () => {
     }
   });
 
+  test('observe は、部外者の指摘を本人に伝える分として返し、指摘の数に入れない', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'feedback-observe-'));
+    try {
+      const git = (...args: string[]) =>
+        expect(
+          Bun.spawnSync({ cmd: ['git', ...args], cwd, stdout: 'ignore', stderr: 'ignore' })
+            .exitCode,
+        ).toBe(0);
+      git('init', '-q', '-b', 'fix/branch');
+      git('remote', 'add', 'origin', 'https://github.com/owner/repo.git');
+      git(
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.com',
+        'commit',
+        '--allow-empty',
+        '-q',
+        '-m',
+        'init',
+      );
+      // リモートの head だけを決まった値にし、ほかは本物の git に渡す。
+      const bin = join(cwd, 'bin');
+      mkdirSync(bin);
+      writeFileSync(
+        join(bin, 'git'),
+        `#!/bin/sh\ncase " $* " in\n  *' ls-remote '*) printf '%s\\trefs/heads/fix/branch\\n' '${head}' ;;\n  *) exec '${Bun.which('git')}' "$@" ;;\nesac\n`,
+      );
+      chmodSync(join(bin, 'git'), 0o755);
+      const child = Bun.spawn(['bun', join(import.meta.dir, 'cloud-pr-feedback.ts'), 'observe'], {
+        cwd,
+        env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+        stdin: new Blob([
+          JSON.stringify({
+            repository: options.repository,
+            branch: options.branch,
+            prNumber: options.prNumber,
+            observedAt: currentUtc(),
+            viewerLogin: 'me',
+            pr,
+            comments: [botComment, strangerComment],
+            reviews: [],
+          }),
+        ]),
+        stdout: 'pipe',
+        stderr: 'pipe',
+      });
+      const [output, error] = await Promise.all([
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+      ]);
+      expect(error).toBe('');
+      expect(JSON.parse(output)).toMatchObject({
+        comments: ['comment:11'],
+        commentCount: 1,
+        outsiderCount: 1,
+        outsiders: [{ id: 'comment:12', login: 'stranger', path: 'a.ts' }],
+        verdict: 'observed',
+      });
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
   test('wrapper forwards Git-valid branch names without narrowing the input', async () => {
     for (const branch of ['feature/a+b', 'feature/a@b', 'feature/日本語', "feature/a'b"]) {
       const target = { ...pr, head: { ...pr.head, ref: branch } };
@@ -286,7 +369,7 @@ describe('connector feedback boundary', () => {
         fetch: async ({ url }: { url: string }) => {
           urls.push(url);
           const body = url.includes('/comments?')
-            ? comments
+            ? [...comments, botComment, strangerComment]
             : url.includes('/reviews?')
               ? [...reviews, { ...reviews[0], id: 10, state: 'APPROVED', body: null }]
               : pr;
@@ -331,7 +414,7 @@ describe('connector feedback boundary', () => {
       branch: 'fix/branch',
       prNumber: 42,
       viewerLogin: 'me',
-      comments,
+      comments: [...comments, botComment, strangerComment],
     });
     // 判定は state で行うので本文は渡さない。本文の無いレビュー（GitHub は body: null で返す）も検証を通る。
     expect(evidence.reviews[0]).toMatchObject({ id: 9, commit_id: reviewed });
@@ -342,8 +425,12 @@ describe('connector feedback boundary', () => {
         'me',
         evidence.comments,
         evidence.reviews,
-      ).kind,
-    ).toBe('found');
+      ),
+    ).toMatchObject({
+      kind: 'found',
+      observations: [{ commentIds: ['comment:7'] }, { commentIds: ['comment:11'] }],
+      outsiders: [{ id: 'comment:12', login: 'stranger', path: 'a.ts' }],
+    });
     // 証跡は保存と同じ apply_patch で消す。functions.exec のホストは rm -f / rm -rf を拒否する。
     expect(patches).toHaveLength(2);
     expect(patches[1]).toContain('*** Delete File: /tmp/codex-pr-feedback.abc123/evidence.json');
@@ -644,7 +731,12 @@ describe('connector feedback boundary', () => {
           };
         },
       },
-      { ...options, mode: 'consult', consultationNote: note, deliberation: '/work/deliberation.json' },
+      {
+        ...options,
+        mode: 'consult',
+        consultationNote: note,
+        deliberation: '/work/deliberation.json',
+      },
     );
     expect(result.kind).toBe('consulted');
     expect(commands.some((cmd) => cmd.startsWith('git push'))).toBe(false);

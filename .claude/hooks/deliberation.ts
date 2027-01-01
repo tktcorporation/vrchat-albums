@@ -153,7 +153,8 @@ export function parseDeliberation(input: unknown): ParseResult {
     return value;
   };
 
-  if (!isObject(input)) return { ok: false, errors: ['記録は JSON のオブジェクトで書いてください'] };
+  if (!isObject(input))
+    return { ok: false, errors: ['記録は JSON のオブジェクトで書いてください'] };
 
   const problem = text(input, 'problem', '記録');
 
@@ -181,7 +182,9 @@ export function parseDeliberation(input: unknown): ParseResult {
     });
     const distinct = sources.size;
     if (distinct < MIN_PRECEDENTS) {
-      errors.push(`前例は別々の出典を ${MIN_PRECEDENTS} 件以上書いてください（今は ${distinct} 件）`);
+      errors.push(
+        `前例は別々の出典を ${MIN_PRECEDENTS} 件以上書いてください（今は ${distinct} 件）`,
+      );
     }
   }
 
@@ -211,7 +214,9 @@ export function parseDeliberation(input: unknown): ParseResult {
       });
     });
     if (options.length < MIN_OPTIONS || options.length > MAX_OPTIONS) {
-      errors.push(`案は ${MIN_OPTIONS}〜${MAX_OPTIONS} 個にしてください（今は ${options.length} 個）`);
+      errors.push(
+        `案は ${MIN_OPTIONS}〜${MAX_OPTIONS} 個にしてください（今は ${options.length} 個）`,
+      );
     }
     if (new Set(options.map((option) => option.name)).size !== options.length) {
       errors.push('案の name が重複しています');
@@ -227,7 +232,8 @@ export function parseDeliberation(input: unknown): ParseResult {
   if (!isObject(input.recommendation)) {
     errors.push('recommendation はオブジェクトで書いてください');
   } else {
-    const option = typeof input.recommendation.option === 'string' ? input.recommendation.option.trim() : '';
+    const option =
+      typeof input.recommendation.option === 'string' ? input.recommendation.option.trim() : '';
     if (!options.some((candidate) => candidate.name === option)) {
       errors.push('recommendation.option は options のどれかの name と同じにしてください');
     }
@@ -264,7 +270,10 @@ export function parseDeliberation(input: unknown): ParseResult {
       );
     } else if (independentReview.length > MAX_REVIEW_PASSES) {
       errors.push(`独立の見直しは ${MAX_REVIEW_PASSES} 回までです`);
-    } else if (!reviewConverged(independentReview) && independentReview.length < MAX_REVIEW_PASSES) {
+    } else if (
+      !reviewConverged(independentReview) &&
+      independentReview.length < MAX_REVIEW_PASSES
+    ) {
       errors.push(
         '最後の見直しで推奨を差し替えています（adopted）。差し替えた案を前提に、もう一度独立の見直しを行ってください',
       );
@@ -279,7 +288,9 @@ export function parseDeliberation(input: unknown): ParseResult {
     const recommended = options.find((option) => option.name === recommendation.option);
     const blockers = recommended === undefined ? [] : proceedBlockers(recommended);
     if (blockers.length > 0) {
-      errors.push(`推奨案は${blockers.join('・')}ので、聞かずに進められません。outcome を ask にしてください`);
+      errors.push(
+        `推奨案は${blockers.join('・')}ので、聞かずに進められません。outcome を ask にしてください`,
+      );
     }
     if (!reviewConverged(independentReview)) {
       errors.push(
@@ -323,7 +334,10 @@ export function renderMessage(record: Deliberation): string {
   if (record.outcome === 'proceed') {
     lines.push(`見直しの結果、「${record.recommendation.option}」で進めます。`, '');
   } else {
-    lines.push(`どの方針で進めるか決めてください。おすすめは「${record.recommendation.option}」です。`, '');
+    lines.push(
+      `どの方針で進めるか決めてください。おすすめは「${record.recommendation.option}」です。`,
+      '',
+    );
   }
   lines.push(`**決めること:** ${record.problem}`, '', '**前例**');
   for (const precedent of record.precedents) {
@@ -394,7 +408,8 @@ export async function takeDeliberationArg(
   const index = args.indexOf(DELIBERATION_FLAG);
   if (index === -1) return { ok: true, deliberation: null, rest: args };
   const path = args[index + 1];
-  if (path === undefined) return { ok: false, errors: [`${DELIBERATION_FLAG} の後に記録ファイルを指定してください`] };
+  if (path === undefined)
+    return { ok: false, errors: [`${DELIBERATION_FLAG} の後に記録ファイルを指定してください`] };
   if (args.indexOf(DELIBERATION_FLAG, index + 1) !== -1) {
     return { ok: false, errors: [`${DELIBERATION_FLAG} は 1 回だけ指定してください`] };
   }
@@ -421,5 +436,9 @@ if (import.meta.main) {
     console.error(deliberationErrorText(result.errors));
     process.exit(1);
   }
-  console.log(mode === 'render' ? renderMessage(result.record) : `見直しの記録は揃っています（outcome: ${result.record.outcome}）。`);
+  console.log(
+    mode === 'render'
+      ? renderMessage(result.record)
+      : `見直しの記録は揃っています（outcome: ${result.record.outcome}）。`,
+  );
 }

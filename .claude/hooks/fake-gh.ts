@@ -17,6 +17,8 @@
  * - FAKE_GH_CREATE_INPUT: 設定すると、POST の `--input` の中身をこのファイルへ写す
  * - FAKE_GH_LOGIN: `gh api user` が返すログイン名。既定は testuser
  * - FAKE_COMMENTS / FAKE_REVIEWS: `--paginate --slurp` の応答（ページの配列）。既定は `[[]]`
+ * - FAKE_GH_STACKS: `repos/<owner>/<repo>/stacks?pull_request=...` への応答（JSON 配列）。既定は `[]`
+ * - FAKE_GH_STACKED: stack の作成・追加（POST）の応答（JSON）。既定は 422 で失敗する
  * - FAKE_GH_THREADS: `gh api graphql` が返す reviewThreads の nodes（JSON 配列）。既定は `[]`
  * - FAKE_PR_ERROR: 1 なら PR の検索を通信エラーで失敗させる
  * - FAKE_TARGET: 設定すると、そのディレクトリ以外から呼ばれた PR の検索は PR なしを返す
@@ -75,6 +77,10 @@ case "$2" in
     if [ "$FAKE_GH_CREATE_ERROR" = "1" ]; then echo 'unexpected EOF' >&2; exit 1; fi
     if [ -z "$FAKE_GH_CREATED" ]; then echo "HTTP 404: Not Found ($2)" >&2; exit 1; fi
     printf '%s\\n' "$FAKE_GH_CREATED" ;;
+  repos/*/*/stacks\\?*) printf '%s\\n' "\${FAKE_GH_STACKS:-[]}" ;;
+  repos/*/*/stacks|repos/*/*/stacks/*)
+    if [ -z "$FAKE_GH_STACKED" ]; then echo "HTTP 422: Validation Failed ($2)" >&2; exit 1; fi
+    printf '%s\\n' "$FAKE_GH_STACKED" ;;
   */reviews\\?*) printf '%s\\n' "\${FAKE_REVIEWS:-[[]]}" ;;
   */comments\\?*) printf '%s\\n' "\${FAKE_COMMENTS:-[[]]}" ;;
   *)

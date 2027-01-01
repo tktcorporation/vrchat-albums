@@ -60,7 +60,9 @@ if (history.heads.length < EXTERNAL_REVIEW_LIMIT) {
   process.exit(1);
 }
 if (reusesDeliberation(history, deliberation)) {
-  console.error('この見直しの記録は前回の相談で使っています。今の指摘で見直し直し、新しい記録を渡してください。');
+  console.error(
+    'この見直しの記録は前回の相談で使っています。今の指摘で見直し直し、新しい記録を渡してください。',
+  );
   process.exit(1);
 }
 await Bun.write(

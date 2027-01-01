@@ -32,7 +32,7 @@ pr-deep-review（本スキル）→  「この実装は仕様通りで、技術�
 
 **使わなくてよい場面**: typo 修正・フォーマットのみ・1行の自明な設定変更など、周辺文脈を読む必要が無いほど自明な変更（`codex review --uncommitted` で足りる）。
 
-**`.claude/rules/pr-self-review.md` との関係**: `gh pr create` 前のゲートは、`pr-review-loop` のラウンドを指摘が収束するまで記録することで満たす。本スキルはそのループの 1 ラウンド分のレビュー手順で、ループ自体（収束判定・記録・codex を挟むラウンド）は `pr-review-loop` が担う。
+**`.claude/rules/pr-self-review.md` との関係**: `gh pr create` 前のゲートは、`pr-review-loop` のラウンドを指摘が収束するまで記録することで満たす。本スキルはそのループの 1 ラウンド分のレビュー手順で、ループ自体（収束判定・記録）は `pr-review-loop` が担う。
 
 ## 手順
 

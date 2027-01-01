@@ -43,14 +43,18 @@ describe('外部レビューの往復', () => {
     );
     expect(needsUserDecision(answered)).toBe(false);
     expect(reusesDeliberation(answered, { outcome: 'ask', digest: '0123456789abcdef' })).toBe(true);
-    expect(reusesDeliberation(answered, { outcome: 'ask', digest: 'fedcba9876543210' })).toBe(false);
+    expect(reusesDeliberation(answered, { outcome: 'ask', digest: 'fedcba9876543210' })).toBe(
+      false,
+    );
     const fourth = observe(answered, 'd', 'comment-4', 4);
     const again = acknowledgeFeedback(fourth, '別の記録で方針を決め直した結果のメモ', 4, {
       outcome: 'proceed',
       digest: 'fedcba9876543210',
     });
     expect(reusesDeliberation(again, { outcome: 'ask', digest: '0123456789abcdef' })).toBe(true);
-    expect(reusesDeliberation(again, { outcome: 'proceed', digest: 'fedcba9876543210' })).toBe(true);
+    expect(reusesDeliberation(again, { outcome: 'proceed', digest: 'fedcba9876543210' })).toBe(
+      true,
+    );
     expect(needsUserDecision(observe(answered, 'd', 'comment-4', 4))).toBe(true);
   });
 
@@ -97,12 +101,21 @@ test('push は最新の指摘後に現在の HEAD で収束した場合だけ通
   expect(judgeExternalPush(third, rounds, 'a')).toBe('consult_user');
 });
 
-test('codex が使えない環境の fallback のラウンドでも、指摘後に収束すれば push を通す', () => {
-  const history = observe(newExternalReviewHistory(42), 'a', 'one', 0);
-  const other = { count: 1, sha: 'a', reviewer: 'other' as const, accepted: false };
-  const fallback = { count: 0, sha: 'a', reviewer: 'fallback' as const, accepted: false };
-  expect(judgeExternalPush(history, [other, fallback], 'a')).toBe('allow');
-  expect(judgeExternalPush(history, [fallback, other], 'a')).toBe('review_locally');
+test('codex を使わなくても、指摘の観測後に 2 ラウンドで収束すれば push を通す', () => {
+  const history = observe(newExternalReviewHistory(42), 'a', 'one', 1);
+  const round = (count: number, sha = 'a') => ({
+    count,
+    sha,
+    reviewer: 'other' as const,
+    accepted: false,
+  });
+  // 先頭の 1 件は指摘の観測前のラウンドなので数えない。
+  expect(judgeExternalPush(history, [round(0), round(1), round(0)], 'a')).toBe('allow');
+  expect(judgeExternalPush(history, [round(1), round(0)], 'a')).toBe('review_locally');
+  expect(judgeExternalPush(history, [round(0), round(0), round(1)], 'a')).toBe('review_locally');
+  expect(judgeExternalPush(history, [round(0), round(1), round(0, 'old')], 'a')).toBe(
+    'review_locally',
+  );
 });
 
 test('push の判定は、指摘後のラウンドのうちレビュー範囲に入るものだけを数える', () => {

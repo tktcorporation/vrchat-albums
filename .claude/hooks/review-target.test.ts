@@ -520,7 +520,6 @@ describe('gh api での PR の直接作成', () => {
   });
 });
 
-
 describe('origin の取得先の書き換えの比較', () => {
   test.each([
     ['git@github.com:acme/x.git', 'https://github.com/acme/x.git'],
@@ -676,7 +675,7 @@ describe('Bash の PR 作成ゲート', () => {
     const sha = git(at.lib, 'rev-parse', 'HEAD');
     expect((await bash(at.super, command)).code).toBe(0);
 
-    // 指摘 0 件のラウンドは、codex でなく収束しなくても証跡を取り消さない。
+    // 指摘 0 件のラウンドは証跡を取り消さない。
     const clean = await run('record-pr-review.ts', at.lib, ['0']);
     expect(clean.stdout).not.toContain('証跡を取り消しました');
     expect((await bash(at.super, command)).code).toBe(0);
@@ -710,7 +709,9 @@ describe('Bash の PR 作成ゲート', () => {
     expectSingleBlock(await bash(at.super, command));
 
     // 直したコミットで収束を記録して push すれば通る。
-    expect((await run('record-pr-review.ts', at.lib, ['0', 'codex'])).stdout).toContain('証跡を記録');
+    expect((await run('record-pr-review.ts', at.lib, ['0', 'codex'])).stdout).toContain(
+      '証跡を記録',
+    );
     git(at.lib, 'push', '-q', 'origin', 'lib-work');
     expect(git(at.lib, 'rev-parse', 'HEAD')).toBe(fixed);
     expect((await bash(at.super, command)).code).toBe(0);
@@ -931,7 +932,9 @@ describe('GitHub MCP の PR 作成ゲート', () => {
   test('同じ SHA を別のブランチでも収束させても、先のブランチの証跡は残る', async () => {
     const file = join(at.super, '.git', 'claude', 'pr-review', 'attestations.jsonl');
     const original = readFileSync(file, 'utf8');
-    const first = ledger().filter((entry) => entry.branch === 'lib-feature').at(-1);
+    const first = ledger()
+      .filter((entry) => entry.branch === 'lib-feature')
+      .at(-1);
     expect(first).toBeDefined();
     try {
       // 先のブランチの証跡がこの 1 件だけの台帳に、同じコミットを別ブランチで収束させた記録が続く。

@@ -1,7 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { fetchGitHubFeedback } from './pr-feedback-github.ts';
-import type { GitHubFeedback } from './pr-feedback-github.ts';
+import type { GitHubFeedback, OutsiderFeedback } from './pr-feedback-github.ts';
 import type { GitHubPort, GitHubUnavailableCause } from './github-port.ts';
 import { parseExternalReviewHistory } from './pr-feedback-history.ts';
 import { workingTree } from './hook-utils.ts';
@@ -22,6 +22,7 @@ export type ObservedFeedback =
       rounds: Round[];
       path: string;
       remoteHead: string;
+      outsiders: OutsiderFeedback[];
     };
 
 /**
@@ -79,5 +80,12 @@ export async function applyFeedbackObservation(
     await mkdir(dirname(path), { recursive: true });
     await Bun.write(path, JSON.stringify(history));
   }
-  return { kind: 'found', history, rounds, path, remoteHead: feedback.remoteHead };
+  return {
+    kind: 'found',
+    history,
+    rounds,
+    path,
+    remoteHead: feedback.remoteHead,
+    outsiders: feedback.outsiders,
+  };
 }

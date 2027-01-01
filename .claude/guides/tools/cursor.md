@@ -13,8 +13,8 @@ Cursor（IDE と Cloud Agent）と Codex は、生成された薄いアダプタ
 | `CLAUDE.md`                   | （生成不要。`AGENTS.md` が入口）                                              |
 
 ```bash
-pnpm agent-adapters:generate   # 生成
-pnpm agent-adapters:check      # CI: 正本と生成物の乖離を落とす
+bun scripts/generate-agent-adapters.ts           # 生成
+bun scripts/generate-agent-adapters.ts --check   # CI: 正本と生成物の乖離を落とす
 ```
 
 hook を足す・matcher を変えるときは **manifest だけ** 編集して generate する。

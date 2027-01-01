@@ -3,6 +3,7 @@
 import { $ } from 'bun';
 import { applyFeedbackObservation } from './pr-feedback-observation.ts';
 import { parseGitHubFeedback } from './pr-feedback-github.ts';
+import type { OutsiderFeedback } from './pr-feedback-github.ts';
 import {
   EXTERNAL_REVIEW_LIMIT,
   acknowledgeFeedback,
@@ -193,6 +194,9 @@ export async function processCloudFeedback(
   observedAt: string;
   comments: string[];
   commentCount: number;
+  /** 対応の対象外の人の指摘。observe のときだけ返す。 */
+  outsiderCount?: number;
+  outsiders?: OutsiderFeedback[];
   verdict: string;
 }> {
   const evidence = requireEvidence(raw);
@@ -273,10 +277,17 @@ export async function processCloudFeedback(
     ...summarizeComments(comments),
   };
   if (mode === 'observe') {
-    return { ...summary, verdict: 'observed' };
+    // 対応の対象外の人のコメント。直さず本人に伝える分として渡す。誰でも増やせるので件数を絞る。
+    return {
+      ...summary,
+      outsiderCount: observed.outsiders.length,
+      outsiders: observed.outsiders.slice(-8),
+      verdict: 'observed',
+    };
   }
   if (mode === 'consult') {
-    if (deliberation === null) throw new Error('consult には見直しの記録（deliberation）が要ります');
+    if (deliberation === null)
+      throw new Error('consult には見直しの記録（deliberation）が要ります');
     if (
       observed.history.heads.length < EXTERNAL_REVIEW_LIMIT ||
       !needsUserDecision(observed.history)

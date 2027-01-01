@@ -34,7 +34,7 @@ export interface Attestation {
   branch: string;
   /** 記録したチェックアウトの絶対パス。MCP 経路がリモートを引く場所に使う。 */
   checkout: string;
-  /** 収束までの指摘件数の推移（codex review・fallback のラウンドは `(codex)`・`(fallback)` 付き）。 */
+  /** 収束までの指摘件数の推移（codex review のラウンドは `(codex)` 付き）。 */
   rounds: string[];
   accepted: boolean;
   at: string;
@@ -320,7 +320,7 @@ async function attestedSnapshot(
     `リモートの ${branch}（${repo}）の HEAD ${sha} に、レビューループ収束の記録がありません` +
       `（このブランチで最後に収束を記録した SHA: ${last?.sha ?? 'なし'}）。` +
       '.claude/skills/pr-review-loop/SKILL.md の手順でこのコミットをレビューし、そのチェックアウトで ' +
-      `${hookCommand('record-pr-review.ts')} <指摘件数> [codex|fallback] [accepted] を実行して収束を記録してから、` +
+      `${hookCommand('record-pr-review.ts')} <指摘件数> [codex] [accepted] を実行して収束を記録してから、` +
       'push して再実行してください。',
   );
 }
@@ -515,7 +515,7 @@ async function stackedBaseDenyReason(
   if (!underHead)
     return (
       unshallowReason ??
-      `PR の base（${base}）のリモートの SHA ${baseSha} が、head の ${headSha} の祖先ではありません。head を ${base} にマージかリベースして、その HEAD でレビューの収束を記録し直し、push してから再実行してください。`
+      `PR の base（${base}）のリモートの SHA ${baseSha} が、head の ${headSha} の祖先ではありません。head を ${base} の上に rebase して（merge commit があると stack としてまとめてマージできません）、その HEAD でレビューの収束を記録し直し、push してから再実行してください。`
     );
   const merged = await isAncestor(baseSha, defaultSha);
   if (typeof merged === 'number')

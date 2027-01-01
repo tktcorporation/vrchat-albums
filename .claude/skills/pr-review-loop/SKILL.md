@@ -17,7 +17,7 @@ pr-review-loop(本スキル)  →  上記2つを「指摘全体」に対して�
 
 本スキルは `pr-deep-review` の手順そのものは変更しない。`upstream-fix` の Phase 1-4 の視点も変更しない。変えるのは適用範囲で、upstream-fix を**1件の指摘ではなくラウンドの指摘全体**に対して適用し、それを複数ラウンド繰り返す。
 
-`.claude/rules/pr-self-review.md` が定める `gh pr create` 前のゲートは、本スキルのループを収束まで回すこと。収束条件の正確な中身（何ラウンド必要か、最後のラウンドに何を求めるか）はそちらの「仕組み」節を読む。ここでは手順だけを示す: ラウンドごとに `bun "$CLAUDE_PROJECT_DIR"/.claude/hooks/record-pr-review.ts <指摘件数> [codex|fallback]` で記録し、hook が収束を認めなければ Step 1 に戻る。収束を認めたラウンドで、hook はその HEAD の SHA を PR 作成ゲートの証跡として書く。証跡の台帳は、いちばん外側のスーパープロジェクトの git 共通ディレクトリに 1 つだけあるので、入れ子のサブモジュールで記録してもルートのゲートから見える。PR はその SHA を origin へ push してから作成する。`gh pr create`（別名の `gh pr new`）は、ゲートが意味を確定できる書き方だけが通る: `gh pr create -R <host/owner/repo> --head <branch> ...` の形で `-R` と `--head` を必ず書き、<host/owner/repo> を origin に持つチェックアウトから実行する。オプションは `gh pr create --help` にあるものを 1 語ずつ書く（`-dH`・`-Hfeat`・`-H=feat` は止まる）。
+`.claude/rules/pr-self-review.md` が定める `gh pr create` 前のゲートは、本スキルのループを収束まで回すこと。収束条件の正確な中身（何ラウンド必要か、最後のラウンドに何を求めるか）はそちらの「仕組み」節を読む。ここでは手順だけを示す: ラウンドごとに `bun "$CLAUDE_PROJECT_DIR"/.claude/hooks/record-pr-review.ts <指摘件数> [codex]` で記録し、hook が収束を認めなければ Step 1 に戻る。収束を認めたラウンドで、hook はその HEAD の SHA を PR 作成ゲートの証跡として書く。証跡の台帳は、いちばん外側のスーパープロジェクトの git 共通ディレクトリに 1 つだけあるので、入れ子のサブモジュールで記録してもルートのゲートから見える。PR はその SHA を origin へ push してから作成する。`gh pr create`（別名の `gh pr new`）は、ゲートが意味を確定できる書き方だけが通る: `gh pr create -R <host/owner/repo> --head <branch> ...` の形で `-R` と `--head` を必ず書き、<host/owner/repo> を origin に持つチェックアウトから実行する。オプションは `gh pr create --help` にあるものを 1 語ずつ書く（`-dH`・`-Hfeat`・`-H=feat` は止まる）。
 
 ## いつ使うか
 
@@ -43,11 +43,11 @@ git diff "origin/$default_branch...HEAD"
 
 前ラウンドの Step 3 クラスタ診断結果 = 空、として開始する。
 
-### Step 1: レビュー(ラウンドごとに専用サブエージェント、または codex / fallback)
+### Step 1: レビュー(ラウンドごとに専用サブエージェント)
 
-収束させる最後のラウンドにするなら codex review(下。codex が使えない環境では fallback のレビュー)、それ以外は `Agent` ツールでサブエージェントを起動する(こちらが基本)。
+`Agent` ツールで、現在の差分を `pr-deep-review` の手順でレビューするサブエージェントを起動する。PR 作成前の最後のラウンドも、既存 PR の外部指摘への対応も、同じやり方でよい。
 
-`Agent` ツールで、現在の差分を `pr-deep-review` の手順でレビューするサブエージェントを起動する。
+サブエージェントはラウンドごとに新しく起動し、呼び出し元の会話を引き継ぐ種類(`subagent_type: "fork"`)は使わない。前のラウンドの指摘や直し方も渡さない。書いた意図や直した経緯を知っているレビュアーは、差分だけでは読み取れない欠陥を見落とす。
 
 ```
 Agent: "以下の差分を pr-deep-review スキル(.claude/skills/pr-deep-review/SKILL.md)の
@@ -59,14 +59,14 @@ Agent: "以下の差分を pr-deep-review スキル(.claude/skills/pr-deep-revie
 構造化リストで返せ。レビューの詳細な思考過程は返さず、指摘リストだけを返すこと。"
 ```
 
-**codex review で行う場合**: `.claude/rules/codex-pairing.md` の手順で `codex review --base <default-branch>` を実行する(プロンプト末尾に、上記と同じ file/summary/severity/category の構造化リストで返すよう指示を添える)。出力を同じ形式の指摘リストとして Step 2 以降に渡す。`codex` が使えない環境では、通常のラウンドとはモデルか手順の違うレビュアー(code-reviewer 系のサブエージェント等)で代え、そのラウンドは `fallback` として記録する(`codex` と記録しない。`codex` が PATH にあってログイン済みだと、記録用の CLI は `fallback` を拒否する)。
+**codex review で行う場合(任意)**: `.claude/rules/codex-pairing.md` の手順で `codex review --base <default-branch>` を実行する(プロンプト末尾に、上記と同じ file/summary/severity/category の構造化リストで返すよう指示を添える)。出力を同じ形式の指摘リストとして Step 2 以降に渡す。codex が使えなければサブエージェントで行う。
 
 レビューの詳細はサブエージェント内に閉じ、メインセッションには指摘リストだけを持ち帰る。ラウンドを重ねてもメインのコンテキストは膨らまない。
 
 ### Step 2: 収束判定
 
-- 今ラウンドの指摘が0件 → このラウンドが codex review なら `bun "$CLAUDE_PROJECT_DIR"/.claude/hooks/record-pr-review.ts 0 codex`、codex が使えない環境で代わりのレビュアーが行った最後のラウンドなら `bun "$CLAUDE_PROJECT_DIR"/.claude/hooks/record-pr-review.ts 0 fallback`、そうでなければ `bun "$CLAUDE_PROJECT_DIR"/.claude/hooks/record-pr-review.ts 0` で記録する。コマンドの「収束」は PR 作成前の条件を示す。既存 PR の外部指摘後は、指摘を観測した後だけで 2 ラウンド以上（最後は codex review、codex が使えない環境では fallback のレビュー）が揃ってから Step 7 へ進む。まだ 1 ラウンドなら Step 1 をもう一度行う。外部指摘がない場合は、コマンドの出力が「収束」なら Step 7 へ、「未収束」ならその出力が示す理由（ラウンド数不足・最後が codex でも fallback でもない、など）を解消する Step 1 をもう一度行う（正確な収束条件は `.claude/rules/pr-self-review.md` の「仕組み」節を参照）
-- 今ラウンドの指摘が指し示す根本原因を、**前ラウンドの Step 3 で診断したクラスタ**と比較する(素の指摘リストの文字列同士を比較しない)。指し示す根本原因が前ラウンドから変わっていなければ**意味的に同じ**とみなす(文言の揺れは同一とみなす) → **途中収束**(直しても変わらない状態)。下記「非収束そのものを診断する」で全ラウンドを振り返り、レビューが続く原因をまとめてから `rethink-before-asking` で見直し、結論が proceed なら推奨案へ方針を変えて Step 3 へ、ask ならユーザーと方針を決める。残る指摘を受け入れる案は要件を緩める案（`loosensRequirement: true`）なので、必ずユーザーに聞く。ユーザーが残る指摘を受け入れる方針を選んだ場合だけ、現在の HEAD に対して codex review(codex が使えない環境では fallback のレビュー)をもう一度行い(この回も指摘は残るはずだが、それが受け入れ対象であることを確認する)、その実際の件数のまま `accepted` を付けて記録する(0 件だと偽らない)。別の方針が選ばれたら Step 3 へ。記録したら Step 7へ
+- 今ラウンドの指摘が0件 → `bun "$CLAUDE_PROJECT_DIR"/.claude/hooks/record-pr-review.ts 0` で記録する(codex review のラウンドなら末尾に `codex` を付ける)。コマンドの「収束」は PR 作成前の条件を示す。既存 PR の外部指摘後は、指摘を観測した後だけで 2 ラウンド以上が揃ってから Step 7 へ進む。まだ 1 ラウンドなら Step 1 をもう一度行う。外部指摘がない場合は、コマンドの出力が「収束」なら Step 7 へ、「未収束」ならその出力が示す理由（ラウンド数不足やレビューした HEAD の不一致など）を解消する Step 1 をもう一度行う（正確な収束条件は `.claude/rules/pr-self-review.md` の「仕組み」節を参照）
+- 今ラウンドの指摘が指し示す根本原因を、**前ラウンドの Step 3 で診断したクラスタ**と比較する(素の指摘リストの文字列同士を比較しない)。指し示す根本原因が前ラウンドから変わっていなければ**意味的に同じ**とみなす(文言の揺れは同一とみなす) → **途中収束**(直しても変わらない状態)。下記「非収束そのものを診断する」で全ラウンドを振り返り、レビューが続く原因をまとめてから `rethink-before-asking` で見直し、結論が proceed なら推奨案へ方針を変えて Step 3 へ、ask ならユーザーと方針を決める。残る指摘を受け入れる案は要件を緩める案（`loosensRequirement: true`）なので、必ずユーザーに聞く。ユーザーが残る指摘を受け入れる方針を選んだ場合だけ、現在の HEAD に対して Step 1 の最終レビューをもう一度行い(この回も指摘は残るはずだが、それが受け入れ対象であることを確認する)、その実際の件数のまま `accepted` を付けて記録する(0 件だと偽らない)。別の方針が選ばれたら Step 3 へ。記録したら Step 7へ
 - どちらでもなければ Step 3 へ
 
 記録コマンドが「振り返りが必要」と言って記録を保留した場合(終了コード 1)は、収束でも未収束でもない。下記「振り返り」を行い、保留されたラウンドを同じ引数でもう一度記録する。
@@ -98,7 +98,7 @@ Agent: "以下の差分を pr-deep-review スキル(.claude/skills/pr-deep-revie
 
 ### Step 6: ラウンド継続判定
 
-このラウンドの指摘件数を `bun "$CLAUDE_PROJECT_DIR"/.claude/hooks/record-pr-review.ts <件数> [codex|fallback]` で記録する(指摘 0 件なら 0。codex review のラウンドは第 2 引数に `codex`、codex が使えない環境で代わりのレビュアーが行った最後のラウンドは `fallback` を渡す)。
+このラウンドの指摘件数を `bun "$CLAUDE_PROJECT_DIR"/.claude/hooks/record-pr-review.ts <件数> [codex]` で記録する(指摘 0 件なら 0。codex review のラウンドは第 2 引数に `codex` を渡す)。
 
 記録コマンドの出力が「振り返りが必要」と言ったら、Step 1 に戻る前に下記「振り返り」を行う。hook が一定ラウンドごとに強制し、済ませるまで、収束しないラウンドを記録できない。
 
@@ -109,7 +109,7 @@ Agent: "以下の差分を pr-deep-review スキル(.claude/skills/pr-deep-revie
 
 #### 振り返り(一定ラウンドごと。hook が強制する)
 
-レビューが長引いていること自体が、構造を疑う十分な合図になる。指摘件数は確率的に減ることがあるので、件数が下がっていても、指摘の中身を見て「このまま進めてよいか」「もっと良い解決策はないか」を確認する。収束に向かっている実感の有無に関係なく、間隔ごとに必ず行う(間隔は `.claude/hooks/review-policy.ts` の `CHECKPOINT_INTERVAL`)。ラウンドの数え方は、収束したラウンド(証跡を書いたラウンド)の後から数え直す。PR 作成後の外部指摘への対応は、新しいレビューとして間隔と長期化の判定を始める。
+レビューが長引いていること自体が、構造を疑う十分な合図になる。指摘件数は確率的に減ることがあるので、件数が下がっていても、指摘の中身を見て「このまま進めてよいか」「もっと良い解決策はないか」を確認する。収束に向かっている実感の有無に関係なく、間隔ごとに必ず行う(間隔は `.claude/hooks/review-policy.ts` の `CHECKPOINT_INTERVAL`)。ラウンドの数え方は、収束したラウンドの後から数え直す。PR 作成後の外部指摘への対応は、新しいレビューとして間隔と長期化の判定を始める。
 
 1. 直近の指摘を、根本原因で分類する(何種類か、どの箇所・どの規則に集中しているか)
 2. 同じ構造が原因で、同種の指摘が形を変えて出続けていないかを、下記「非収束そのものを診断する」の手順で確認する
@@ -165,7 +165,7 @@ Step 2 の途中収束判定は「直前ラウンドと同じ根本原因が繰�
 
 収束した場合は、指摘の根本原因と確定した対応をまとめる。非収束で相談する場合は、ラウンドの時系列より先に**なぜレビューが続いているか**を原因別に示し、設計・要件・進め方の案と推奨理由を比較して方針を尋ねる。`.claude/rules/conclusion-only-output.md` に従い、試行錯誤の過程(捨てた案等)は書かず、判断に必要な事実と選択肢を書く。accepted で収束した場合・途中収束のまま止めた場合は、残る指摘をユーザー判断事項として明記する（PR 本文にも同じ内容を書く）。
 
-判定が「準備完了」「準備完了(要受理事項の記載)」のときだけ、各ラウンドの記録（`bun "$CLAUDE_PROJECT_DIR"/.claude/hooks/record-pr-review.ts <指摘件数> [codex|fallback] [accepted]`）が済んで収束の証跡が書かれていれば、その HEAD を push した後に `gh pr create -R <host/owner/repo> --head <branch>` が通ることを伝える。「途中収束(要判断)」「中断(打ち切り)」のときは、まだ `gh pr create` が通らないこと、続行するには何が要るかを伝える。
+判定が「準備完了」「準備完了(要受理事項の記載)」のときだけ、各ラウンドの記録（`bun "$CLAUDE_PROJECT_DIR"/.claude/hooks/record-pr-review.ts <指摘件数> [codex] [accepted]`）が済んで収束の証跡が書かれていれば、その HEAD を push した後に `gh pr create -R <host/owner/repo> --head <branch>` が通ることを伝える。「途中収束(要判断)」「中断(打ち切り)」のときは、まだ `gh pr create` が通らないこと、続行するには何が要るかを伝える。
 
 ## 出力フォーマット
 

@@ -30,7 +30,8 @@ const tree = await workingTree(input);
 // 相対パスは hook の実行場所ではなく作業ツリーからのパスとして渡される。`./` や `..` を含む書き方で
 // 判定をすり抜けないよう、作業ツリーを起点に解決してから相対化する。
 const rel = relative(tree, resolve(tree, file));
-const isWithinTree = rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+const isWithinTree =
+  rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 // 下の正規表現は `/` 区切り前提。relative() は Windows では `\` を返すため、
 // 判定直前に揃える（tree 外で file をそのまま使う分岐も、Windows の絶対パスは
 // 元から `\` なので同様に正規化する）。
