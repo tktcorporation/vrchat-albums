@@ -23,7 +23,7 @@
   </a>
 </p>
 
-![Screenshot](playwright/previews/VRChatAlbums-finalized.png)
+![撮った写真がワールドごとに並ぶ一覧の画面](README-image/library-ja.webp)
 
 ## 目次
 
