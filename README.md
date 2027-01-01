@@ -23,7 +23,7 @@
   </a>
 </p>
 
-![Screenshot](playwright/previews/VRChatAlbums-finalized.png)
+![The photo list, grouped by the world each photo was taken in](README-image/library-en.webp)
 
 ## Table of Contents
 
